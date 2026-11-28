@@ -48,7 +48,7 @@ export type { AgentEvent, Diff, PermissionReason, ToolCallStatus, ToolKind };
  * (M5-2 changed one). Which rows are stable is the table in
  * `docs/CLIENT-API.md`.
  */
-export const API_VERSION = { major: 1, minor: 32 } as const;
+export const API_VERSION = { major: 1, minor: 33 } as const;
 
 /**
  * What this daemon can do (B4). Names are only ever added, never removed or
@@ -63,6 +63,8 @@ export const CAPABILITIES = [
   "config",
   /** Since 1.32 (M11-13). */
   "chats",
+  /** Since 1.33 (M11-5). */
+  "folders",
 ] as const;
 
 /** One entry of `GET /harnesses` (M4-5): a harness the daemon can launch by
@@ -201,6 +203,13 @@ export interface RepoAdded {
 
 /** `GET /repos` answers every added repository root. */
 export type RepoRoots = string[];
+
+/** `GET /folders?path=…` (M11-5, 1.33): the real path it listed, and the
+ *  names of the folders in it, sorted. Hidden folders too. */
+export interface FolderList {
+  path: string;
+  folders: string[];
+}
 
 /** A project config value: a number, or the `linkPaths` list. */
 type ConfigValue = number | string[];

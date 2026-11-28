@@ -16,6 +16,7 @@ import {
   readFile,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -250,6 +251,29 @@ test("a chat's routes: add, list, get, message, stream, change, cancel, diff, re
       [404, "chat_not_found"],
       path,
     );
+  }
+});
+
+test("POST /chats resolves ~ and a relative cwd from the daemon user's home (M11-5)", async (t) => {
+  const home = await realpath(await tempDir(t));
+  const repo = await realpath(await gitRepo(t));
+  await symlink(repo, join(home, "app"));
+  const runtime = await tempDir(t);
+  const stateHome = await tempDir(t);
+  const d = await bootDaemon(t, runtime, [], stateHome, { HOME: home });
+  await addRepo(d, repo);
+
+  for (const [name, cwd] of [
+    ["tilde", "~/app"],
+    ["relative", "app"],
+  ] as const) {
+    const added = await api<ChatReply>(d, "POST", "/chats", {
+      cmd: REMEMBER,
+      name,
+      cwd,
+    });
+    assert.equal(added.status, 201, `${name}: ${JSON.stringify(added.body)}`);
+    assert.ok(hasBranch(repo, added.body.agent.branch ?? ""), name);
   }
 });
 
