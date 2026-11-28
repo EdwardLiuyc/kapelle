@@ -120,7 +120,7 @@ export function completeFolder(
 /** `typed` completed from the daemon's disk (M11-5), through
  *  `GET /folders`. A relative path starts from the daemon user's home.
  *  A refusal or a lost daemon completes nothing. So does a daemon older
- *  than 1.32, with no `folders` capability: its `404` leaves Tab doing
+ *  than 1.33, with no `folders` capability: its `404` leaves Tab doing
  *  nothing, on purpose, and `checkVersion` has already warned. */
 export async function completeDaemonFolder(
   d: DaemonAddress,
