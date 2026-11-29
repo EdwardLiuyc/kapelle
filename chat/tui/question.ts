@@ -26,7 +26,7 @@ import { call, type DaemonAddress } from "../../client/daemon.ts";
 import { diffLine } from "../../client/diff.ts";
 import type { QuestionQueue } from "../../client/questions.ts";
 import { type Entry, nameOf } from "../../client/room.ts";
-import type { Followed } from "../../client/roomset.ts";
+import { type Followed, isChat, labelOf } from "../../client/roomset.ts";
 import { dim, NO_DAEMON } from "../common.ts";
 import { pickRow, touched } from "../view.ts";
 import type { paneParts } from "./pane.ts";
@@ -38,16 +38,9 @@ type Question = Extract<Entry, { type: "permission" }>;
 /** The open questions over every room, oldest first. */
 type Queue = QuestionQueue<{ r: Followed; q: Question }>;
 
-/** The question box's first line: the room and the turn. A hall agent's
- *  question names its chat, as the screen hides the hall (M11-1). */
-const whereAsked = (
-  entry: { id: string; title?: string; hall?: true },
-  name: string,
-  turn: string,
-) =>
-  entry.hall
-    ? `chat   ${name}${turn}`
-    : `room   ${entry.title ?? entry.id}${turn}`;
+/** The question box's first line: the room, or the chat, and the turn. */
+const whereAsked = (r: Followed, name: string, turn: string) =>
+  isChat(r) ? `chat   ${name}${turn}` : `room   ${labelOf(r)}${turn}`;
 
 /** The question box, in the pop-up `box`, and its diff in the pane `side`
  *  (M4-6). `say` sets the status line's message; `done` and `prefill` are
@@ -113,7 +106,7 @@ function questionParts({
     list.onCancel = hidePanel;
     const turn = q.turn === undefined ? "" : ` · turn ${q.turn}`;
     const name = nameOf(r.state, q.participantId);
-    const who = [whereAsked(r.entry, name, turn)];
+    const who = [whereAsked(r, name, turn)];
     const { kind } = q;
     const title =
       kind === "other"

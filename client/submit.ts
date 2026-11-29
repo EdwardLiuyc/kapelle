@@ -13,20 +13,13 @@
  * checks "no room" and "no agents" itself, on a message, before it shows the
  * target's refusal: both name `ctrl+o`, and the piped screen has neither.
  *
- * A piped hall chat pins one participant (`direct`): a bare message or
- * participant command goes to that participant. An explicit `@name` on a
- * command still resolves against the room's roster; on a message it must be
- * the pin.
+ * A chat (M11-15) has its own line: `parseChatLine`. Its one agent is
+ * every line's target, so a message or a participant command needs no
+ * `@name`, and a verb that needs a room is refused (`parseChatCommand`).
  */
 
-import { CHAT_GONE, type Command, parseCommand } from "./command.ts";
-import {
-  fold,
-  MENTION,
-  type Named,
-  resolveTarget,
-  type Target,
-} from "./mention.ts";
+import { type Command, parseChatCommand, parseCommand } from "./command.ts";
+import { type Named, resolveTarget, type Target } from "./mention.ts";
 
 /** A typed line: a command, a command refused before any request, or a
  *  message with its target (or the reason it has none). */
@@ -35,43 +28,25 @@ export type Line =
   | { error: string }
   | { verb: "message"; target: Target };
 
-/** A message in a pinned chat. A mention of another real participant says
- *  how to open that chat instead of claiming the name does not exist. */
-function directTarget(
-  text: string,
-  roster: readonly Named[],
-  direct: string,
-): Target {
-  const pin = roster.find((p) => p.id === direct);
-  if (!pin) return { error: CHAT_GONE };
-  const m = MENTION.exec(text.trimStart());
-  const wanted = m
-    ? roster.find((p) => fold(p.name) === fold(m[1] ?? ""))
-    : undefined;
-  if (wanted && wanted.id !== pin.id) {
-    return {
-      error: `this chat is with @${pin.name}; to open @${wanted.name}, run: kapelle chat attach @${wanted.name}`,
-    };
-  }
-  return resolveTarget(text, [pin], false);
-}
-
-/** What `text` is, with this roster. `hall` is the room's `hall` flag;
- *  `direct` pins a piped chat to one participant; `remote` is a daemon
- *  named in `client.json` (`parseCommand`). */
+/** What `text` is in a room, with this roster. `remote` is a daemon named
+ *  in `client.json` (`parseCommand`). */
 export function parseLine(
   text: string,
   roster: readonly Named[],
-  hall = false,
-  direct?: string,
   remote = false,
 ): Line {
-  const command = parseCommand(text, roster, hall, direct, remote);
+  const command = parseCommand(text, roster, undefined, remote);
   if (command) return command;
-  return {
-    verb: "message",
-    target: direct
-      ? directTarget(text, roster, direct)
-      : resolveTarget(text, roster, hall),
-  };
+  return { verb: "message", target: resolveTarget(text, roster) };
+}
+
+/** What `text` is in a chat, whose one agent is `agent` (M11-15). */
+export function parseChatLine(
+  text: string,
+  agent: Named,
+  remote = false,
+): Line {
+  const command = parseChatCommand(text, agent, remote);
+  if (command) return command;
+  return { verb: "message", target: resolveTarget(text, [agent]) };
 }

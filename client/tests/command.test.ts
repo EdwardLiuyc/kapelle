@@ -19,6 +19,7 @@ import {
   levelLines,
   loopCommand,
   modelLines,
+  parseChatCommand,
   parseCommand,
   runCommand,
   USAGE,
@@ -121,15 +122,16 @@ test("/chat adds an agent to the hall; alone it opens its form; /add in a chat r
     },
   );
   assert.deepEqual(parse("/chat"), { verb: "form", form: "chat" });
-  // A chat has no roles: the hall has no orchestrator.
+  // A chat has no roles.
   assert.match(
     (parse("/chat pi --role tester") as { error: string }).error,
     /role/,
   );
-  assert.deepEqual(parseCommand("/add pi", roster, true), {
+  const bob = { id: "p-b", name: "bob" };
+  assert.deepEqual(parseChatCommand("/add pi", bob), {
     error: "a chat is no room: use /chat for a new agent",
   });
-  assert.deepEqual(parseCommand("/add", roster, true), {
+  assert.deepEqual(parseChatCommand("/add", bob), {
     error: "a chat is no room: use /chat for a new agent",
   });
   assert.equal(
@@ -156,8 +158,7 @@ test("/chat and /add take an agent's own --cwd, made absolute; without it none i
 });
 
 test("with a daemon address set, a typed --cwd goes as typed and none is ~ (M11-5)", () => {
-  const remote = (line: string) =>
-    parseCommand(line, roster, false, undefined, true);
+  const remote = (line: string) => parseCommand(line, roster, undefined, true);
   const folderOf = (line: string) => {
     const c = remote(line);
     assert.ok(c && "verb" in c, line);
@@ -176,24 +177,67 @@ test("with a daemon address set, a typed --cwd goes as typed and none is ~ (M11-
 });
 
 test("/title and /cap need a room in a chat; both still work in a room (#517)", () => {
-  for (const line of ["/title login bug", "@bob /title login bug"]) {
-    assert.deepEqual(parseCommand(line, roster, true), {
+  const bob = { id: "p-b", name: "bob" };
+  for (const line of ["/title login bug", "@bob /title login bug", "/title"]) {
+    assert.deepEqual(parseChatCommand(line, bob), {
       error: "a chat is no room: /title needs a room",
     });
   }
   for (const line of ["/cap 41", "@bob /cap 12"]) {
-    assert.deepEqual(parseCommand(line, roster, true), {
+    assert.deepEqual(parseChatCommand(line, bob), {
       error: "a chat is no room: /cap needs a room",
     });
   }
-  assert.deepEqual(parseCommand("/title login bug", roster, false), {
+  assert.deepEqual(parseCommand("/title login bug", roster), {
     verb: "title",
     title: "login bug",
   });
-  assert.deepEqual(parseCommand("/cap 41", roster, false), {
+  assert.deepEqual(parseCommand("/cap 41", roster), {
     verb: "cap",
     turnCap: 41,
   });
+});
+
+test("a chat's own commands: no @name, and no room verb (M11-15)", () => {
+  const bob = { id: "p-b", name: "bob" };
+  assert.deepEqual(parseChatCommand("/cancel", bob), {
+    verb: "cancel",
+    id: "p-b",
+    name: "bob",
+  });
+  assert.deepEqual(parseChatCommand("@bob /mode safe", bob), {
+    verb: "patch",
+    id: "p-b",
+    name: "bob",
+    change: { mode: "safe" },
+  });
+  assert.deepEqual(parseChatCommand("/remove", bob), {
+    verb: "remove",
+    id: "p-b",
+    name: "bob",
+  });
+  for (const verb of ["dismiss", "delete"]) {
+    assert.deepEqual(parseChatCommand(`/${verb}`, bob), {
+      error: "a chat is no room: /remove removes the chat",
+    });
+  }
+  assert.match(
+    (parseChatCommand("/role tester", bob) as { error: string }).error,
+    /no roles/,
+  );
+  assert.match(
+    (parseChatCommand("/ff --from @bob", bob) as { error: string }).error,
+    /one agent/,
+  );
+  assert.deepEqual(parseChatCommand("/config", bob), {
+    error: "a chat has no project config: attach a room",
+  });
+  // What works from any view still works in a chat.
+  assert.deepEqual(parseChatCommand("/chat", bob), {
+    verb: "form",
+    form: "chat",
+  });
+  assert.equal(parseChatCommand("hello", bob), undefined);
 });
 
 test("/new makes its harness a developer, and resolves --cwd", () => {

@@ -9,23 +9,26 @@
  *
  * **A participant command starts with `@name`**, as a message does (R43):
  * `@bob /mode ask`. With no mention it is refused, and never falls back to
- * the orchestrator, so a bare `/remove` cannot drop it. A piped chat that
- * pinned one agent may send a bare participant command to that pin. Room
+ * the orchestrator, so a bare `/remove` cannot drop it. In a chat, a bare
+ * participant command goes to its one agent. Room
  * commands (`/new`, `/add`, `/chat`, `/loop`, `/title`, `/cap`, `/dismiss`,
  * `/delete`, `/leave`, `/help`, `/term`, `/setup`, `/config`) ignore a
  * mention, so they work after a thread's pre-filled `@name`.
  *
- * **`/chat` starts a chat** (M11-1, decided 2026-11-19): an agent added to
- * the hall, from any view. The hall is hidden, so its agents show as
- * chats. `/add` in one refuses and names `/chat`; `/title` and `/cap` refuse
- * because a chat has no visible room title and no orchestrator cap.
+ * **`/chat` starts a chat** (M11-1, M11-15): `POST /chats`, from any view.
+ *
+ * **A chat has its own commands** (M11-15): `parseChatCommand` and
+ * `runChatCommand`. A chat is one agent with no roster, title, cap or
+ * project, so a participant command needs no `@name`, and `/add`, `/title`,
+ * `/cap`, `/role`, `/ff`, `/dismiss`, `/delete` and `/config` are refused
+ * before any request. Its `/remove` removes the chat.
  *
  * **`/chat` and `/add` take `--cwd`** (M11-2): that agent's own folder. With
  * none, `/add` uses the room's folder and `/chat` gets a scratch folder.
  *
  * **`/config` is always a form** (M10-5): the project config of the room on
- * screen, or of the folder the chat started in. A hall chat has no project,
- * so `/config` refuses there (M11-1). Its save is the `config` route command:
+ * screen, or of the folder the chat screen started in. Its save is the
+ * `config` route command:
  * changed keys through `PATCH`, or a whole-file `PUT` after an invalid view
  * (`client/config.ts`).
  *
@@ -50,6 +53,8 @@
 import { parseArgs } from "node:util";
 import { CONFIG_APPLIES, type ConfigPatch } from "./config.ts";
 import type {
+  ArchivedChat,
+  ChatDto,
   ConfigView,
   DeletePreview,
   MessageAccepted,
@@ -87,8 +92,15 @@ interface NewRoom {
   agents?: AgentSpec[];
 }
 
-/** The hall's id: `docs/CLIENT-API.md` § The hall. */
-export const HALL_ID = "hall";
+/** Where an agent's commands go: a room, or a chat (M11-15). */
+export type Place = { roomId: string } | { chatId: string };
+
+/** One agent's route: a room participant's, or a chat's. Both have the
+ *  same tails: `/messages`, `/diff`, `/turns/current/cancel`. */
+export const agentPath = (place: Place, agentId: string) =>
+  "chatId" in place
+    ? `/chats/${place.chatId}`
+    : `/rooms/${place.roomId}/agents/${agentId}`;
 
 /** A command that calls a route. */
 export type RouteCommand =
@@ -354,22 +366,23 @@ function options(
   }
 }
 
-/** `/add` in a chat: the hall is no room to add to (M11-1). */
+/** `/add` in a chat: a chat has one agent (M11-1). */
 export const ADD_IN_CHAT = "a chat is no room: use /chat for a new agent";
 
-/** `/title` and `/cap` in a chat (M11-1, #517): the hidden hall is no room to edit. */
-const TITLE_IN_CHAT = "a chat is no room: /title needs a room";
-const CAP_IN_CHAT = "a chat is no room: /cap needs a room";
+/** `/config` in a chat: it opens a room's project config (M11-1). */
+export const CHAT_NO_CONFIG = "a chat has no project config: attach a room";
 
-/** A chat route that finds no hall (M11-1, #518). The daemon's log says why
- *  it is missing: its record may be unreadable, fail a check, or not open. */
-export const NO_HALL = "the daemon has no hall; check the daemon's log for why";
-
-/** `/config` in a chat: the hall folder is no project (M11-1). */
-export const HALL_NO_CONFIG = "the hall has no project config: attach a room";
-
-/** A pinned chat agent left the roster. */
-export const CHAT_GONE = "the chat's agent is gone; /leave to exit";
+/** What a chat refuses before any request, by verb (M11-15). */
+const NOT_IN_CHAT: Readonly<Record<string, string>> = {
+  add: ADD_IN_CHAT,
+  title: "a chat is no room: /title needs a room",
+  cap: "a chat is no room: /cap needs a room",
+  dismiss: "a chat is no room: /remove removes the chat",
+  delete: "a chat is no room: /remove removes the chat",
+  role: "a chat has no roles: /role needs a room",
+  ff: "a chat has one agent: /ff needs a room",
+  config: CHAT_NO_CONFIG,
+};
 
 type ParsedCommand = Command | { error: string };
 
@@ -428,7 +441,6 @@ interface RoomSettingInput {
   args: string[];
   rest: string;
   head: string;
-  hall: boolean;
 }
 
 function parseRoomSetting({
@@ -436,12 +448,8 @@ function parseRoomSetting({
   args,
   rest,
   head,
-  hall,
 }: RoomSettingInput): ParsedCommand | undefined {
   if (verb !== "title" && verb !== "cap") return undefined;
-  // A chat has no visible room title and no orchestrator cap (#517).
-  if (hall && verb === "title") return { error: TITLE_IN_CHAT };
-  if (hall && verb === "cap") return { error: CAP_IN_CHAT };
   if (verb === "title") {
     // The rest of the line: spaces inside a title stay. One pair of quotes
     // around the whole title, with no such quote inside, is quoting.
@@ -510,11 +518,9 @@ function parseNewRoom(
 function parseAgentForm(
   verb: string,
   args: string[],
-  hall: boolean,
   remote: boolean,
 ): ParsedCommand | undefined {
   if (verb !== "new" && verb !== "add" && verb !== "chat") return undefined;
-  if (verb === "add" && hall) return { error: ADD_IN_CHAT };
   if (!args.length) return { verb: "form", form: verb };
   const names = formOptions(verb);
   const o = options(args, names);
@@ -575,7 +581,6 @@ function targetFor({
 }: TargetInput): ReturnType<typeof targetOf> {
   if (mention) return targetOf(text, roster);
   if (!direct) return { error: `name the agent: @name /${verb}` };
-  if (!roster.some((p) => p.id === direct)) return { error: CHAT_GONE };
   return { id: direct, text: rest };
 }
 
@@ -618,25 +623,29 @@ function parseTargeted(input: TargetInput): ParsedCommand {
   return parseSimpleTarget({ ...input, verb }, id, name);
 }
 
-/**
- * The command a typed line is, or `undefined` for a message. `{ error }` is
- * a command refused before any request; the screen shows it and gives the
- * text back. `hall` is the `hall` flag of the room on screen. `direct` is a
- * piped chat's pinned participant id, used by a command with no mention.
- * `remote` is a daemon named in `client.json`: a typed `--cwd` goes as typed
- * (`client/folder.ts`).
- */
-export function parseCommand(
-  input: string,
-  roster: readonly Named[],
-  hall = false,
-  direct?: string,
-  remote = false,
-): ParsedCommand | undefined {
+/** A typed line's parts: the mention, the rest, and its first word. */
+function split(input: string) {
   const text = input.trim();
   const m = MENTION.exec(text);
   const rest = m ? text.slice(m[0].length) : text;
   const [head = "", ...args] = words(rest);
+  return { text, m, rest, head, args };
+}
+
+/**
+ * The command a typed line is, or `undefined` for a message. `{ error }` is
+ * a command refused before any request; the screen shows it and gives the
+ * text back. `direct` is a chat's agent id, used by a command with no
+ * mention. `remote` is a daemon named in `client.json`: a typed `--cwd` goes
+ * as typed (`client/folder.ts`).
+ */
+export function parseCommand(
+  input: string,
+  roster: readonly Named[],
+  direct?: string,
+  remote = false,
+): ParsedCommand | undefined {
+  const { text, m, rest, head, args } = split(input);
   if (!head.startsWith("/")) return undefined;
   const verb = head.slice(1);
 
@@ -645,11 +654,11 @@ export function parseCommand(
     case "untargeted":
       return parseUntargeted(verb, args);
     case "setting":
-      return parseRoomSetting({ verb, args, rest, head, hall });
+      return parseRoomSetting({ verb, args, rest, head });
     case "simple":
       return parseSimpleRoom(verb, args, remote);
     case "form":
-      return parseAgentForm(verb, args, hall, remote);
+      return parseAgentForm(verb, args, remote);
     case undefined:
       break;
     default: {
@@ -669,9 +678,31 @@ export function parseCommand(
   });
 }
 
+/**
+ * The command a line typed in a chat is (M11-15), as `parseCommand` reads
+ * it: a participant command goes to `agent` with no `@name`. A verb that
+ * needs a room is refused here, by the chat's own rules, before it parses.
+ */
+export function parseChatCommand(
+  input: string,
+  agent: Named,
+  remote = false,
+): ParsedCommand | undefined {
+  const { head } = split(input);
+  const refusal = head.startsWith("/") ? NOT_IN_CHAT[head.slice(1)] : undefined;
+  if (refusal) return { error: refusal };
+  return parseCommand(input, [agent], agent.id, remote);
+}
+
 /** What a route said: a line for the status bar, or the daemon's refusal. */
 export type Outcome =
-  | { ok: true; line: string; room?: RoomDto; participant?: ParticipantDto }
+  | {
+      ok: true;
+      line: string;
+      room?: RoomDto;
+      participant?: ParticipantDto;
+      chat?: ChatDto;
+    }
   | { ok: false; code: string; message: string; room?: RoomDto };
 
 const refused = (message: string, code = "", room?: RoomDto): Outcome => ({
@@ -788,14 +819,20 @@ function levelChanged(name: string, asked: string, p: ParticipantDto) {
   return `! ${name} is not confirmed on the thinking level "${asked}"`;
 }
 
-/** One participant as the daemon has it now: its live models for
- *  `@name /model` (M9-6). A refusal is the daemon's own message. */
+/** One participant, or a chat's agent, as the daemon has it now: its live
+ *  models for `@name /model` (M9-6). A refusal is the daemon's own message. */
 export async function participantNow(
   d: DaemonAddress,
-  roomId: string,
+  place: Place,
   id: string,
 ): Promise<{ ok: true; p: ParticipantDto } | { ok: false; message: string }> {
-  const r = await call<ParticipantDto>(d, `/rooms/${roomId}/agents/${id}`);
+  if ("chatId" in place) {
+    const r = await call<ChatDto>(d, agentPath(place, id));
+    return r.ok
+      ? { ok: true, p: r.body.agent }
+      : { ok: false, message: r.error.message };
+  }
+  const r = await call<ParticipantDto>(d, agentPath(place, id));
   return r.ok
     ? { ok: true, p: r.body }
     : { ok: false, message: r.error.message };
@@ -855,13 +892,25 @@ export function levelLines(p: ParticipantDto): string[] {
   ];
 }
 
-/** `POST /rooms/:id/agents`, for `/add` and `/chat`. `did` starts the
- *  line: `added`, or `started a chat with`. */
+/** The line for an agent that joined: `did` is `added`, or `started a
+ *  chat with`. */
+function joinedLine(
+  did: string,
+  p: ParticipantDto,
+  asked: string | undefined,
+): string {
+  const role = p.role ? `, ${p.role}` : "";
+  const model = p.model ? `, ${p.model}` : "";
+  return printable(
+    `${did} ${p.name} (${p.harness}${role}, ${p.mode}${model})${notOn(asked, p)}`,
+  );
+}
+
+/** `POST /rooms/:id/agents`, for `/add`. */
 async function addAgent(
   d: DaemonAddress,
   roomId: string,
   agent: AgentSpec,
-  did: string,
 ): Promise<Outcome> {
   const spec = await agentBody(d, roomId, agent);
   if (!("body" in spec)) return spec;
@@ -869,20 +918,26 @@ async function addAgent(
     method: "POST",
     body: spec.body,
   });
-  if (!r.ok) {
-    const noHall = roomId === HALL_ID && r.error.code === "room_not_found";
-    return refused(noHall ? NO_HALL : r.error.message, r.error.code);
-  }
-  const p = r.body;
-  const role = p.role ? `, ${p.role}` : "";
-  const model = p.model ? `, ${p.model}` : "";
-  const off = notOn(spec.body.model, p);
+  if (!r.ok) return refused(r.error.message, r.error.code);
   return {
     ok: true,
-    line: printable(
-      `${did} ${p.name} (${p.harness}${role}, ${p.mode}${model})${off}`,
-    ),
-    participant: p,
+    line: joinedLine("added", r.body, spec.body.model),
+    participant: r.body,
+  };
+}
+
+/** `POST /chats`, for `/chat` (M11-15): a new chat, from any view. */
+async function startChat(d: DaemonAddress, agent: AgentSpec): Promise<Outcome> {
+  const body = Object.fromEntries(
+    Object.entries(agent).filter(([, v]) => v !== undefined && v !== ""),
+  );
+  const r = await call<ChatDto>(d, "/chats", { method: "POST", body });
+  if (!r.ok) return refused(r.error.message, r.error.code);
+  return {
+    ok: true,
+    line: joinedLine("started a chat with", r.body.agent, agent.model),
+    participant: r.body.agent,
+    chat: r.body,
   };
 }
 
@@ -1056,7 +1111,7 @@ async function runRosterCommand(
   roomId: string,
   c: RosterCommand,
 ): Promise<Outcome> {
-  if (c.verb === "add") return addAgent(d, roomId, c.agent, "added");
+  if (c.verb === "add") return addAgent(d, roomId, c.agent);
   const room = `/rooms/${roomId}`;
   if (c.verb === "remove") {
     const r = await call<RoomDto>(d, `${room}/agents/${c.id}`, {
@@ -1106,10 +1161,7 @@ export async function runCommand(
   if (c.verb === "new") return openRoom(d, c);
   if (c.verb === "loop") return startLoop(d, c);
   if (c.verb === "config") return saveConfig(d, c);
-  // The hall, from any view (M11-1).
-  if (c.verb === "chat") {
-    return addAgent(d, HALL_ID, c.agent, "started a chat with");
-  }
+  if (c.verb === "chat") return startChat(d, c.agent);
   if (!roomId) return refused("no room: open one first");
   if (
     c.verb === "dismiss" ||
@@ -1120,4 +1172,46 @@ export async function runCommand(
     return runRoomLifecycle(d, roomId, c);
   }
   return runRosterCommand(d, roomId, c);
+}
+
+/**
+ * Sends one command typed in chat `chatId` (M11-15). `/new`, `/loop`,
+ * `/chat` and `/config` work as in a room. `/remove` removes the chat; its
+ * line names a checkout the remove kept. A room's command, which
+ * `parseChatCommand` already refused, is refused here too.
+ */
+export async function runChatCommand(
+  d: DaemonAddress,
+  chatId: string,
+  c: RouteCommand,
+): Promise<Outcome> {
+  if (c.verb === "new" || c.verb === "loop" || c.verb === "config") {
+    return runCommand(d, undefined, c);
+  }
+  if (c.verb === "chat") return startChat(d, c.agent);
+  const chat = `/chats/${chatId}`;
+  if (c.verb === "remove") {
+    const r = await call<ArchivedChat>(d, chat, { method: "DELETE" });
+    if (!r.ok) return refused(r.error.message, r.error.code);
+    const kept = r.body.notices.map((n) => `; ! ${n.text}`).join("");
+    return { ok: true, line: printable(`removed ${c.name}${kept}`) };
+  }
+  if (c.verb === "cancel") {
+    const r = await call<ChatDto>(d, `${chat}/turns/current/cancel`, {
+      method: "POST",
+    });
+    if (!r.ok) return refused(r.error.message, r.error.code);
+    return { ok: true, line: `cancelling ${c.name}'s turn` };
+  }
+  if (c.verb === "patch") {
+    const r = await call<ChatDto>(d, chat, { method: "PATCH", body: c.change });
+    if (!r.ok) return refused(r.error.message, r.error.code);
+    return {
+      ok: true,
+      line: printable(patchLine(c, r.body.agent)),
+      participant: r.body.agent,
+      chat: r.body,
+    };
+  }
+  return refused(NOT_IN_CHAT[c.verb] ?? "a chat is no room", "invalid_request");
 }

@@ -1,27 +1,30 @@
 /**
  * `chat/piped.ts` — the chat screen for a pipe (M4-7).
  *
- * Piped, `chat.ts` is one room, or one hall agent's thread, as plain lines,
- * which is what a script or a test reads. It reads a line through
+ * Piped, `chat.ts` is one room, or one chat (M11-15), as plain lines, which
+ * is what a script or a test reads. It reads a line through
  * `client/submit.ts`, as the TUI does. A question is not answered here: the
  * piped screen only prints the question and how it closed (M4-3). `/delete`
  * prints its preview, and the next non-empty line must be `/delete` again to
  * confirm. A dismissed room stays read-only so a `409` can be fixed and
- * retried (#352).
+ * retried (#352). A chat reads its lines through `parseChatLine` and sends
+ * its commands with `runChatCommand`, so its one agent needs no `@name`.
  */
 
 import { createInterface } from "node:readline";
 
 import {
+  agentPath,
   USAGE as COMMAND_USAGE,
   commandFolder,
   deletePreview,
   deletePreviewLines,
-  HALL_NO_CONFIG,
   HELP,
   levelLines,
   modelLines,
+  type Place,
   participantNow,
+  runChatCommand,
   runCommand,
 } from "../client/command.ts";
 import {
@@ -30,7 +33,7 @@ import {
   configLines,
   readConfig,
 } from "../client/config.ts";
-import type { MessageAccepted, RoomDto } from "../client/contract.ts";
+import type { ChatDto, MessageAccepted, RoomDto } from "../client/contract.ts";
 import { call, type DaemonAddress } from "../client/daemon.ts";
 import { agentDiff } from "../client/diff.ts";
 import {
@@ -38,8 +41,8 @@ import {
   applyStatus,
   cleanLines,
   type Entry,
-  inThread,
   nameOf,
+  newChatState,
   newRoomState,
   printable,
   type RoomState,
@@ -49,13 +52,16 @@ import {
   codeOf,
   type Ended,
   followDaemon,
+  readChat,
   readRoom,
   reconcile,
+  reconcileChat,
 } from "../client/roomset.ts";
 import { findAgain, markDone, setupLines } from "../client/setup.ts";
-import { parseLine } from "../client/submit.ts";
+import { parseChatLine, parseLine } from "../client/submit.ts";
 import {
   address,
+  chatEndedLine,
   endedLine,
   NO_DAEMON,
   revivedLine,
@@ -173,58 +179,65 @@ function makePrinter(state: RoomState) {
   };
 }
 
-/** The chat loop for one room, or one hall agent's thread, on a pipe: what
- *  a script or a test reads. Resolves with the exit code. A refused message
- *  or command prints to stderr and the loop goes on, so the exit stays 0. A
- *  refused `/dismiss` is the one that ends it, with 1: the person asked for
- *  the end. */
+/** The chat loop for one room, or one chat, on a pipe: what a script or a
+ *  test reads. Resolves with the exit code. A refused message or command
+ *  prints to stderr and the loop goes on, so the exit stays 0. A refused
+ *  `/dismiss` is the one that ends it, with 1: the person asked for the
+ *  end. */
 async function chatPiped(
   d: DaemonAddress,
-  room: RoomDto,
-  participantId?: string,
+  at: { room: RoomDto } | { chat: ChatDto },
 ): Promise<number> {
-  const direct = participantId
-    ? room.participants.find((p) => p.id === participantId)
-    : undefined;
-  if (participantId && !direct) {
-    console.error(
-      "error: the hall chat changed while attaching; run kapelle chat list",
-    );
-    return 1;
-  }
-  if (!direct && room.participants.length === 0)
-    console.log(`room ${room.id} · no agents`);
-  for (const p of direct ? [direct] : room.participants) {
-    console.log(
-      direct
-        ? `${p.name} (${p.harness}) · ${p.worktree}`
-        : `room ${room.id} · ${p.name} (${p.harness}) · ${p.worktree}`,
-    );
+  const room = "room" in at ? at.room : undefined;
+  const chat = "chat" in at ? at.chat : undefined;
+  const id = room?.id ?? chat?.id ?? "";
+  const place: Place = room ? { roomId: id } : { chatId: id };
+  if (chat) {
+    const p = chat.agent;
+    console.log(`${p.name} (${p.harness}) · ${p.worktree}`);
     // A notice can quote the harness: its version, or its own error (#229).
     for (const { text } of p.notices) console.log(`! ${printable(text)}`);
+    console.log(
+      "type a message or participant command; /help lists the commands; /leave to exit",
+    );
+  } else if (room) {
+    if (room.participants.length === 0) console.log(`room ${id} · no agents`);
+    for (const p of room.participants) {
+      console.log(`room ${id} · ${p.name} (${p.harness}) · ${p.worktree}`);
+      for (const { text } of p.notices) console.log(`! ${printable(text)}`);
+    }
+    console.log(
+      "type a message; @name picks the agent; /help lists the commands; /leave to exit",
+    );
   }
-  console.log(
-    direct
-      ? "type a message or participant command; /help lists the commands; /leave to exit"
-      : "type a message; @name picks the agent; /help lists the commands; /leave to exit",
-  );
 
-  const state = newRoomState();
+  const state = chat ? newChatState(chat.agent.id) : newRoomState();
   const printer = makePrinter(state);
+  /** The chat's agent's name now: a rename on the stream, else the DTO's. */
+  const agentName = (c: ChatDto) =>
+    state.participants.get(c.agent.id)?.name ?? c.agent.name;
+  /** Who the daemon says each agent is now: a room's, or the chat's one. */
+  const reread = async () => {
+    if (chat) {
+      const r = await call<ChatDto>(d, `/chats/${id}`);
+      return r.ok
+        ? { seq: r.body.seq, participants: [r.body.agent] }
+        : undefined;
+    }
+    const r = await call<RoomDto>(d, `/rooms/${id}`);
+    return r.ok ? r.body : undefined;
+  };
   // `d` follows a restart in place (M6-7d). A restart writes no line, so the
-  // room is read again for who it left `paused` or `killed`.
+  // room or chat is read again for who it left `paused` or `killed`.
   const current = followDaemon(d, address, (warning) => {
     if (warning) console.error(`! ${warning}`);
     console.log("· the daemon restarted");
-    call<RoomDto>(d, `/rooms/${room.id}`).then(
-      (r) => {
-        if (!r.ok) return;
-        applyStatus(state, r.body);
-        for (const p of r.body.participants) {
-          if (
-            (!direct || p.id === direct.id) &&
-            (p.status === "paused" || p.status === "killed")
-          ) {
+    reread().then(
+      (now) => {
+        if (!now) return;
+        applyStatus(state, now);
+        for (const p of now.participants) {
+          if (p.status === "paused" || p.status === "killed") {
             console.log(stoppedLine(p.name, p.status));
           }
         }
@@ -233,6 +246,8 @@ async function chatPiped(
       () => {},
     );
   });
+  const why = () =>
+    chat ? reconcileChat(current, id) : reconcile(current, id);
 
   // The one answer being waited on: `left` more turn ends of `id` above `after`.
   let waiting:
@@ -242,9 +257,9 @@ async function chatPiped(
   let wake = () => {};
   /** What the stream settled with, once it did. */
   let stream: { ended?: Ended; error?: string } | undefined;
-  const streamDone = readRoom(current, room.id, (line) => {
+  const take = (line: Parameters<typeof applyLine>[1]) => {
     const e = applyLine(state, line);
-    if (!e || (direct && !inThread(e, direct.id))) return;
+    if (!e) return;
     printer.show(e);
     if (
       e.type === "turn_ended" &&
@@ -256,7 +271,10 @@ async function chatPiped(
       waiting.done();
       waiting = undefined;
     }
-  }).then(
+  };
+  const streamDone = (
+    chat ? readChat(current, id, take) : readRoom(current, id, take)
+  ).then(
     (ended) => {
       stream = { ended };
       wake();
@@ -281,7 +299,7 @@ async function chatPiped(
 
   /** A dismissed room stays in read-only mode so `/delete` can retry after
    *  409. An active room enters it as soon as a delete dismisses it. */
-  const attachedDismissed = room.status === "dismissed";
+  const attachedDismissed = room?.status === "dismissed";
   let readOnly = attachedDismissed;
   let holdDismissed = readOnly;
   let pendingDelete = false;
@@ -290,7 +308,7 @@ async function chatPiped(
   let code = 0;
   for (;;) {
     if (stream) {
-      const ended = stream.ended ?? (await reconcile(current, room.id));
+      const ended = stream.ended ?? (await why());
       stream = undefined;
       // While a delete is in flight, 404/410 can be its transient absence or
       // a dismissal. An attached dismissed room that gets 410 is really gone.
@@ -311,15 +329,8 @@ async function chatPiped(
         continue;
       }
       code = codeOf(ended);
-      const pinState = direct ? state.participants.get(direct.id) : undefined;
-      const pin = direct
-        ? {
-            name: pinState?.name ?? direct.name,
-            removed: pinState?.removed === true,
-          }
-        : undefined;
       (code ? console.error : console.log)(
-        endedLine(ended, room.id, { hall: room.hall, pin }),
+        chat ? chatEndedLine(ended, agentName(chat)) : endedLine(ended, id),
       );
       break;
     }
@@ -337,13 +348,17 @@ async function chatPiped(
     await current().catch(() => {});
     const confirming = pendingDelete && text === "/delete";
     pendingDelete = false;
-    const c = parseLine(
-      text,
-      rosterOf(state, room.participants),
-      room.hall,
-      direct?.id,
-      d.fromClient,
-    );
+    const c = chat
+      ? parseChatLine(
+          text,
+          { id: chat.agent.id, name: agentName(chat) },
+          d.fromClient,
+        )
+      : parseLine(
+          text,
+          rosterOf(state, room?.participants ?? []),
+          d.fromClient,
+        );
     if ("error" in c) {
       console.error(`! ${c.error}`);
       continue;
@@ -362,9 +377,9 @@ async function chatPiped(
       for (const l of HELP) console.log(l);
       continue;
     }
-    if (c.verb === "delete") {
+    if (c.verb === "delete" && room) {
       if (!confirming) {
-        const p = await deletePreview(d, room.id).catch(() => undefined);
+        const p = await deletePreview(d, id).catch(() => undefined);
         if (!p) {
           console.error(`! ${NO_DAEMON}`);
           continue;
@@ -375,7 +390,7 @@ async function chatPiped(
         }
         const n = p.body.branches.length;
         console.log(
-          `delete ${printable(room.title ?? room.id)}: ${n} branch${n === 1 ? "" : "es"}`,
+          `delete ${printable(room.title ?? id)}: ${n} branch${n === 1 ? "" : "es"}`,
         );
         for (const l of deletePreviewLines(p.body)) console.log(l);
         console.log("type /delete again to confirm; any other input cancels");
@@ -383,7 +398,7 @@ async function chatPiped(
         continue;
       }
       holdDismissed = true;
-      const r = await runCommand(d, room.id, c).catch(() => undefined);
+      const r = await runCommand(d, id, c).catch(() => undefined);
       if (!r) {
         holdDismissed = readOnly;
         console.error(`! ${NO_DAEMON}`);
@@ -427,12 +442,8 @@ async function chatPiped(
       continue;
     }
     // A pipe prints the rows; only the editor needs a terminal (M10-5).
-    if (c.verb === "form" && c.form === "config") {
-      // The hall's folder is no project (M11-1).
-      if (room.hall) {
-        console.error(`! ${HALL_NO_CONFIG}`);
-        continue;
-      }
+    // A chat refused `/config` already (`parseChatCommand`).
+    if (c.verb === "form" && c.form === "config" && room) {
       const r = await readConfig(d, room.cwd).catch(() => undefined);
       if (!r) console.error(`! ${NO_DAEMON}`);
       else if (!r.ok) {
@@ -453,7 +464,7 @@ async function chatPiped(
     // A pipe has no pick list: the live models or levels are printed
     // (M9-6, M9-9).
     if (c.verb === "models" || c.verb === "levels") {
-      const r = await participantNow(d, room.id, c.id).catch(() => undefined);
+      const r = await participantNow(d, place, c.id).catch(() => undefined);
       const lines = c.verb === "models" ? modelLines : levelLines;
       if (!r) console.error(`! ${NO_DAEMON}`);
       else if (!r.ok) console.error(`! ${r.message}`);
@@ -462,7 +473,7 @@ async function chatPiped(
     }
     // A pipe has no pane: the diff is printed as it is (M4-6).
     if (c.verb === "diff") {
-      const r = await agentDiff(d, room.id, c.id, c.against).catch(
+      const r = await agentDiff(d, place, c.id, c.against).catch(
         () => undefined,
       );
       if (!r) console.error(`! ${NO_DAEMON}`);
@@ -471,7 +482,10 @@ async function chatPiped(
       continue;
     }
     if (c.verb !== "message") {
-      const r = await runCommand(d, room.id, c).catch(() => undefined);
+      const r = await (chat
+        ? runChatCommand(d, id, c)
+        : runCommand(d, id, c)
+      ).catch(() => undefined);
       if (!r) {
         console.error(`! ${NO_DAEMON}`);
         continue;
@@ -496,6 +510,11 @@ async function chatPiped(
         if ((c.verb === "new" || c.verb === "loop") && r.room) {
           console.log(`attach with: kapelle chat attach ${r.room.id}`);
         }
+        if (c.verb === "chat" && r.chat) {
+          console.log(`attach with: kapelle chat attach @${r.chat.agent.name}`);
+        }
+        // A removed chat's stream ends: its end line follows.
+        if (chat && c.verb === "remove") await streamDone;
         continue;
       }
       await streamDone;
@@ -510,7 +529,7 @@ async function chatPiped(
     }
     const r = await call<MessageAccepted>(
       d,
-      `/rooms/${room.id}/agents/${t.id}/messages`,
+      `${agentPath(place, t.id)}/messages`,
       { method: "POST", body: { text: t.text } },
     ).catch(() => undefined);
     if (!r) {

@@ -21,7 +21,6 @@ import {
   readFile,
   realpath,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { request } from "node:http";
@@ -40,19 +39,18 @@ import type {
   MessageAccepted,
   ParticipantDto,
   PermissionDecision,
-  RoomDto,
   RoomEventLine,
   RoomListEntry,
-  ScratchCleanReply,
-  ScratchFolder,
 } from "../client/contract.ts";
 import type { Named } from "../client/mention.ts";
+import { HALL_ID, newRoomId } from "../core/ids.ts";
 import {
   readRoomRecord,
   roomFile,
   writeRoomRecord,
 } from "../core/room/record.ts";
 import { stateDirFor } from "../core/runtime.ts";
+import { openWorktrees } from "../core/worktree.ts";
 import {
   addRepo as added,
   answersIn,
@@ -3849,821 +3847,77 @@ test("a linkPaths entry git would see refuses a room's open as a 400", async (t)
   assert.match(refused.body.error.message, /is not ignored in a new checkout/);
 });
 
-// --- the hall (M11-1) ---------------------------------------------------------
+// --- the old hall (M11-1, gone since M11-15) -------------------------------------
 
-test("the hall is there after a first start with no repository, and after a restart (M11-1)", async (t) => {
+test("the old hall is gone: each /rooms/hall route is 404, and a boot keeps its record's checkouts (M11-15)", async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
-  const hallCwd = join(await realpath(state), "kapelle", "hall");
-  const listed = await api<RoomListEntry[]>(first, "GET", "/rooms");
-  assert.deepEqual(listed.body, [
-    {
-      id: "hall",
-      cwd: hallCwd,
-      title: "hall",
-      status: "active",
-      updatedAt: listed.body[0]?.updatedAt,
-      hall: true,
-      participants: [],
-    },
-  ]);
-  const opened = await api<RoomReply>(first, "GET", "/rooms/hall");
-  assert.equal(opened.body.hall, true);
-
-  const ann = await api<ParticipantDto>(first, "POST", "/rooms/hall/agents", {
-    cmd: REMEMBER,
-    name: "ann",
-  });
-  assert.equal(ann.status, 201, JSON.stringify(ann.body));
-  // M11-2: no `cwd`, so a scratch folder of its own, with no git.
-  assert.equal(
-    ann.body.worktree,
-    join(await realpath(state), "kapelle", "scratch", "hall", ann.body.id),
-  );
-  assert.equal(ann.body.branch, undefined);
-  const sent = await api(
-    first,
-    "POST",
-    `/rooms/hall/agents/${ann.body.id}/messages`,
-    { text: "one" },
-  );
-  assert.equal(sent.status, 202);
-  await participantIdle(first, "hall", ann.body.id);
-  assert.ok(
-    answersIn(await roomLog(hallCwd, "hall")).some((a) =>
-      a.includes("previous: (none)"),
-    ),
-  );
+  const root = await added(first, await gitRepo(t));
   process.kill(first.pid, "SIGTERM");
   assert.equal((await first.done).code, 0);
 
-  // An agent added before M11-2 has no `scratch`, so it keeps the hall's
-  // shared folder rather than migrating to a new one.
-  const hallRecord = roomFile(hallCwd, "hall");
-  const saved = readRoomRecord(hallRecord);
-  const savedAnn = saved.participants[0];
-  assert.ok(savedAnn);
-  delete savedAnn.scratch;
-  savedAnn.worktree = hallCwd;
-  writeRoomRecord(hallRecord, saved);
-  await rm(ann.body.worktree, { recursive: true, force: true });
+  // The old hall's record names a checkout in the repository, as M11-2 made
+  // them. A clean checkout no record names is an orphan, to show the sweep
+  // ran: it loses its checkout.
+  const hall = join(stateDirFor(root), "..", "..", "hall");
+  const kept = await (await openWorktrees(root, HALL_ID)).worktrees?.acquire(
+    "p-hall0000",
+  );
+  const orphan = await (
+    await openWorktrees(root, newRoomId())
+  ).worktrees?.acquire("p-orphan00");
+  assert.ok(kept && orphan);
+  const file = roomFile(hall, HALL_ID);
+  await mkdir(join(file, ".."), { recursive: true });
+  const at = new Date().toISOString();
+  writeRoomRecord(file, {
+    id: HALL_ID,
+    cwd: hall,
+    createdAt: at,
+    updatedAt: at,
+    status: "paused",
+    notices: [],
+    repositories: [root],
+    participants: [
+      {
+        id: "p-hall0000",
+        name: "solo",
+        cmd: `node ${MOCK_AGENT}`,
+        harness: "mock-agent",
+        mode: "auto",
+        settings: { allowReadOutsideRoot: false },
+        worktree: kept,
+        cwd: root,
+        branch: `kapelle/${HALL_ID}/p-hall0000`,
+        sessionId: "sess_0",
+        status: "paused",
+        notices: [],
+      },
+    ],
+  });
 
-  // A repository added after the first start puts its rooms after the hall.
-  const second = await boot(t, runtime, [], state);
-  const cwd = await added(second, await gitRepo(t));
-  const work = await api<RoomReply>(second, "POST", "/rooms", { cwd });
-  assert.equal(work.status, 201, JSON.stringify(work.body));
-  const again = await api<RoomListEntry[]>(second, "GET", "/rooms");
-  assert.deepEqual(
-    again.body.map((r) => r.id),
-    ["hall", work.body.id],
-  );
-  const back = await api<RoomReply>(second, "GET", "/rooms/hall");
-  assert.equal(back.body.createdAt, opened.body.createdAt, "the same hall");
-  assert.deepEqual(
-    back.body.participants.map((p) => [p.id, p.status, p.worktree]),
-    [[ann.body.id, "paused", hallCwd]],
-    "an older hall agent stays in the hall folder",
-  );
-  const revived = await api(
-    second,
-    "POST",
-    `/rooms/hall/agents/${ann.body.id}/messages`,
-    { text: "two" },
-  );
-  assert.equal(revived.status, 202);
-  await participantIdle(second, "hall", ann.body.id);
-  assert.ok(
-    (await roomLog(hallCwd, "hall")).some(
-      (line) =>
-        line.update.sessionUpdate === "_client_user_message" &&
-        line.update.text === "one",
-    ),
-    "the restarted hall kept its log",
-  );
-});
-
-test("the hall refuses a dismiss, a delete, a bare message and an orchestrator; @name is delivered (M11-1)", async (t) => {
-  const d = await boot(t);
-  const refused = async (method: string, path: string, body?: unknown) => {
-    const r = await api<RoomReply>(d, method, path, body);
-    return [r.status, r.body.error?.code, r.body.error?.message];
-  };
-  for (const [method, path] of [
+  const d = await boot(t, runtime, [], state);
+  assert.equal(existsSync(kept), true, "the old hall's checkout stays");
+  assert.equal(await hasBranch(root, `kapelle/${HALL_ID}/p-hall0000`), true);
+  assert.equal(existsSync(orphan), false, "the sweep ran");
+  const listed = await api<RoomListEntry[]>(d, "GET", "/rooms");
+  assert.deepEqual(listed.body, []);
+  for (const [method, path, body] of [
+    ["GET", "/rooms/hall"],
+    ["PATCH", "/rooms/hall", { title: "x" }],
     ["POST", "/rooms/hall/dismiss"],
     ["DELETE", "/rooms/hall"],
     ["GET", "/rooms/hall/delete-preview"],
+    ["GET", "/rooms/hall/events"],
+    ["POST", "/rooms/hall/messages", { text: "hi" }],
+    ["POST", "/rooms/hall/agents", { cmd: REMEMBER, name: "ann" }],
+    ["GET", "/rooms/hall/scratch"],
+    ["POST", "/rooms/hall/scratch/clean", { ids: ["p-hall0000"] }],
   ] as const) {
-    assert.deepEqual(await refused(method, path), [
-      409,
-      "hall_permanent",
-      "the hall cannot be dismissed or deleted",
-    ]);
+    const r = await api<RoomReply>(d, method, path, body);
+    assert.equal(r.status, 404, `${method} ${path}: ${JSON.stringify(r.body)}`);
+    assert.equal(r.body.error?.code, "room_not_found", `${method} ${path}`);
   }
-  assert.equal(
-    (await api<RoomReply>(d, "GET", "/rooms/hall")).body.status,
-    "active",
-  );
-
-  // Empty: no orchestrator and no name to give.
-  assert.deepEqual(
-    (await refused("POST", "/rooms/hall/messages", { text: "hi" })).slice(0, 2),
-    [409, "no_orchestrator"],
-  );
-  assert.deepEqual(
-    await refused("POST", "/rooms/hall/agents", {
-      cmd: REMEMBER,
-      name: "boss",
-      role: "orchestrator",
-    }),
-    [400, "invalid_request", "the hall has no orchestrator"],
-  );
-  const ann = await api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-    cmd: REMEMBER,
-    name: "ann",
-  });
-  assert.equal(ann.status, 201, JSON.stringify(ann.body));
-  const bob = await api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-    cmd: REMEMBER,
-    name: "bob",
-  });
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  assert.deepEqual(
-    await refused("PATCH", `/rooms/hall/agents/${ann.body.id}`, {
-      role: "orchestrator",
-    }),
-    [400, "invalid_request", "the hall has no orchestrator"],
-  );
-  // The hint names every hall agent.
-  assert.deepEqual(
-    await refused("POST", "/rooms/hall/messages", { text: "hi" }),
-    [
-      409,
-      "no_orchestrator",
-      "room hall has no participant with the orchestrator role; name one: @ann, @bob",
-    ],
-  );
-  const sent = await api<MessageAccepted>(
-    d,
-    "POST",
-    `/rooms/hall/agents/${ann.body.id}/messages`,
-    { text: "hello" },
-  );
-  assert.equal(sent.status, 202);
-  await participantIdle(d, "hall", ann.body.id);
-  const hallCwd = (await api<RoomReply>(d, "GET", "/rooms/hall")).body.cwd;
-  assert.ok(
-    answersIn(await roomLog(hallCwd, "hall")).some((a) =>
-      a.includes("previous: (none)"),
-    ),
-  );
-});
-
-test("a corrupt or unreadable hall record is skipped with a log, and no hall is listed (M11-1)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  const first = await boot(t, runtime, [], state);
-  const hallCwd = join(await realpath(state), "kapelle", "hall");
-  const ann = await api(first, "POST", "/rooms/hall/agents", {
-    cmd: REMEMBER,
-    name: "ann",
-  });
-  assert.equal(ann.status, 201, JSON.stringify(ann.body));
-  process.kill(first.pid, "SIGTERM");
-  assert.equal((await first.done).code, 0);
-
-  const path = roomFile(hallCwd, "hall");
-  const record = readRoomRecord(path);
-  const raw = JSON.parse(JSON.stringify(record)) as typeof record;
-  const outside = join(state, "outside");
-  const cases = [
-    {
-      name: "unreadable JSON",
-      text: "{",
-      log: /skipping the hall .*(JSON|Unexpected end)/,
-    },
-    {
-      name: "another id",
-      text: JSON.stringify({ ...raw, id: "not-the-hall" }),
-      log: /skipping the hall .*its id is not hall/,
-    },
-    {
-      name: "another cwd",
-      text: JSON.stringify({ ...raw, cwd: outside }),
-      log: /skipping the hall .*its cwd is not/,
-    },
-    {
-      name: "dismissed",
-      text: JSON.stringify({ ...raw, status: "dismissed" }),
-      log: /skipping the hall .*it is dismissed/,
-    },
-    {
-      name: "an orchestrator",
-      text: JSON.stringify({
-        ...raw,
-        participants: raw.participants.map((p) => ({
-          ...p,
-          role: "orchestrator",
-        })),
-      }),
-      log: /skipping the hall .*it has an orchestrator/,
-    },
-    {
-      name: "another worktree",
-      text: JSON.stringify({
-        ...raw,
-        participants: raw.participants.map((p) => ({
-          ...p,
-          worktree: outside,
-        })),
-      }),
-      log: /skipping the hall .*ann's worktree is not/,
-    },
-    {
-      name: "a branch",
-      text: JSON.stringify({
-        ...raw,
-        participants: raw.participants.map((p) => ({
-          ...p,
-          branch: "kapelle/hall/p-ann",
-          baseSha: "0".repeat(40),
-        })),
-      }),
-      log: /skipping the hall .*a participant has a branch/,
-    },
-  ];
-
-  for (const one of cases) {
-    await writeFile(path, one.text);
-    const second = await boot(t, runtime, [], state);
-    const listed = await api<RoomListEntry[]>(second, "GET", "/rooms");
-    // `/chat` says the hall is missing, not "no room hall". The words are
-    // pinned here rather than read back from the production constant.
-    const chat = await typed(second, undefined, `/chat --cmd "${REMEMBER}"`);
-    assert.deepEqual(
-      chat.ok ? chat : [chat.code, chat.message],
-      [
-        "room_not_found",
-        "the daemon has no hall; check the daemon's log for why",
-      ],
-      one.name,
-    );
-    process.kill(second.pid, "SIGTERM");
-    const { stderr } = await second.done;
-    assert.deepEqual(listed.body, [], one.name);
-    assert.match(stderr, one.log, one.name);
-  }
-});
-
-// --- each agent's own folder (M11-2) --------------------------------------------
-
-/** `git init` with no commit, so there is nothing to branch from. */
-async function unbornRepo(t: test.TestContext): Promise<string> {
-  const dir = await tempDir(t);
-  await runGit("git", ["init", "-q"], { cwd: dir });
-  return dir;
-}
-
-test("an agent picks its own folder: a repository with a commit, one with none, or no git (M11-2)", async (t) => {
-  const d = await boot(t);
-  const a = await realpath(await added(d, await gitRepo(t)));
-  const b = await realpath(await added(d, await gitRepo(t)));
-  const plain = await realpath(await added(d, await tempDir(t)));
-  const unborn = await realpath(await added(d, await unbornRepo(t)));
-  const open = await api<RoomReply>(
-    d,
-    "POST",
-    "/rooms",
-    withAgent(a, REMEMBER),
-  );
-  assert.equal(open.status, 201, open.body.error?.message);
-  const { id } = open.body;
-  const alice = only(open.body);
-  assert.ok(alice.worktree.startsWith(join(stateDirFor(a), "wt", id)));
-
-  const add = (name: string, cwd: string) =>
-    api<ParticipantDto & RoomReply>(d, "POST", `/rooms/${id}/agents`, {
-      cmd: REMEMBER,
-      name,
-      cwd,
-    });
-  // A second repository: its own checkout and branch there.
-  const bob = await add("bob", b);
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  assert.equal(bob.body.worktree, join(stateDirFor(b), "wt", id, bob.body.id));
-  assert.ok(bob.body.branch && hasBranch(b, bob.body.branch));
-  assert.equal(hasBranch(a, bob.body.branch), false);
-  // No git, and no commit: the folder itself, with no branch.
-  for (const [name, cwd] of [
-    ["cy", plain],
-    ["dee", unborn],
-  ] as const) {
-    const p = await add(name, cwd);
-    assert.equal(p.status, 201, JSON.stringify(p.body));
-    assert.equal(p.body.worktree, cwd, name);
-    assert.equal(p.body.branch, undefined, name);
-    // No branch, and the reason names the folder, not a shared checkout.
-    const ff = await api(
-      d,
-      "POST",
-      `/rooms/${id}/agents/${p.body.id}/fast-forward`,
-      { from: alice.id },
-    );
-    assert.equal(ff.status, 409, name);
-    assert.equal(ff.body.error.code, "no_branch", name);
-    assert.equal(
-      ff.body.error.message,
-      `${name} has no branch: it works in ${cwd}, which is not a git ` +
-        "repository with a commit",
-    );
-  }
-  // Both repositories' agents answer.
-  for (const p of [alice, bob.body]) {
-    const sent = await api(d, "POST", `/rooms/${id}/agents/${p.id}/messages`, {
-      text: "hi",
-    });
-    assert.equal(sent.status, 202);
-    await participantIdle(d, id, p.id);
-  }
-
-  const outside = await add("eve", await tempDir(t));
-  assert.equal(outside.status, 403);
-  assert.equal(outside.body.error.code, "repo_not_added");
-  // A branch lives in one repository only.
-  const ff = await api(
-    d,
-    "POST",
-    `/rooms/${id}/agents/${alice.id}/fast-forward`,
-    {
-      from: bob.body.id,
-    },
-  );
-  assert.equal(ff.status, 409);
-  assert.equal(ff.body.error.code, "no_branch");
-  assert.match(ff.body.error.message, /different repositories/);
-  // The preview the TUI shows first gives the same refusal, not a git error.
-  const preview = await api(
-    d,
-    "GET",
-    `/rooms/${id}/agents/${alice.id}/fast-forward?from=${bob.body.id}`,
-  );
-  assert.equal(preview.status, 409);
-  assert.equal(preview.body.error.code, "no_branch");
-  assert.match(preview.body.error.message, /different repositories/);
-});
-
-test("a checkout in another repository than its room's survives a restart, and goes with the room's delete (M11-2)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  const first = await boot(t, runtime, [], state);
-  const a = await realpath(await added(first, await gitRepo(t)));
-  const b = await realpath(await added(first, await gitRepo(t)));
-  const open = await api<RoomReply>(
-    first,
-    "POST",
-    "/rooms",
-    withAgent(a, REMEMBER),
-  );
-  assert.equal(open.status, 201, open.body.error?.message);
-  const { id } = open.body;
-  const bob = await api<ParticipantDto>(first, "POST", `/rooms/${id}/agents`, {
-    cmd: REMEMBER,
-    name: "bob",
-    cwd: b,
-  });
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  const { worktree, branch } = bob.body;
-  assert.ok(branch);
-  process.kill(first.pid, "SIGTERM");
-  assert.equal((await first.done).code, 0);
-
-  // The boot sweep of `b` finds no record of the room there, and keeps the
-  // clean checkout all the same.
-  const second = await boot(t, runtime, [], state);
-  assert.ok(existsSync(worktree), "the sweep kept the checkout");
-  const back = await api<RoomReply>(second, "GET", `/rooms/${id}`);
-  const saved = back.body.participants.find((p) => p.id === bob.body.id);
-  assert.equal(saved?.worktree, worktree);
-  assert.equal(saved?.status, "paused");
-  const sent = await api(
-    second,
-    "POST",
-    `/rooms/${id}/agents/${bob.body.id}/messages`,
-    { text: "back" },
-  );
-  assert.equal(sent.status, 202);
-  await participantIdle(second, id, bob.body.id);
-
-  const preview = await api<DeletePreview>(
-    second,
-    "GET",
-    `/rooms/${id}/delete-preview`,
-  );
-  assert.ok(preview.body.branches.some((x) => x.branch === branch));
-  assert.equal((await api(second, "POST", `/rooms/${id}/dismiss`)).status, 200);
-  assert.equal((await api(second, "DELETE", `/rooms/${id}`)).status, 204);
-  assert.equal(existsSync(worktree), false, "the checkout is gone");
-  assert.equal(hasBranch(b, branch), false, "the branch is gone");
-});
-
-test("an agent's own repository supplies its linkPaths (M11-2)", async (t) => {
-  const d = await boot(t);
-  const roomRepo = await gitRepo(t, {
-    ignore: "room-link/\n",
-    files: {
-      ".kapelle/config.json": `${JSON.stringify({ linkPaths: ["room-link"] })}\n`,
-    },
-  });
-  const ownRepo = await gitRepo(t, {
-    ignore: "node_modules/\nroom-link/\n",
-    files: {
-      ".kapelle/config.json": `${JSON.stringify({ linkPaths: ["node_modules"] })}\n`,
-    },
-  });
-  await mkdir(join(roomRepo, "room-link", "pkg"), { recursive: true });
-  await mkdir(join(ownRepo, "node_modules", "pkg"), { recursive: true });
-  // Present in the agent's repository too, so a leaked room link would land.
-  await mkdir(join(ownRepo, "room-link", "pkg"), { recursive: true });
-  const room = await added(d, roomRepo);
-  const own = await added(d, ownRepo);
-  const opened = await api<RoomReply>(d, "POST", "/rooms", { cwd: room });
-  assert.equal(opened.status, 201, opened.body.error?.message);
-  const bob = await api<ParticipantDto>(
-    d,
-    "POST",
-    `/rooms/${opened.body.id}/agents`,
-    { cmd: REMEMBER, name: "bob", cwd: own },
-  );
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  assert.equal(
-    (
-      await lstat(join(bob.body.worktree, "node_modules", "pkg"))
-    ).isSymbolicLink(),
-    true,
-    "the checkout gets the new repository's link",
-  );
-  assert.equal(
-    existsSync(join(bob.body.worktree, "room-link")),
-    false,
-    "the room's linkPaths did not leak into the new repository",
-  );
-});
-
-test("a room keeps checkouts in repositories its current roster no longer names (M11-2)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  let d = await boot(t, runtime, [], state);
-  const roots = await Promise.all(
-    [await gitRepo(t), await gitRepo(t), await gitRepo(t)].map(
-      async (path) =>
-        (await api<{ root: string }>(d, "POST", "/repos", { path })).body.root,
-    ),
-  );
-  const [a, b, c] = roots as [string, string, string];
-  const opened = await api<RoomReply>(d, "POST", "/rooms", { cwd: a });
-  assert.equal(opened.status, 201, opened.body.error?.message);
-  const id = opened.body.id;
-
-  const bob = await api<ParticipantDto>(d, "POST", `/rooms/${id}/agents`, {
-    cmd: REMEMBER,
-    name: "bob",
-    cwd: b,
-  });
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  const bobBranch = bob.body.branch as string;
-  await writeFile(join(bob.body.worktree, "bob.txt"), "keep me\n");
-  // Removing an agent keeps a checkout with work, as in the room's repo.
-  assert.equal(
-    (await api(d, "DELETE", `/rooms/${id}/agents/${bob.body.id}`)).status,
-    200,
-  );
-  assert.ok(existsSync(bob.body.worktree), "bob's checkout is kept");
-  assert.ok(hasBranch(b, bobBranch), "bob's branch is kept");
-
-  // A failed add has no roster record at all. Its script writes, then exits
-  // before a session, so the rollback keeps the checkout and branch.
-  const bin = join(await tempDir(t), "scribble.sh");
-  await writeFile(bin, "#!/bin/sh\necho x > scribble.txt\nexit 1\n", {
-    mode: 0o755,
-  });
-  const failed = await api<RoomReply>(d, "POST", `/rooms/${id}/agents`, {
-    cmd: bin,
-    name: "dead",
-    cwd: c,
-  });
-  assert.equal(failed.status, 500);
-  assert.equal(failed.body.error.code, "room_open_failed");
-  const failedId = readdirSync(join(stateDirFor(c), "wt", id))[0] as string;
-  const failedWorktree = join(stateDirFor(c), "wt", id, failedId);
-  const failedBranch = `kapelle/${id}/${failedId}`;
-  assert.ok(existsSync(join(failedWorktree, "scribble.txt")));
-  assert.ok(hasBranch(c, failedBranch));
-
-  // Neither repository is named by a saved participant. The record's
-  // repository list is what carries both checkouts across the restart.
-  process.kill(d.pid, "SIGTERM");
-  assert.equal((await d.done).code, 0);
-  d = await boot(t, runtime, [], state);
-  assert.ok(existsSync(bob.body.worktree), "the sweep kept bob's checkout");
-  assert.ok(existsSync(failedWorktree), "the sweep kept the failed checkout");
-
-  const preview = await api<DeletePreview>(
-    d,
-    "GET",
-    `/rooms/${id}/delete-preview`,
-  );
-  const previewed = new Set(preview.body.branches.map((row) => row.branch));
-  assert.ok(previewed.has(bobBranch), "the preview sees bob's kept branch");
-  assert.ok(previewed.has(failedBranch), "the preview sees the failed add");
-
-  assert.equal((await api(d, "POST", `/rooms/${id}/dismiss`)).status, 200);
-  const refused = await api<RoomReply>(d, "DELETE", `/rooms/${id}`);
-  assert.equal(refused.status, 409, "work in either repository blocks");
-  assert.equal(refused.body.error.code, "uncommitted_work");
-
-  for (const worktree of [bob.body.worktree, failedWorktree]) {
-    await runGit("git", ["add", "-A"], { cwd: worktree });
-    await runGit("git", ["commit", "-m", "keep work"], { cwd: worktree });
-  }
-  assert.equal((await api(d, "DELETE", `/rooms/${id}`)).status, 204);
-  assert.equal(existsSync(bob.body.worktree), false, "bob's checkout goes");
-  assert.equal(hasBranch(b, bobBranch), false, "bob's branch goes");
-  assert.equal(existsSync(failedWorktree), false, "the failed checkout goes");
-  assert.equal(hasBranch(c, failedBranch), false, "the failed branch goes");
-});
-
-test("a hall agent gets a scratch folder, removed when untouched and kept when used; one in a repository survives a restart (M11-2)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  const first = await boot(t, runtime, [], state);
-  const scratch = join(await realpath(state), "kapelle", "scratch", "hall");
-  const chat = (name: string, cwd?: string) =>
-    api<ParticipantDto>(first, "POST", "/rooms/hall/agents", {
-      cmd: REMEMBER,
-      name,
-      ...(cwd && { cwd }),
-    });
-  const ann = await chat("ann");
-  const bob = await chat("bob");
-  for (const p of [ann, bob]) {
-    assert.equal(p.status, 201, JSON.stringify(p.body));
-    assert.equal(p.body.worktree, join(scratch, p.body.id));
-    assert.deepEqual(readdirSync(p.body.worktree), [], "empty");
-  }
-  assert.notEqual(ann.body.worktree, bob.body.worktree);
-  // Two scratch folders: neither has a branch, which is the reason given.
-  const ff = await api(
-    first,
-    "POST",
-    `/rooms/hall/agents/${ann.body.id}/fast-forward`,
-    { from: bob.body.id },
-  );
-  assert.equal(ff.status, 409);
-  assert.equal(ff.body.error.code, "no_branch");
-  assert.equal(
-    ff.body.error.message,
-    "ann has no branch: it works in a scratch folder",
-  );
-  await writeFile(join(bob.body.worktree, "notes.md"), "kept\n");
-  for (const p of [ann, bob]) {
-    const gone = await api(first, "DELETE", `/rooms/hall/agents/${p.body.id}`);
-    assert.equal(gone.status, 200);
-  }
-  assert.equal(existsSync(ann.body.worktree), false, "untouched: removed");
-  assert.ok(existsSync(join(bob.body.worktree, "notes.md")), "used: kept");
-
-  const repo = await realpath(await added(first, await gitRepo(t)));
-  const cy = await chat("cy", repo);
-  assert.equal(cy.status, 201, JSON.stringify(cy.body));
-  assert.equal(
-    cy.body.worktree,
-    join(stateDirFor(repo), "wt", "hall", cy.body.id),
-  );
-  assert.ok(cy.body.branch && hasBranch(repo, cy.body.branch));
-  const dee = await chat("dee");
-  assert.equal(dee.status, 201, JSON.stringify(dee.body));
-  process.kill(first.pid, "SIGTERM");
-  assert.equal((await first.done).code, 0);
-
-  // The hall's record is in no repository; the sweep reads it all the same.
-  const second = await boot(t, runtime, [], state);
-  assert.ok(existsSync(cy.body.worktree), "the sweep kept the checkout");
-  const hall = await api<RoomReply>(second, "GET", "/rooms/hall");
-  assert.equal(hall.status, 200, "the hall restores");
-  assert.deepEqual(
-    hall.body.participants.map((p) => [p.name, p.worktree]),
-    [
-      ["cy", cy.body.worktree],
-      ["dee", dee.body.worktree],
-    ],
-  );
-  for (const p of [cy.body, dee.body]) {
-    const sent = await api(
-      second,
-      "POST",
-      `/rooms/hall/agents/${p.id}/messages`,
-      { text: "back" },
-    );
-    assert.equal(sent.status, 202);
-    await participantIdle(second, "hall", p.id);
-  }
-});
-
-test("hall scratch routes list contents and remove only stale folders (#524)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  const d = await boot(t, runtime, [], state);
-  const scratch = join(await realpath(state), "kapelle", "scratch", "hall");
-  const repo = await added(d, await gitRepo(t));
-  const other = await api<RoomDto>(d, "POST", "/rooms", { cwd: repo });
-  assert.equal(other.status, 201, JSON.stringify(other.body));
-  const chat = (name: string) =>
-    api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-      cmd: REMEMBER,
-      name,
-    });
-
-  const ann = await chat("ann");
-  const bob = await chat("bob");
-  assert.equal(ann.status, 201, JSON.stringify(ann.body));
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  await writeFile(join(ann.body.worktree, "live.txt"), "live\n");
-  await writeFile(join(bob.body.worktree, "notes.md"), "notes\n");
-  assert.equal(
-    (await api(d, "DELETE", `/rooms/hall/agents/${bob.body.id}`)).status,
-    200,
-    "bob's used scratch folder is kept",
-  );
-
-  const outside = await tempDir(t);
-  const secret = join(outside, "secret.txt");
-  await writeFile(secret, "secret\n");
-  const linkId = "p-link0000";
-  await symlink(outside, join(scratch, linkId));
-
-  assert.equal(
-    (await api(d, "GET", "/rooms/not-the-hall/scratch")).status,
-    404,
-    "an unknown room is still a missing room",
-  );
-  assert.equal(
-    (await api(d, "GET", `/rooms/${other.body.id}/scratch`)).status,
-    400,
-    "only the hall has scratch folders",
-  );
-  assert.equal(
-    (
-      await api(d, "POST", `/rooms/${other.body.id}/scratch/clean`, {
-        ids: ["p-missing0"],
-      })
-    ).status,
-    400,
-    "the clean route also refuses another room",
-  );
-  assert.equal(
-    (await api(d, "POST", "/rooms/hall/scratch/clean", { ids: [""] })).status,
-    400,
-    "an empty id is refused",
-  );
-
-  const listed = await api<ScratchFolder[]>(d, "GET", "/rooms/hall/scratch");
-  assert.equal(listed.status, 200, JSON.stringify(listed.body));
-  const byId = new Map(listed.body.map((folder) => [folder.id, folder]));
-  const live = byId.get(ann.body.id);
-  assert.ok(live);
-  assert.equal(live.inUse, true);
-  assert.equal(live.participant, "ann");
-  assert.equal(live.kind, "directory");
-  assert.equal(live.files, 1);
-  assert.equal(live.bytes, 5);
-  assert.deepEqual(live.entries, ["live.txt"]);
-  const kept = byId.get(bob.body.id);
-  assert.ok(kept);
-  assert.equal(kept.inUse, false);
-  assert.equal(kept.kind, "directory");
-  assert.equal(kept.files, 1);
-  assert.deepEqual(kept.entries, ["notes.md"]);
-  const link = byId.get(linkId);
-  assert.ok(link);
-  assert.equal(link.kind, "symlink");
-  assert.match(link.problem ?? "", /symbolic link/);
-
-  const cleaned = await api<ScratchCleanReply>(
-    d,
-    "POST",
-    "/rooms/hall/scratch/clean",
-    { ids: [ann.body.id, bob.body.id, bob.body.id, linkId, "p-missing0"] },
-  );
-  assert.equal(cleaned.status, 200, JSON.stringify(cleaned.body));
-  assert.deepEqual(
-    cleaned.body.results.map((r) => r.id),
-    [ann.body.id, bob.body.id, linkId, "p-missing0"],
-    "results keep request order, with a repeated id once",
-  );
-  const result = new Map(cleaned.body.results.map((r) => [r.id, r]));
-  assert.equal(
-    cleaned.body.results.filter((r) => r.id === bob.body.id).length,
-    1,
-    "a repeated id runs once",
-  );
-  assert.equal(result.get(ann.body.id)?.removed, false);
-  assert.equal(result.get(ann.body.id)?.protected, true);
-  assert.match(result.get(ann.body.id)?.error ?? "", /in use by @ann/);
-  assert.equal(result.get(bob.body.id)?.removed, true);
-  assert.equal(result.get(linkId)?.removed, false);
-  assert.match(result.get(linkId)?.error ?? "", /symbolic link/);
-  assert.equal(result.get("p-missing0")?.removed, false);
-  assert.ok(existsSync(ann.body.worktree), "the live folder stays");
-  assert.equal(existsSync(bob.body.worktree), false, "the stale folder goes");
-  assert.equal((await lstat(join(scratch, linkId))).isSymbolicLink(), true);
-  assert.equal(await readFile(secret, "utf8"), "secret\n");
-});
-
-test("hall scratch routes wait for an add before calling its folder stale (#524)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  const barrier = await tempDir(t);
-  const d = await boot(t, runtime, [], state);
-  const scratch = join(await realpath(state), "kapelle", "scratch", "hall");
-
-  // The agent waits at `initialize`, after the room made its scratch folder
-  // but before `room.add` puts it on the roster.
-  const adding = api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-    cmd: `node ${MOCK_AGENT} --barrier ${barrier} --barrier-count 2`,
-    name: "ann",
-  });
-  await until(
-    "the add to reach the barrier",
-    () => readdirSync(barrier).length >= 1,
-  );
-  let id = "";
-  await until("the scratch folder to exist", () => {
-    if (!existsSync(scratch)) return false;
-    const names = readdirSync(scratch);
-    if (names.length === 0) return false;
-    id = names[0] as string;
-    return true;
-  });
-
-  const cleaning = api<ScratchCleanReply>(
-    d,
-    "POST",
-    "/rooms/hall/scratch/clean",
-    { ids: [id] },
-  );
-  const listing = api<ScratchFolder[]>(d, "GET", "/rooms/hall/scratch");
-  await writeFile(join(barrier, "release"), "");
-  const [joined, cleaned, listed] = await Promise.all([
-    adding,
-    cleaning,
-    listing,
-  ]);
-  assert.equal(joined.status, 201, JSON.stringify(joined.body));
-  assert.equal(joined.body.worktree, join(scratch, id));
-  assert.equal(cleaned.status, 200, JSON.stringify(cleaned.body));
-  assert.equal(cleaned.body.results[0]?.removed, false);
-  assert.match(cleaned.body.results[0]?.error ?? "", /in use by @ann/);
-  assert.equal(listed.status, 200, JSON.stringify(listed.body));
-  assert.equal(listed.body.length, 1);
-  assert.equal(listed.body[0]?.id, id);
-  assert.equal(listed.body[0]?.inUse, true);
-  assert.equal(listed.body[0]?.participant, "ann");
-  assert.ok(existsSync(join(scratch, id)), "the new scratch folder stays");
-});
-
-test("a hall remove runs while another hall add waits at initialize (#524)", async (t) => {
-  const runtime = await tempDir(t);
-  const state = await tempDir(t);
-  const barrier = await tempDir(t);
-  const d = await boot(t, runtime, [], state);
-
-  const bob = await api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-    cmd: REMEMBER,
-    name: "bob",
-  });
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
-  const adding = api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-    cmd: `node ${MOCK_AGENT} --barrier ${barrier} --barrier-count 2`,
-    name: "ann",
-  });
-  await until(
-    "the add to reach the barrier",
-    () => readdirSync(barrier).length >= 1,
-  );
-
-  const removing = api(d, "DELETE", `/rooms/hall/agents/${bob.body.id}`);
-  const early = await Promise.race([
-    removing.then(
-      () => true,
-      () => true,
-    ),
-    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2_000)),
-  ]);
-  await writeFile(join(barrier, "release"), "");
-  const [joined, removed] = await Promise.all([adding, removing]);
-  assert.equal(early, true, "the remove does not wait for the unrelated add");
-  assert.equal(joined.status, 201, JSON.stringify(joined.body));
-  assert.equal(removed.status, 200, JSON.stringify(removed.body));
-  assert.equal(existsSync(bob.body.worktree), false, "bob's empty folder goes");
+  assert.equal(existsSync(kept), true, "no route touched it");
 });

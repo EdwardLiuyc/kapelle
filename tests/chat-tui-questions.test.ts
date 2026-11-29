@@ -20,7 +20,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   API_VERSION,
-  type ParticipantDto,
+  type ChatDto,
   type PermissionDecision,
 } from "../client/contract.ts";
 import {
@@ -163,7 +163,7 @@ test("chat.ts on a real terminal counts a waiting chat apart from rooms when the
     title: "waiting",
   });
   assert.equal(waiting.status, 201, waiting.body.error?.message);
-  const chat = await api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
+  const chat = await api<ChatDto>(d, "POST", "/chats", {
     cmd: REMEMBER,
     name: "chat",
   });
@@ -176,13 +176,16 @@ test("chat.ts on a real terminal counts a waiting chat apart from rooms when the
   // chat's answer both arrive off screen, so each leaves an unread mark.
   for (const [path, id] of [
     [`/rooms/${waiting.body.id}/messages`, only(waiting.body).id],
-    [`/rooms/hall/agents/${chat.body.id}/messages`, chat.body.id],
+    [`/chats/${chat.body.id}/messages`, chat.body.agent.id],
   ] as const) {
     const sent = await api(d, "POST", path, { text: `wait ${id}` });
     assert.equal(sent.status, 202, sent.body.error?.message);
   }
   await participantIdle(d, waiting.body.id, only(waiting.body).id);
-  await participantIdle(d, "hall", chat.body.id);
+  await until("the chat idle", async () => {
+    const got = await api<ChatDto>(d, "GET", `/chats/${chat.body.id}`);
+    return got.body.agent.status === "idle";
+  });
   // Poll plain text for the joined counts: a PTY chunk boundary must not
   // leave the snapshot with only half the status line.
   await screen.press("\x14", "● 1 chat");
@@ -353,6 +356,11 @@ test("chat.ts on a real terminal holds a new cap event until the first room repl
     if (path === "/version") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ apiVersion: API_VERSION }));
+      return;
+    }
+    if (path === "/chats") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("[]");
       return;
     }
     if (path === "/harnesses") {
@@ -623,6 +631,51 @@ test("chat.ts on a real terminal answers a question in its pop-up, and a piped o
   assert.equal(await screen.exited, 0, screen.out());
 });
 
+test("chat.ts on a real terminal answers a chat's question in its pop-up (M11-15)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const open = await api<ChatDto>(d, "POST", "/chats", {
+    cmd: `node ${MOCK_AGENT}`,
+    name: "asker",
+    mode: "ask",
+  });
+  assert.equal(open.status, 201, JSON.stringify(open.body));
+  const screen = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node chat.ts attach @asker",
+    { XDG_RUNTIME_DIR: runtime },
+    "@asker",
+  );
+  const sent = await api(d, "POST", `/chats/${open.body.id}/messages`, {
+    text: "go",
+  });
+  assert.equal(sent.status, 202, sent.body.error?.message);
+  // The box names the chat, not a room.
+  await screen.seen("asker wants to edit");
+  await screen.seen("chat   asker · turn 1");
+  const write = await pendingOne(d);
+  assert.equal("chatId" in write && write.chatId, open.body.id);
+  await screen.press("y", "2 allow");
+  await screen.press("\r", "Delete something");
+  const del = await pendingOne(d);
+  screen.child.stdin.write("\r");
+  const decided = async (id: string) =>
+    (await api<PermissionDecision>(d, "GET", `/permissions/${id}`)).body;
+  await until(
+    "both answered",
+    async () => (await decided(del.id)).allow !== undefined,
+  );
+  assert.deepEqual(
+    [(await decided(write.id)).allow, (await decided(del.id)).allow],
+    [true, false],
+  );
+  screen.child.stdin.write(LEAVE);
+  await screen.seen("left the chat");
+  assert.equal(await screen.exited, 0, screen.out());
+});
+
 test("chat.ts on a real terminal keeps a question waiting while the person types, and closes its box when another client answers", {
   skip: noPty,
 }, async (t) => {
@@ -764,6 +817,11 @@ test("chat.ts on a real terminal says why a lost answer lost, keeps the box's co
     if (path === "/version") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ apiVersion: API_VERSION }));
+      return;
+    }
+    if (path === "/chats") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("[]");
       return;
     }
     if (path === "/harnesses") {
@@ -1038,6 +1096,11 @@ async function fakeChangesRoom(
     if (path === "/version") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ apiVersion: API_VERSION }));
+      return;
+    }
+    if (path === "/chats") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("[]");
       return;
     }
     if (path === "/harnesses") {

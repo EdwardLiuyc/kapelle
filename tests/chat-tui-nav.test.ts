@@ -124,13 +124,13 @@ test("chat.ts keeps the old room's draft out of the new room's undo history (#35
   assert.equal(await exited, 0, out());
 });
 
-test("each hall chat keeps its own draft and @name prefill (M11-1)", {
+test("each chat keeps its own draft and @name prefill (M11-1)", {
   skip: noPty,
 }, async (t) => {
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
   for (const name of ["ann", "bob"]) {
-    const added = await api(d, "POST", "/rooms/hall/agents", {
+    const added = await api(d, "POST", "/chats", {
       cmd: REMEMBER,
       name,
     });
@@ -145,7 +145,7 @@ test("each hall chat keeps its own draft and @name prefill (M11-1)", {
   screen.child.stdin.write("\x15draft-a");
   await screen.seen("draft-a");
 
-  // A second hall chat starts from its own `@bob ` prefill, not ann's
+  // A second chat starts from its own `@bob ` prefill, not ann's
   // draft. Going back puts ann's draft back.
   await screen.press("\x1b[1;3B", "@bob");
   const bobScreen = [...screenRows(screen.out()).values()].join("\n");
@@ -156,7 +156,7 @@ test("each hall chat keeps its own draft and @name prefill (M11-1)", {
   assert.equal(await screen.exited, 0, screen.out());
 });
 
-test("an empty hall attached with a room open lands on the first room (M11-1)", {
+test("attach @name on a terminal opens that chat, with every room beside it (M11-15)", {
   skip: noPty,
 }, async (t) => {
   const runtime = await tempDir(t);
@@ -167,14 +167,17 @@ test("an empty hall attached with a room open lands on the first room (M11-1)", 
     title: "work",
   });
   assert.equal(work.status, 201, work.body.error?.message);
+  const ann = await api(d, "POST", "/chats", { cmd: REMEMBER, name: "ann" });
+  assert.equal(ann.status, 201, JSON.stringify(ann.body));
   const screen = await ptyScreen(
     t,
-    "stty cols 100 rows 30; node chat.ts attach hall",
+    "stty cols 100 rows 30; node chat.ts attach @ann",
     { XDG_RUNTIME_DIR: runtime },
+    "@ann",
   );
-  await screen.seen(`room ${work.body.id}`);
-  assert.doesNotMatch(plainText(screen.out()), /no rooms or chats/);
+  await screen.seen("work");
   screen.child.stdin.write(LEAVE);
+  await screen.seen("left the chat; rejoin with: kapelle chat attach @ann");
   assert.equal(await screen.exited, 0, screen.out());
 });
 

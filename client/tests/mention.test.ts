@@ -98,21 +98,10 @@ test("refused: no mention, two agents and no orchestrator", () => {
   });
 });
 
-test("refused in the hall: no mention, even with one agent; @name still goes (M11-1)", () => {
+test("a chat's one agent needs no mention, and @name still goes (M11-15)", () => {
   const one = NO_ORCHESTRATOR.slice(0, 1);
-  assert.deepEqual(resolveTarget("hi", one, true), {
-    error: "the hall has no orchestrator: start with @name (@bob)",
-  });
-  assert.deepEqual(resolveTarget("hi", NO_ORCHESTRATOR, true), {
-    error: "the hall has no orchestrator: start with @name (@bob, @carol)",
-  });
-  assert.deepEqual(resolveTarget("hi", [], true), {
-    error: "the hall has no orchestrator: start with @name",
-  });
-  assert.deepEqual(resolveTarget("@bob hi", one, true), {
-    id: "p-b",
-    text: "hi",
-  });
+  assert.deepEqual(resolveTarget("hi", one), { id: "p-b", text: "hi" });
+  assert.deepEqual(resolveTarget("@bob hi", one), { id: "p-b", text: "hi" });
 });
 
 test("refused at submit: nothing after the mention", () => {

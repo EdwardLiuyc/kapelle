@@ -92,26 +92,25 @@ test("the rows: each room, then its roster, in order", () => {
   ]);
 });
 
-test("the hall has no row: its agents follow the rooms as chats (M11-1)", () => {
-  const all = new Map<string, { state: RoomState; entry?: { hall?: true } }>([
-    ["hall", { state: room(["ann", "bob"]), entry: { hall: true } }],
+test("each chat is one row after the rooms, as its agent's thread (M11-15)", () => {
+  type Followed = { state: RoomState; chat?: { agent: { id: string } } };
+  const all = new Map<string, Followed>([
+    ["chat-a", { state: room(["ann"]), chat: { agent: { id: "p-ann" } } }],
     ["r1", { state: room(["cy"]) }],
+    ["chat-b", { state: room([]), chat: { agent: { id: "p-bob" } } }],
   ]);
-  const ann = { roomId: "hall", participantId: "p-ann" };
+  const ann = { roomId: "chat-a", participantId: "p-ann" };
   assert.deepEqual(rows(all), [
     { roomId: "r1" },
     { roomId: "r1", participantId: "p-cy" },
     ann,
-    { roomId: "hall", participantId: "p-bob" },
+    // Before its replay a chat still has its row: its agent is in its DTO.
+    { roomId: "chat-b", participantId: "p-bob" },
   ]);
-  // A view of the hall opens its first chat; with no chat, the first row.
-  assert.deepEqual(viewable(all, { roomId: "hall" }), ann);
+  // A chat has no timeline: a view of it opens its agent's thread.
+  assert.deepEqual(viewable(all, { roomId: "chat-a" }), ann);
   assert.deepEqual(viewable(all, ann), ann);
   assert.deepEqual(viewable(all, { roomId: "r1" }), { roomId: "r1" });
-  const empty = new Map([
-    ["hall", { state: room([]), entry: { hall: true as const } }],
-  ]);
-  assert.deepEqual(viewable(empty, { roomId: "hall" }), { roomId: "" });
 });
 
 test("the row keys step one row, and stop at either end", () => {
@@ -357,8 +356,8 @@ test("the waits follow the rooms, then the chats, as the sidebar does (M11-1)", 
     title: "Write room.ts",
     kind: "edit",
   });
-  const hall = room(["chat"]);
-  hall.questions.set("q-chat", {
+  const chat = room(["chat"]);
+  chat.questions.set("q-chat", {
     seq: 2,
     participantId: "p-chat",
     at: "2026-10-10T00:00:01Z",
@@ -367,13 +366,16 @@ test("the waits follow the rooms, then the chats, as the sidebar does (M11-1)", 
     title: "Write chat.ts",
     kind: "edit",
   });
-  const all = new Map([
-    ["hall", { state: hall, entry: { hall: true as const } }],
+  const all = new Map<
+    string,
+    { state: RoomState; chat?: { agent: { id: string } } }
+  >([
+    ["chat-1", { state: chat, chat: { agent: { id: "p-chat" } } }],
     ["r1", { state: normal }],
   ]);
   assert.deepEqual(
     waiting(all).map((w) => w.roomId),
-    ["r1", "hall"],
+    ["r1", "chat-1"],
   );
 });
 
@@ -548,7 +550,11 @@ test("a thought chunk that resolves an idle warning asks for a frame (#348)", ()
     content: { type: "text", text: "two" },
   });
   assert.deepEqual(banner(all, { roomId: "r2" }), []);
-  assert.equal(quiet(state, next), false, "the resolved warning needs a frame");
+  assert.equal(
+    quiet(state, next.participantId, next),
+    false,
+    "the resolved warning needs a frame",
+  );
 });
 
 test("the where bar names the open view's checkout and branch (4a)", () => {
@@ -580,7 +586,7 @@ test("the where bar names the open view's checkout and branch (4a)", () => {
       participant("p-bob", "/repo/shared"),
     ],
   } satisfies RoomDto;
-  const room = { cwd: dto.cwd, dto };
+  const room = { cwd: dto.cwd, agents: dto.participants };
 
   assert.equal(where({ roomId: "r1" }, room), "/repo");
   assert.equal(
@@ -822,8 +828,8 @@ test("a thought chunk asks for a frame only when it set the flag", () => {
   const ann = s.participants.get("p-ann");
   assert.ok(ann);
   ann.thinking = 3;
-  assert.equal(quiet(s, line(3)), false, "the chunk that set it");
-  assert.equal(quiet(s, line(4)), true, "a later one");
+  assert.equal(quiet(s, "p-ann", line(3)), false, "the chunk that set it");
+  assert.equal(quiet(s, "p-ann", line(4)), true, "a later one");
 });
 
 /** Entries in order, each `seq` one above the last. */

@@ -114,7 +114,7 @@ node cli.ts daemon start [--port n] [--permission-timeout s]   # same as: node d
 node cli.ts daemon stop                        # SIGTERM to the pid in daemon.json, then wait
 node cli.ts daemon add <path>
 node cli.ts chat [new --agent <id> [--cwd dir]]   # chat rooms: runs chat.ts
-node chat.ts attach <roomId> | list | dismiss <roomId> | scratch [clean [--yes]]
+node chat.ts attach <roomId|@name> | list | dismiss <roomId> | scratch [clean [--yes]]
 ```
 
 `ACP_TEST.md` is selftest output, not source. You can delete it.
@@ -181,19 +181,19 @@ and the person's shell (`chat/tui/term.ts`).
 | `client/daemon.ts` | `client.json`, `daemon.json`, the HTTP calls and the version check. |
 | `client/lifecycle.ts` | The daemon's life from a client (M9-2): start it when none answers, and stop it. |
 | `client/stream.ts` | The SSE reader with reconnect. `attach` uses it. |
-| `client/room.ts` | The room reducer: room lines in, screen state out. No I/O. |
-| `client/roomset.ts` | The rooms a screen follows (M4-11): one stream and one reducer per room. |
+| `client/room.ts` | The room reducer: room and chat lines in, screen state out. No I/O. |
+| `client/roomset.ts` | The rooms and chats a screen follows (M4-11, M11-15): one stream and one reducer each. |
 | `client/mention.ts` | The composer's target: `@name` or the orchestrator (R43). |
 | `client/questions.ts` | The queue of open questions over every room (M4-9): which one opens next, and its `n of m`. No I/O. |
 | `client/folder.ts` | Tab completion for a folder path (M4-5). |
-| `client/command.ts` | Room and roster commands (M4-5): the typed line parsed, and the one route each calls. |
+| `client/command.ts` | Room, roster and chat commands (M4-5, M11-15): the typed line parsed, and the one route each calls. |
 | `client/diff.ts` | A diff text read for a screen (M4-6). |
 | `client/loop.ts` | Loop recipes (M8-5): where one is found, the list, and the orchestrator's first message. |
 | `client/config.ts` | The project config (M10-5): `GET /config` as lines, and the form's values as a `PATCH` or `PUT /config` body. |
 | `client/setup.ts` | The setup list (M9-3), and the install request (M9-3b). |
-| `client/submit.ts` | What a typed line is: a command, or a message and its target (M4-8). No I/O. |
+| `client/submit.ts` | What a typed line is, in a room or a chat: a command, or a message and its target (M4-8). No I/O. |
 | `chat.ts` | The chat entry only: the arguments, the verbs and which screen to open. |
-| `chat/` | The chat screens (M4-7): `tui.ts` on a TTY, `piped.ts` on a pipe, `common.ts` for both. |
+| `chat/` | The chat screens over rooms and chats (M4-7, M11-15): `tui.ts` on a TTY, `piped.ts` on a pipe, `common.ts` for both. |
 | `chat/view.ts` | What the TUI shows (M4-10). Pure. |
 | `chat/tui/` | The TUI's parts (M4-12), one file each. |
 | `schema/run.schema.json` | An editor aid for run files. Never a second validator. |

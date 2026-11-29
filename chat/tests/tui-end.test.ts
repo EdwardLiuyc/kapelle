@@ -1,16 +1,41 @@
 /**
- * How the full-screen chat ends when every room's stream is gone —
- * `lostRoomEnd` in `chat/tui.ts`, M11-1.
+ * How the full-screen chat ends when every stream is gone — `lostRoomEnd`
+ * in `chat/tui.ts`, M11-1, M11-15.
  *
- * A refused client version is the reason even when the hidden hall is the
- * last room. With no daemon, the hall gets the local start command, or the
- * tunnel check for a configured remote client.
+ * A refused client version is the reason even when a chat is the last one.
+ * With no daemon, a chat gets the local start command, or the tunnel check
+ * for a configured remote client.
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type DaemonAddress, VersionRefused } from "../../client/daemon.ts";
+import { newChatState } from "../../client/room.ts";
+import type { FollowedChat } from "../../client/roomset.ts";
 import { daemonGoneEnd, lostRoomEnd } from "../tui.ts";
+
+const at = "2026-11-29T00:00:00.000Z";
+const CHAT: FollowedChat = {
+  chat: {
+    id: "chat-20261129-000000-abcd",
+    createdAt: at,
+    updatedAt: at,
+    seq: 1,
+    agent: {
+      id: "p-1",
+      name: "ann",
+      harness: "mock",
+      mode: "auto",
+      settings: { allowReadOutsideRoot: false },
+      worktree: "/tmp/ann",
+      sessionId: "s-1",
+      status: "idle",
+      notices: [],
+    },
+  },
+  state: newChatState("p-1"),
+};
+const ID = CHAT.chat.id;
 
 const LOCAL: DaemonAddress = { port: 4719, token: "tok", fromClient: false };
 const REMOTE: DaemonAddress = { ...LOCAL, fromClient: true };
@@ -20,25 +45,25 @@ const REMOTE_STOPPED =
   "! the daemon stopped: check the SSH tunnel on local port 4719 or the remote daemon, then run kapelle chat";
 const gone = { kind: "gone", message: "no daemon" } as const;
 
-test("a refused version keeps its words when the hall ends last (M11-1)", () => {
+test("a refused version keeps its words when a chat ends last (M11-1)", () => {
   const err = new VersionRefused(
     "the daemon speaks API 2.0 and this client 1.25",
   );
-  assert.deepEqual(lostRoomEnd("hall", gone, err, true, LOCAL), {
+  assert.deepEqual(lostRoomEnd(ID, gone, err, CHAT, LOCAL), {
     code: 1,
     lines: [`! ${err.message}`],
   });
 });
 
-test("a hidden hall with no daemon names the command that starts one (M11-1)", () => {
-  assert.deepEqual(lostRoomEnd("hall", gone, undefined, true, LOCAL), {
+test("a chat with no daemon names the command that starts one (M11-1)", () => {
+  assert.deepEqual(lostRoomEnd(ID, gone, undefined, CHAT, LOCAL), {
     code: 1,
     lines: [LOCAL_STOPPED],
   });
 });
 
 test("a remote client is sent to its SSH tunnel, not a local daemon (#567)", () => {
-  const result = lostRoomEnd("hall", gone, undefined, true, REMOTE);
+  const result = lostRoomEnd(ID, gone, undefined, CHAT, REMOTE);
   assert.deepEqual(result, { code: 1, lines: [REMOTE_STOPPED] });
   const line = result.lines.join("\n");
   assert.match(line, /local port 4719/);
@@ -66,12 +91,12 @@ test("with no room, a daemon message keeps its own words (#567)", () => {
   });
 });
 
-test("a hidden hall whose stream ends with the daemon up names no hall id (M11-1)", () => {
+test("a chat whose stream ends with the daemon up names its agent (M11-15)", () => {
   const alive = { kind: "alive", status: "active" } as const;
-  assert.deepEqual(lostRoomEnd("hall", alive, undefined, true, LOCAL), {
+  assert.deepEqual(lostRoomEnd(ID, alive, undefined, CHAT, LOCAL), {
     code: 1,
     lines: [
-      "! lost the chats' stream; they are still active — rejoin with: kapelle chat",
+      "! lost the chat's stream; ann is still there — rejoin with: kapelle chat attach @ann",
     ],
   });
 });

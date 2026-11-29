@@ -3,8 +3,9 @@
  *
  * On a TTY, `chat.ts` is a full-screen `pi-tui` app over every room the
  * daemon holds (M4-2): a sidebar of rooms and their participants, then the
- * hall's agents as chats (M11-1), a transcript with each answer rendered as
- * markdown while it streams, and an editor below it.
+ * chats (M11-1, M11-15), a transcript with each answer rendered as markdown
+ * while it streams, and an editor below it. A chat is read through its own
+ * line parser and commands (`parseChatLine`, `runChatCommand`).
  *
  * It puts the `chat/tui/` parts on the screen and keeps the keys, the bell,
  * the send flow and the end.
@@ -65,14 +66,17 @@ import {
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import {
+  agentPath,
   commandFolder,
   deletePreview,
   deletePreviewLines,
-  HALL_ID,
   type RouteCommand,
+  runChatCommand,
   runCommand,
 } from "../client/command.ts";
 import type {
+  ChatDto,
+  ChatEventLine,
   Diff,
   MessageAccepted,
   RoomEventLine,
@@ -92,18 +96,26 @@ import {
   touchesFiles,
 } from "../client/room.ts";
 import {
+  agentsOf,
+  chatName,
   codeOf,
+  cwdOf,
   type End,
   type Ended,
   type Followed,
+  isChat,
+  labelOf,
+  listedOf,
+  placeOf,
   roomSet,
 } from "../client/roomset.ts";
-import { parseLine } from "../client/submit.ts";
+import { parseChatLine, parseLine } from "../client/submit.ts";
 import {
   address,
   bold,
   dim,
   endedLine,
+  endedLineOf,
   magenta,
   NO_DAEMON,
   rosterOf,
@@ -298,27 +310,27 @@ export function daemonGoneEnd(
   };
 }
 
-/** How the screen ends when every room's stream is gone. A refused version
- *  always keeps its own words; a hidden hall that ends last with no daemon
- *  gets the local start command, or the tunnel check for a configured
- *  remote client. */
+/** How the screen ends when every stream is gone; `r` is the room or chat
+ *  whose stream went last. A refused version always keeps its own words; a
+ *  chat that ends last with no daemon gets the local start command, or the
+ *  tunnel check for a configured remote client. */
 export function lostRoomEnd(
   roomId: string,
   ended: Ended,
   err: unknown,
-  hall: boolean,
+  r: Followed | undefined,
   daemon: DaemonAddress,
 ): { code: number; lines: string[] } {
   if (err instanceof VersionRefused) {
     return { code: codeOf(ended), lines: [`! ${err.message}`] };
   }
-  if (hall && ended.kind === "gone") {
+  if (r && isChat(r) && ended.kind === "gone") {
     return { code: 1, lines: [daemonGoneLine(daemon)] };
   }
   const msg = err ? [`! ${(err as Error).message}`] : [];
   return {
     code: codeOf(ended),
-    lines: [...msg, endedLine(ended, roomId, { hall })],
+    lines: [...msg, r ? endedLineOf(ended, r) : endedLine(ended, roomId)],
   };
 }
 
@@ -368,6 +380,7 @@ export function lostRoomEnd(
 function chatTui(
   d: DaemonAddress,
   list: RoomListEntry[],
+  chats: ChatDto[],
   selected?: string,
   setup = true,
 ): Promise<number> {
@@ -380,12 +393,14 @@ function chatTui(
   const attachedAt = new Map<string, number>();
   /** Cap events that beat that answer. The snapshot tells a new one from a
    *  replayed one, so none is judged before it arrives. */
-  const pendingCaps = new Map<string, RoomEventLine[]>();
+  const pendingCaps = new Map<string, (RoomEventLine | ChatEventLine)[]>();
   const set = roomSet(d, address, {
-    line: (roomId, line, e) => onLine(roomId, line, e),
+    line: (roomId, participantId, line, e) =>
+      onLine(roomId, participantId, line, e),
     loaded: (roomId) => {
       if (!attachedAt.has(roomId)) {
-        const attached = set.rooms.get(roomId)?.dto?.seq ?? 0;
+        const r = set.rooms.get(roomId);
+        const attached = (r && (isChat(r) ? r.chat.seq : r.dto?.seq)) ?? 0;
         attachedAt.set(roomId, attached);
         const pending = pendingCaps.get(roomId) ?? [];
         pendingCaps.delete(roomId);
@@ -499,7 +514,9 @@ function chatTui(
     const key = changeKey(roomId, participantId);
     const seq = ++changeSeq;
     try {
-      const res = await agentDiff(d, roomId, participantId, "base");
+      const r = rooms.get(roomId);
+      if (!r) return;
+      const res = await agentDiff(d, placeOf(r), participantId, "base");
       if (seq !== changeSeq || key !== openChangeKey()) return;
       changeEntry = res.ok
         ? { key, diff: { ...res.body, text: cleanLines(res.body.text) } }
@@ -568,20 +585,21 @@ function chatTui(
     invalidate: () => {},
   };
   const editor = new Editor(tui, EDITOR_THEME, { paddingX: 1 });
-  // The first room, else the hall's first chat (M11-1): the hall has no
-  // timeline on this screen. Read from the list, as no stream has a roster
-  // yet.
+  // The room or chat asked for, else the first room, else the first chat.
+  // A chat opens as its agent's thread: it has no timeline.
+  const chatView = (c: ChatDto): View => ({
+    roomId: c.id,
+    participantId: c.agent.id,
+  });
+  const asked = chats.find((c) => c.id === selected);
   const land =
-    list.find((r) => r.id === selected) ?? list.find((r) => !r.hall) ?? list[0];
-  const chat = land?.hall ? land.participants[0] : undefined;
-  // An empty hall is still asked for by id: `open`, after the rooms join,
-  // falls back to the first room or chat. With no entries there is none.
-  let view: View =
-    land && !land.hall
-      ? { roomId: land.id }
-      : chat && land
-        ? { roomId: land.id, participantId: chat.id }
-        : { roomId: land?.id ?? "" };
+    list.find((r) => r.id === selected) ?? (asked ? undefined : list[0]);
+  const first = asked ?? chats[0];
+  let view: View = land
+    ? { roomId: land.id }
+    : first
+      ? chatView(first)
+      : { roomId: "" };
   let shown = (process.stdout.columns || 80) >= NARROW;
   /** One line about a room that ended, until the next view change. */
   let flash = "";
@@ -589,13 +607,10 @@ function chatTui(
   let leaving: ReturnType<typeof setTimeout> | undefined;
   /** The `@name ` this screen put in the composer, while it is untouched. */
   let prefill = "";
-  /** Typed drafts while another view is open (#355). A room has one; each
-   *  hall chat has its own, since the hall's agents are separate chats. */
+  /** Typed drafts while another view is open (#355): one per room, and
+   *  one per chat. */
   const drafts = new Map<string, string>();
-  const draftKey = (v: View) =>
-    v.participantId && rooms.get(v.roomId)?.entry.hall
-      ? `${v.roomId} ${v.participantId}`
-      : v.roomId;
+  const draftKey = (v: View) => v.roomId;
   /** The open questions over every room, oldest first (M4-3). The reducers
    *  hold them; the queue keeps their order and the ones put aside. */
   const queue = questionQueue<{ r: Followed; q: Question }>((roomId, id) => {
@@ -626,11 +641,16 @@ function chatTui(
     setStatus();
     return false;
   };
-  // A chat is not a room to rejoin (M11-1): `kapelle chat` opens it again.
-  const left = () =>
-    view.roomId && !rooms.get(view.roomId)?.entry.hall
+  // A chat is rejoined by its agent's name (M11-15).
+  const left = () => {
+    const r = rooms.get(view.roomId);
+    if (r && isChat(r)) {
+      return `left the chat; rejoin with: kapelle chat attach @${chatName(r)}`;
+    }
+    return view.roomId
       ? `left room ${view.roomId}; rejoin with: kapelle chat attach ${view.roomId}`
       : "left the chat";
+  };
   const say = (text: string) => {
     flash = text;
   };
@@ -847,7 +867,7 @@ function chatTui(
     getSuggestions: async (lines, line, col) => {
       const r = rooms.get(view.roomId);
       const before = line === 0 ? (lines[0] ?? "").slice(0, col) : "";
-      const roster = r ? rosterOf(r.state, r.entry.participants) : [];
+      const roster = r ? rosterOf(r.state, listedOf(r)) : [];
       const names = mentionsFor(before, roster);
       if (!names?.length) return null;
       return {
@@ -872,7 +892,7 @@ function chatTui(
 
   const setWhere = () => {
     const r = rooms.get(view.roomId);
-    whereText = r ? where(view, { cwd: r.entry.cwd, dto: r.dto }) : "";
+    whereText = r ? where(view, { cwd: cwdOf(r), agents: agentsOf(r) }) : "";
   };
 
   const setStatus = () => {
@@ -881,17 +901,17 @@ function chatTui(
     const parts: string[] = [];
     let right: string[] = [];
     if (r) {
-      const roster = rosterOf(r.state, r.entry.participants);
+      const roster = rosterOf(r.state, listedOf(r));
       const t =
         roster.length > 0
-          ? targetOf(editor.getText(), roster, r.entry.hall)
+          ? targetOf(editor.getText(), roster)
           : { error: NO_AGENTS };
       if ("id" in t) {
         const p = r.state.participants.get(t.id);
         // The model and level in use (M9-5, M9-9) are in the room's reply,
         // read again after a join, a turn or a revive, and after either
         // changes.
-        const dto = r.dto?.participants.find((q) => q.id === t.id);
+        const dto = agentsOf(r)?.find((q) => q.id === t.id);
         parts.push(
           `${bold(`→ ${nameOf(r.state, t.id)}`)}${p ? ` ${dim(statusTarget(p.mode, dto?.model, dto?.thoughtLevel))}` : ""}`,
         );
@@ -966,7 +986,7 @@ function chatTui(
         return;
       }
       const started = startShell(
-        r.entry.cwd,
+        cwdOf(r),
         { cols: side.columns() - 2, rows: sidebarRows() - 2 },
         () => {
           // Output off screen asks for no frame: each one redraws the whole
@@ -1069,7 +1089,7 @@ function chatTui(
     const text = changingView ? editor.getExpandedText() : editor.getText();
     if (!changingView) compose(opened(r?.state, next, text, prefill));
     else {
-      // A draft stays in its room, or in its hall chat (#355).
+      // A draft stays in its room, or in its chat (#355).
       const c = moved(r?.state, next, { text, prefill }, drafts.get(nextKey));
       // With no view open, `fromKey` is "": not a draft slot.
       if (fromKey) {
@@ -1084,9 +1104,14 @@ function chatTui(
     redraw();
   };
 
-  const onLine = (roomId: string, line: RoomEventLine, e?: Entry) => {
+  const onLine = (
+    roomId: string,
+    participantId: string,
+    line: RoomEventLine | ChatEventLine,
+    e?: Entry,
+  ) => {
     const r = rooms.get(roomId);
-    if (!r || quiet(r.state, line)) return;
+    if (!r || quiet(r.state, participantId, line)) return;
     const u = line.update;
     const kind = u.sessionUpdate;
     const attached = attachedAt.get(roomId);
@@ -1129,46 +1154,36 @@ function chatTui(
     syncBox();
     // The open thread's participant left the roster: back to the room's
     // timeline.
-    const removed = kind === "_client_participant_removed";
-    const back = removed
-      ? participantLeft(view, roomId, line.participantId)
-      : undefined;
-    // A removed chat's draft has no view to come back to, as a deleted
-    // room's (M11-1). After `open`, which saves the draft of the view it
-    // leaves.
-    const forgetChat = () => {
-      if (removed && r.entry.hall) {
-        drafts.delete(draftKey({ roomId, participantId: line.participantId }));
-      }
-    };
+    const back =
+      kind === "_client_participant_removed"
+        ? participantLeft(view, roomId, participantId)
+        : undefined;
     if (back) {
       // Our own remove may have set the status line already.
       const keep = flash;
       open(back);
-      forgetChat();
       flash = keep;
       setStatus();
       return;
     }
-    forgetChat();
     const openThread =
-      roomId === view.roomId && line.participantId === view.participantId;
+      roomId === view.roomId && participantId === view.participantId;
     if (openThread) {
       if (u.sessionUpdate === "_client_wrote_file") {
-        refreshChangesSoon(roomId, line.participantId);
+        refreshChangesSoon(roomId, participantId);
       } else if (
         (u.sessionUpdate === "tool_call" ||
           u.sessionUpdate === "tool_call_update") &&
         (u.status === "completed" || u.status === "failed") &&
-        touchesFiles(r.state, line.participantId, u.toolCallId)
+        touchesFiles(r.state, participantId, u.toolCallId)
       ) {
         // The reducer kept the call's facts, also from before the thread
         // opened.
-        refreshChangesSoon(roomId, line.participantId);
+        refreshChangesSoon(roomId, participantId);
       }
     }
-    const onScreen = shows(view, roomId, line.participantId);
-    if (onScreen) seen(r.state, line.participantId);
+    const onScreen = shows(view, roomId, participantId);
+    if (onScreen) seen(r.state, participantId);
     // A thread also shows the messages its participant sent. Their line
     // names the recipient, so `shows` alone misses them (#362). The room
     // still has to be the open one: a participant id is unique within one
@@ -1202,18 +1217,24 @@ function chatTui(
     setStatus();
   };
 
-  /** A room's stream ended and the screen goes on. With no room left it
+  /** A stream ended and the screen goes on. With no room or chat left it
    *  stays, so the person can open one (M4-5). */
   const onClosed = (id: string, ended: Ended, r?: Followed) => {
-    const gone = ended.kind === "dismissed" || ended.kind === "deleted";
+    const gone =
+      ended.kind === "dismissed" ||
+      ended.kind === "deleted" ||
+      ended.kind === "removed";
     if (gone) syncBox();
-    const label = r?.entry.title ?? id;
+    const label = r ? labelOf(r) : id;
     const next = gone ? dismissed(rooms, view, id) : undefined;
     if (next) open(next);
+    // A removed chat's or deleted room's draft has no view to come back
+    // to. After `open`, which saves the draft of the view it leaves.
     if (gone) drafts.delete(id);
     if (ended.kind === "dismissed") flash = `${label} was dismissed`;
     else if (ended.kind === "deleted") flash = `${label} was deleted`;
-    else flash = endedLine(ended, id, { hall: r?.entry.hall === true });
+    else if (ended.kind === "removed") flash = `${label} was removed`;
+    else flash = r ? endedLineOf(ended, r) : endedLine(ended, id);
     setStatus();
   };
 
@@ -1258,13 +1279,7 @@ function chatTui(
         return;
       }
       const { roomId, ended, err } = why;
-      const settled = lostRoomEnd(
-        roomId,
-        ended,
-        err,
-        rooms.get(roomId)?.entry.hall === true,
-        d,
-      );
+      const settled = lostRoomEnd(roomId, ended, err, rooms.get(roomId), d);
       end(settled.code, ...settled.lines);
     };
 
@@ -1386,17 +1401,20 @@ function chatTui(
       if (!text.trim()) return;
       flash = "";
       const r = rooms.get(view.roomId);
-      const roster = r ? rosterOf(r.state, r.entry.participants) : [];
+      const roster = r ? rosterOf(r.state, listedOf(r)) : [];
       /** Refused before any request: give the text back to fix. The editor
        *  trims what it submits, so a bare mention gets its space back, or
        *  the next letter would join the name (`@bobx`). In a thread the
        *  pre-fill put back on the clear is already this. */
       const giveBack = () => {
-        const bare = "id" in targetOf(text, roster, r?.entry.hall);
+        const bare = "id" in targetOf(text, roster);
         const back = bare ? `${text} ` : text;
         if (editor.getText() !== back) editor.setText(back);
       };
-      const c = parseLine(text, roster, r?.entry.hall, undefined, d.fromClient);
+      const agent = r && isChat(r) ? roster[0] : undefined;
+      const c = agent
+        ? parseChatLine(text, agent, d.fromClient)
+        : parseLine(text, roster, d.fromClient);
       if ("error" in c) {
         flash = `! ${c.error}`;
         setStatus();
@@ -1479,7 +1497,7 @@ function chatTui(
       try {
         res = await call<MessageAccepted>(
           d,
-          `/rooms/${r.entry.id}/agents/${t.id}/messages`,
+          `${agentPath(placeOf(r), t.id)}/messages`,
           { method: "POST", body: { text: t.text } },
         );
       } catch {
@@ -1501,7 +1519,13 @@ function chatTui(
       against: "head" | "base",
     ) => {
       await set.fresh();
-      const res = await agentDiff(d, view.roomId, who.id, against);
+      const r = rooms.get(view.roomId);
+      const res = await agentDiff(
+        d,
+        r ? placeOf(r) : { roomId: view.roomId },
+        who.id,
+        against,
+      );
       if (!res.ok) {
         flash = `! ${res.error.message}`;
         setStatus();
@@ -1561,19 +1585,22 @@ function chatTui(
     };
     const send = async (c: RouteCommand, target?: string): Promise<boolean> => {
       // A sidebar click or arrow key can move the view while a dismiss or
-      // delete waits. Every step of this command stays on the room it began
-      // in (#352 review). A new chat goes to the hall, from any view.
-      const roomId = c.verb === "chat" ? HALL_ID : (target ?? view.roomId);
+      // delete waits. Every step of this command stays on the room or chat
+      // it began in (#352 review).
+      const roomId = target ?? view.roomId;
+      const here = rooms.get(roomId);
       if (c.verb === "dismiss") {
-        const r = rooms.get(roomId);
-        flash = `dismissing ${r?.entry.title ?? roomId}: stopping its harnesses…`;
+        flash = `dismissing ${here ? labelOf(here) : roomId}: stopping its harnesses…`;
         setStatus();
       }
       if (c.verb === "delete" && roomId) set.retain(roomId);
       let out: Awaited<ReturnType<typeof runCommand>>;
       await set.fresh();
       try {
-        out = await runCommand(d, roomId || undefined, c);
+        out =
+          here && isChat(here)
+            ? await runChatCommand(d, roomId, c)
+            : await runCommand(d, roomId || undefined, c);
       } catch {
         // A restart: the screen waits for the daemon (M6-7d).
         flash = `! ${NO_DAEMON}`;
@@ -1588,7 +1615,8 @@ function chatTui(
         }
         if (c.verb === "delete" && roomId) {
           if (dropMissingRoom(roomId, out.code)) return true;
-          const status = out.room?.status ?? rooms.get(roomId)?.entry.status;
+          const status =
+            out.room?.status ?? (here && !isChat(here) && here.entry.status);
           set.retain(roomId, status === "dismissed");
         }
         const text =
@@ -1636,8 +1664,9 @@ function chatTui(
         });
         open({ roomId: id });
       }
-      if (c.verb === "chat" && out.participant) {
-        open({ roomId, participantId: out.participant.id });
+      if (c.verb === "chat" && out.chat) {
+        set.addChat(out.chat);
+        open(chatView(out.chat));
       }
       // A dismiss ends the room's stream, and `closed` says so.
       if (c.verb !== "dismiss") flash = out.line;
@@ -1664,8 +1693,9 @@ function chatTui(
         return false;
       }
       const n = res.body.branches.length;
+      const r = rooms.get(id);
       side.fill({
-        title: `${rooms.get(id)?.entry.title ?? id} · delete · ${n} branch${n === 1 ? "" : "es"}`,
+        title: `${r ? labelOf(r) : id} · delete · ${n} branch${n === 1 ? "" : "es"}`,
         text: deletePreviewLines(res.body),
         keys: [
           {
@@ -1743,7 +1773,7 @@ function chatTui(
     }
     if (selected && list.find((r) => r.id === selected)?.status === "dismissed")
       set.retain(selected);
-    set.start(list);
+    set.start(list, chats);
     open(view);
     // The shell or a diff in the side view keeps the keys (M9-3).
     void box.atStart(() => side.shown, setup).catch(gone);

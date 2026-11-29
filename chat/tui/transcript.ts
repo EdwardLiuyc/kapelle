@@ -68,14 +68,14 @@ import {
   senderOf,
   thread,
 } from "../../client/room.ts";
-import type { Followed } from "../../client/roomset.ts";
+import { agentsOf, cwdOf, type Followed } from "../../client/roomset.ts";
 import {
   bg,
   bgRgb,
   bold,
   cyan,
   dim,
-  endedLine,
+  endedLineOf,
   fg,
   green,
   inverse,
@@ -1155,10 +1155,11 @@ function transcriptParts({
     const r = rooms.get(view().roomId);
     if (r) {
       const id = view().participantId;
-      // `r.dto` is read when a participant joins, not when one leaves: the
-      // reducer says who left, so a removed one's notices are not drawn.
+      // A room's `dto` is read when a participant joins, not when one
+      // leaves: the reducer says who left, so a removed one's notices are
+      // not drawn.
       const dto =
-        r.dto?.participants.filter(
+        agentsOf(r)?.filter(
           (p) =>
             (!id || p.id === id) && !r.state.participants.get(p.id)?.removed,
         ) ?? [];
@@ -1167,13 +1168,12 @@ function transcriptParts({
         const where = dto[0]?.worktree ? ` · ${dto[0].worktree}` : "";
         addExtra(`${p?.name ?? id} (${p?.harness ?? "?"})${where}`);
       } else {
-        addExtra(`room ${r.entry.id} · ${r.entry.cwd}`);
+        addExtra(`room ${view().roomId} · ${cwdOf(r)}`);
       }
       // A notice can quote the harness: its version, or its own error (#229).
       for (const p of dto)
         for (const { text } of p.notices) addExtra(`! ${printable(text)}`);
-      if (r.lost)
-        addExtra(endedLine(r.lost, r.entry.id, { hall: r.entry.hall }));
+      if (r.lost) addExtra(endedLineOf(r.lost, r));
       const entries = id ? thread(r.state, id) : r.state.timeline;
       for (const e of entries) addEntry(r.state, e, false);
     } else {

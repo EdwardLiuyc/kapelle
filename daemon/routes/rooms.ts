@@ -1,13 +1,13 @@
 /**
  * The room routes (M12-7b): `/rooms`, each room, its participants, their
  * messages, turns, diffs and fast-forwards, the hall's scratch folders, and
- * the room log streams. It also owns what builds a room: the boot's restore,
- * the hall (M11-1) and a dismissed room built on first use (#451), because a
+ * the room log streams. It also owns what builds a room: the boot's restore
+ * and a dismissed room built on first use (#451), because a
  * route and a restore build a room the same way. It also exports the helpers a
  * participant's own folder, diff and stall limits share with the chat routes.
  */
 
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type {
@@ -62,12 +62,7 @@ import {
 import type { createChildren } from "../children.ts";
 import { toParticipantDto, toRoomDto } from "../dto.ts";
 import { existingDir, type Route, readBody, refusal, send } from "../http.ts";
-import {
-  createRooms,
-  createScratchLock,
-  hallDir,
-  type RoomEntry,
-} from "../rooms.ts";
+import { createRooms, createScratchLock, type RoomEntry } from "../rooms.ts";
 import { cleanScratch, listScratch } from "../scratch.ts";
 import { streamLog } from "../sse.ts";
 import { refuseUnadded } from "./repos.ts";
@@ -189,8 +184,8 @@ interface RoomRouteDeps {
 }
 
 /** The routes, the rooms they serve (a shutdown pauses them), and the boot's
- *  restore: the hall first, so `GET /rooms` lists it first, then every added
- *  repository's rooms. */
+ *  restore of every added repository's rooms. The daemon no longer opens the
+ *  old hall (M11-15): its agents stopped, and chats took its place. */
 export function roomRoutes({
   repos,
   children,
@@ -262,81 +257,6 @@ export function roomRoutes({
           console.error(`skipping room ${path}: ${messageOf(err)}`);
         }
       }
-    }
-  }
-
-  /**
-   * The operator's hall (M11-1, D1): a room in a folder the daemon owns,
-   * `<stateDir>/hall`, kept across restarts. Its own setup has no git: it is
-   * built here, not by `openWorktrees`, so a home folder that is itself a
-   * repository cannot give the hall branches. Since M11-2 an agent works in a
-   * scratch folder of its own, or in the folder it picked, with a branch when
-   * that is a repository; one added before works in the hall's folder. It
-   * opens before `restoreRooms`, so `GET /rooms` lists it first. A hall that
-   * cannot open is skipped with a notice, as a room is: the daemon still boots.
-   */
-  async function openHall(): Promise<void> {
-    const cwd = hallDir();
-    try {
-      mkdirSync(cwd, { recursive: true, mode: 0o700 });
-      // M11-2: an agent with no `cwd` gets a scratch folder, so none of them
-      // works in the hall's folder itself. The notice is for the older ones.
-      const setup: WorktreeSetup = {
-        worktrees: null,
-        root: cwd,
-        notice:
-          `the hall's agents all work in ${cwd}, with no git, so agents ` +
-          `that touch the same files will collide.`,
-      };
-      const bus = createEventBus();
-      children.track(bus, "room", HALL_ID);
-      const deps = {
-        setup,
-        bus,
-        permissions,
-        noteSession,
-        scratchDir: hallScratchDir(),
-        openPlace: placeOpener("room", HALL_ID),
-      };
-      const path = roomFile(cwd, HALL_ID);
-      let room: Room;
-      if (existsSync(path)) {
-        const record = readRoomRecord(path);
-        if (record.id !== HALL_ID) {
-          throw new Error(`its id is not ${HALL_ID}`);
-        }
-        if (record.cwd !== cwd) throw new Error(`its cwd is not ${cwd}`);
-        if (record.status === "dismissed") throw new Error("it is dismissed");
-        if (record.participants.some((p) => p.role === "orchestrator")) {
-          throw new Error("it has an orchestrator");
-        }
-        // M11-2: an agent with its own folder works there. One without works
-        // in its scratch folder, or, added before M11-2, in the hall's.
-        const own = record.participants.filter((p) => p.cwd === undefined);
-        const where = (p: (typeof own)[number]) =>
-          p.scratch ? join(deps.scratchDir, p.id) : cwd;
-        const outside = own.find((p) => p.worktree !== where(p));
-        if (outside) {
-          throw new Error(
-            `${outside.name}'s worktree is not ${where(outside)}`,
-          );
-        }
-        if (own.some((p) => p.branch !== undefined)) {
-          throw new Error("a participant has a branch");
-        }
-        room = await restoreRoom({ record, ...deps });
-      } else {
-        room = await openRoom({
-          roomId: HALL_ID,
-          cwd,
-          title: "hall",
-          agents: [],
-          ...deps,
-        });
-      }
-      rooms.set(HALL_ID, { room, state: room.meta, root: cwd });
-    } catch (err) {
-      console.error(`skipping the hall in ${cwd}: ${messageOf(err)}`);
     }
   }
 
@@ -1303,9 +1223,6 @@ export function roomRoutes({
   return {
     routes,
     rooms,
-    async restore() {
-      await openHall();
-      await restoreRooms();
-    },
+    restore: restoreRooms,
   };
 }
