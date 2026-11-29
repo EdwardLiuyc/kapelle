@@ -1,8 +1,8 @@
 /**
  * `chat/tui.ts` — the full-screen chat, for a terminal (M4-7).
  *
- * On a TTY, `chat.ts` is a full-screen `pi-tui` app over every room the
- * daemon holds (M4-2): a sidebar of rooms and their participants, then the
+ * On a TTY, `chat.ts` is a full-screen `pi-tui` app over every room and chat
+ * the daemon holds (M4-2): a sidebar of rooms and their participants, then the
  * chats (M11-1, M11-15), a transcript with each answer rendered as markdown
  * while it streams, and an editor below it. A chat is read through its own
  * line parser and commands (`parseChatLine`, `runChatCommand`).
@@ -595,11 +595,9 @@ function chatTui(
   const land =
     list.find((r) => r.id === selected) ?? (asked ? undefined : list[0]);
   const first = asked ?? chats[0];
-  let view: View = land
-    ? { roomId: land.id }
-    : first
-      ? chatView(first)
-      : { roomId: "" };
+  let view: View = { roomId: "" };
+  if (land) view = { roomId: land.id };
+  else if (first) view = chatView(first);
   let shown = (process.stdout.columns || 80) >= NARROW;
   /** One line about a room that ended, until the next view change. */
   let flash = "";

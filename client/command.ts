@@ -1175,17 +1175,18 @@ export async function runCommand(
 }
 
 /**
- * Sends one command typed in chat `chatId` (M11-15). `/new`, `/loop`,
- * `/chat` and `/config` work as in a room. `/remove` removes the chat; its
- * line names a checkout the remove kept. A room's command, which
- * `parseChatCommand` already refused, is refused here too.
+ * Sends one command typed in chat `chatId` (M11-15). `/new`, `/loop` and
+ * `/chat` work as in a room; `/config`, like every other room-only verb, is
+ * refused. `/remove` removes the chat; its line names a checkout the remove
+ * kept. A room's command, which `parseChatCommand` already refused, is
+ * refused here too.
  */
 export async function runChatCommand(
   d: DaemonAddress,
   chatId: string,
   c: RouteCommand,
 ): Promise<Outcome> {
-  if (c.verb === "new" || c.verb === "loop" || c.verb === "config") {
+  if (c.verb === "new" || c.verb === "loop") {
     return runCommand(d, undefined, c);
   }
   if (c.verb === "chat") return startChat(d, c.agent);

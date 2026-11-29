@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `chat.ts` — a terminal chat over the daemon's rooms (chat MVP).
+ * `chat.ts` — a terminal chat over the daemon's rooms and chats (chat MVP).
  *
  * The room API is stable since contract 1.8 (M6-7a, `docs/CLIENT-API.md`).
  * This screen is not an API: its keys and lines may change. `kapelle chat`

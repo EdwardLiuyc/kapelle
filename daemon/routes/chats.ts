@@ -5,9 +5,8 @@
  * itself is `core/chat.ts`. The screens use it since M11-15, when the old
  * hall room went.
  *
- * **One list for the whole daemon.** There is no hall record until M11-11,
- * so every chat is in it, in boot order and then in the order they were
- * added.
+ * **One list for the whole daemon.** Every chat is in it, in boot order and
+ * then in the order they were added.
  *
  * **A name is unique across live chats**, under ASCII case folding (R22). An
  * add holds its name from before its harness starts until the chat is in the

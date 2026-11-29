@@ -113,7 +113,7 @@ node cli.ts workspace move <old-repo> <new-repo>
 node cli.ts daemon start [--port n] [--permission-timeout s]   # same as: node daemon.ts
 node cli.ts daemon stop                        # SIGTERM to the pid in daemon.json, then wait
 node cli.ts daemon add <path>
-node cli.ts chat [new --agent <id> [--cwd dir]]   # chat rooms: runs chat.ts
+node cli.ts chat [new --agent <id> [--cwd dir]]   # rooms and chats: runs chat.ts
 node chat.ts attach <roomId|@name> | list | dismiss <roomId> | scratch [clean [--yes]]
 ```
 
@@ -184,7 +184,7 @@ and the person's shell (`chat/tui/term.ts`).
 | `client/room.ts` | The room reducer: room and chat lines in, screen state out. No I/O. |
 | `client/roomset.ts` | The rooms and chats a screen follows (M4-11, M11-15): one stream and one reducer each. |
 | `client/mention.ts` | The composer's target: `@name` or the orchestrator (R43). |
-| `client/questions.ts` | The queue of open questions over every room (M4-9): which one opens next, and its `n of m`. No I/O. |
+| `client/questions.ts` | The queue of open questions over every room and chat (M4-9): which one opens next, and its `n of m`. No I/O. |
 | `client/folder.ts` | Tab completion for a folder path (M4-5). |
 | `client/command.ts` | Room, roster and chat commands (M4-5, M11-15): the typed line parsed, and the one route each calls. |
 | `client/diff.ts` | A diff text read for a screen (M4-6). |

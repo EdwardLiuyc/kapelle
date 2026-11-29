@@ -47,8 +47,9 @@ const NO_DAEMON = "the daemon did not answer; it may be restarting";
 const stoppedLine = (name: string, status: string) =>
   `${status === "killed" ? "!" : "·"} ${name} is ${status}; a message revives it`;
 
-/** The line for a room whose stream ended, from what `reconcile` found.
- *  It starts with `!` unless the room was dismissed or deleted. */
+/** The fallback line when a followed object is already gone. It is a room's,
+ *  except for a chat's `removed`. It starts with `!` unless the room was
+ *  dismissed or deleted. */
 function endedLine(e: Ended, id: string): string {
   // `Ended` is a closed union: a new kind must choose its words here.
   // pi-lens-ignore: switch-without-default
@@ -56,8 +57,11 @@ function endedLine(e: Ended, id: string): string {
     case "dismissed":
       return "the room was dismissed";
     case "deleted":
-    case "removed":
       return "the room was deleted";
+    // A chat removed while another lost stream kept the set alive reaches
+    // this fallback without its `Followed` object.
+    case "removed":
+      return "the chat was removed";
     // The stream died, the room did not. Name the state the daemon reports
     // rather than the status of the GET that reported it, and say how to
     // get back in.

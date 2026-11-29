@@ -7,12 +7,12 @@ What changed in each version that a user can see. A release writes its section;
 
 ### Added
 
-- The hall: a room the daemon always keeps, with no orchestrator. Its agents show as
-  chats under `── chats ──` in the sidebar. `/chat` starts one from any view, and
-  `kapelle chat list` prints each as `@name (hall)` (#519).
-- `kapelle chat attach @name` on a pipe opens one hall chat (#525).
-- `kapelle chat scratch [clean [--yes]]` lists the kept hall scratch folders, and
-  removes the stale ones (#528).
+- Chats: one agent outside every room, with its own record and log. `/chat` starts
+  one from any view, and `kapelle chat list` prints each as `@name (chat)` (#558,
+  #559).
+- `kapelle chat attach @name` opens a chat on a pipe or a terminal (#559).
+- `kapelle chat scratch [clean [--yes]]` lists the kept chat scratch folders, and
+  removes the stale ones (#559).
 - `/chat` and `/add` take `--cwd`, and their forms have a folder field. Each agent can
   work in its own repository, or in a folder with no git (#523).
 - Pick an agent's thinking level: `@name /level` lists the model's levels, and

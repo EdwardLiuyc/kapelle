@@ -15,12 +15,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import {
+  CHAT_NO_CONFIG,
   deletePreviewLines,
   levelLines,
   loopCommand,
   modelLines,
   parseChatCommand,
   parseCommand,
+  runChatCommand,
   runCommand,
   USAGE,
 } from "../command.ts";
@@ -107,7 +109,7 @@ test("/add takes a harness or --cmd, and quotes keep spaces", () => {
   assert.ok(two && "error" in two && /one harness/.test(two.error));
 });
 
-test("/chat adds an agent to the hall; alone it opens its form; /add in a chat refuses (M11-1)", () => {
+test("/chat starts a chat; alone it opens its form; /add in a chat refuses (M11-1, M11-15)", () => {
   assert.deepEqual(
     parse(`/chat pi --cmd "node x.mjs" --name ann --mode ask --model m`),
     {
@@ -238,6 +240,18 @@ test("a chat's own commands: no @name, and no room verb (M11-15)", () => {
     form: "chat",
   });
   assert.equal(parseChatCommand("hello", bob), undefined);
+});
+
+test("runChatCommand refuses /config before it can save in a chat (M11-15)", async () => {
+  const d: DaemonAddress = { port: 1, token: "t", fromClient: false };
+  assert.deepEqual(
+    await runChatCommand(d, "chat-20260101-000000-aaaa", {
+      verb: "config",
+      cwd: "/tmp",
+      patch: {},
+    }),
+    { ok: false, code: "invalid_request", message: CHAT_NO_CONFIG },
+  );
 });
 
 test("/new makes its harness a developer, and resolves --cwd", () => {

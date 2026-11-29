@@ -19,8 +19,8 @@
  *   until it ends deleted or the screen retains it.
  * - A room whose stream ended and that was not dismissed or deleted stays,
  *   marked lost.
- * - The set ends when every room in it lost its stream. With no room left
- *   it stays (M4-5), until the daemon is gone for `waitMs` or answers `401`.
+ * - The set ends when every followed room or chat lost its stream. With none
+ *   left it stays (M4-5), until the daemon is gone for `waitMs` or answers `401`.
  *
  * **A restart is waited out** (M6-7d, #236). A daemon that stops, cleanly or
  * not, gets `waitMs` (30 s) to come back; then the set ends as before. A
@@ -421,9 +421,9 @@ export const labelOf = (r: Followed) =>
 const heldOf = (r: Followed | undefined) =>
   r !== undefined && !isChat(r) && (r.held === true || r.pollHeld === true);
 
-/** Why the set ends: every room lost its stream (the last one to go is
- *  `roomId`), or no room is left and the daemon is gone, or a new one
- *  refused this client's version (`message`). */
+/** Why the set ends: every followed stream is lost (the last one to go is
+ *  `roomId`), or none is left and the daemon is gone, or a new one refused
+ *  this client's version (`message`). */
 export type End =
   | { kind: "lost"; roomId: string; ended: Ended; err?: unknown }
   | { kind: "gone"; message?: string };

@@ -100,3 +100,10 @@ test("a chat whose stream ends with the daemon up names its agent (M11-15)", () 
     ],
   });
 });
+
+test("a removed chat already out of the set is not called a room (M11-15)", () => {
+  assert.deepEqual(
+    lostRoomEnd(ID, { kind: "removed" }, undefined, undefined, LOCAL),
+    { code: 0, lines: ["the chat was removed"] },
+  );
+});
