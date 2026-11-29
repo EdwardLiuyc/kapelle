@@ -404,10 +404,19 @@ async function main(): Promise<number> {
   return 1;
 }
 
-main().then(
-  (code) => process.exit(code),
-  (err) => {
-    console.error(`error: ${err instanceof Error ? err.message : err}`);
-    process.exit(1);
-  },
-);
+/** Exit after both output pipes take what they hold. A forced exit can cut a
+ *  large one-shot archive at the pipe buffer. */
+function exitAfterFlush(code: number): void {
+  let waiting = 2;
+  const done = () => {
+    waiting -= 1;
+    if (waiting === 0) process.exit(code);
+  };
+  process.stdout.write("", done);
+  process.stderr.write("", done);
+}
+
+main().then(exitAfterFlush, (err) => {
+  console.error(`error: ${err instanceof Error ? err.message : err}`);
+  exitAfterFlush(1);
+});

@@ -24,6 +24,7 @@ import {
   API_VERSION,
   type ArchivedChat,
   type ChatDto,
+  type ChatEventLine,
   type HarnessesReply,
   type MessageAccepted,
   type ParticipantDto,
@@ -516,6 +517,105 @@ test("chat.ts archive show treats a cut stream as an error, not a reconnect (M11
   assert.equal(opened, 1, "the archive stream was read once");
   assert.equal(r.code, 1, r.stderr);
   assert.equal(r.stderr.trim(), "error: the archive's stream was cut");
+});
+
+test("chat.ts archive show flushes every notice and a whole large answer (M11-16)", async (t) => {
+  const answer = `BEGIN${"z".repeat(200_000)}END`;
+  const archived: ArchivedChat = {
+    id: "chat-20261129-000000-abcd",
+    name: "ann",
+    harness: "mock-agent",
+    createdAt: "2026-11-29T00:00:00.000Z",
+    removedAt: "2026-11-29T00:01:00.000Z",
+    folder: "/tmp/chat-archive",
+    notices: [{ text: "first notice" }, { text: "second notice" }],
+  };
+  const events = [
+    {
+      seq: 1,
+      at: "2026-11-29T00:00:00.000Z",
+      chatId: archived.id,
+      update: {
+        sessionUpdate: "_client_participant_added",
+        name: "ann",
+        harness: "mock-agent",
+        mode: "auto",
+      },
+    },
+    {
+      seq: 2,
+      at: "2026-11-29T00:00:01.000Z",
+      chatId: archived.id,
+      update: { sessionUpdate: "_client_user_message", text: "hi" },
+    },
+    {
+      seq: 3,
+      at: "2026-11-29T00:00:02.000Z",
+      chatId: archived.id,
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: answer },
+      },
+    },
+    {
+      seq: 4,
+      at: "2026-11-29T00:00:03.000Z",
+      chatId: archived.id,
+      update: { sessionUpdate: "_client_turn_ended", stopReason: "end_turn" },
+    },
+  ] satisfies ChatEventLine[];
+  const fake = createServer((req, res) => {
+    const json = { "content-type": "application/json" };
+    if (req.url === "/version") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify({ apiVersion: API_VERSION, capabilities: [] }));
+      return;
+    }
+    if (req.url === "/chats/archive") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify([archived] satisfies ArchivedChat[]));
+      return;
+    }
+    if (req.url === `/chats/archive/${archived.id}/events`) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const line of events) {
+        res.write(`data: ${JSON.stringify(line)}\n\n`);
+      }
+      res.end();
+      return;
+    }
+    res.writeHead(404, json);
+    res.end(
+      JSON.stringify({ error: { code: "not_found", message: "missing" } }),
+    );
+  });
+  await new Promise<void>((ok) => fake.listen(0, "127.0.0.1", ok));
+  t.after(() => fake.close());
+  const runtime = await tempDir(t);
+  await mkdir(join(runtime, "kapelle"), { mode: 0o700 });
+  const { port } = fake.address() as AddressInfo;
+  await writeFile(
+    join(runtime, "kapelle", "daemon.json"),
+    JSON.stringify({ pid: process.pid, port, token: "t" }),
+    { mode: 0o600 },
+  );
+
+  const r = await spawnCli(t, ["archive", "show", archived.id], "chat.ts", {
+    XDG_RUNTIME_DIR: runtime,
+  }).done;
+  assert.equal(r.code, 0, r.stderr);
+  const thread = `you → ann: hi\nann: ${answer}`;
+  assert.ok(
+    r.stdout.includes(thread),
+    `stdout had ${r.stdout.length} bytes; the answer alone is ${answer.length}`,
+  );
+  const firstNotice = r.stdout.indexOf("! first notice\n");
+  const secondNotice = r.stdout.indexOf("! second notice\n");
+  const reply = r.stdout.indexOf("you → ann: hi\n");
+  assert.ok(
+    firstNotice !== -1 && firstNotice < secondNotice && secondNotice < reply,
+    r.stdout.slice(0, 200),
+  );
 });
 
 test("chat.ts scratch clean treats a protected folder as success (#524)", async (t) => {
