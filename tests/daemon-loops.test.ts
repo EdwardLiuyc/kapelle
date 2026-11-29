@@ -25,7 +25,7 @@ import {
 
 const SHIPPED = join(REPO, "assets", "loops");
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, add = true) {
   const home = await realpath(await tempDir(t));
   const config = await realpath(await tempDir(t));
   const user = join(config, "kapelle", "loops");
@@ -43,7 +43,7 @@ async function fixture(t: TestContext) {
     HOME: home,
     XDG_CONFIG_HOME: config,
   });
-  await addRepo(d, repo);
+  if (add) await addRepo(d, repo);
   return { d, repo, user };
 }
 
@@ -119,16 +119,41 @@ test("POST /loops/message builds today's exact first message, and a missing reci
   );
 });
 
-test("a recipe name with a slash is invalid_request, not no_recipe (M11-6)", async (t) => {
+test("an invalid recipe name is invalid_request, not no_recipe (M11-6)", async (t) => {
   const { d, repo } = await fixture(t);
-  const invalid = await api<ErrorReply>(d, "POST", "/loops/message", {
+  for (const recipe of ["../fix", "bad\0name"]) {
+    const invalid = await api<ErrorReply>(d, "POST", "/loops/message", {
+      cwd: repo,
+      recipe,
+      task: "480",
+    });
+    assert.equal(invalid.status, 400, JSON.stringify(recipe));
+    assert.equal(invalid.body.error.code, "invalid_request");
+    assert.match(invalid.body.error.message, /file name/i);
+  }
+});
+
+test("the loop routes accept a folder outside every added repository (M11-6)", async (t) => {
+  const { d, repo } = await fixture(t, false);
+  const encoded = encodeURIComponent(repo);
+  const listed = await api<LoopListReply>(d, "GET", `/loops?cwd=${encoded}`);
+  assert.equal(listed.status, 200);
+  assert.ok(
+    listed.body.recipes.some(
+      (recipe) =>
+        recipe.name === "fix" &&
+        recipe.path === join(repo, ".kapelle", "loops", "fix.md"),
+    ),
+    JSON.stringify(listed.body.recipes),
+  );
+
+  const built = await api<LoopMessageReply>(d, "POST", "/loops/message", {
     cwd: repo,
-    recipe: "../fix",
+    recipe: "fix",
     task: "480",
   });
-  assert.equal(invalid.status, 400);
-  assert.equal(invalid.body.error.code, "invalid_request");
-  assert.ok(invalid.body.error.message.includes('no "/"'));
+  assert.equal(built.status, 200);
+  assert.match(built.body.text, /\[the recipe: fix\]\n# repo fix/);
 });
 
 test("an unreadable recipe or its folder is internal, not no_recipe (M11-6)", {

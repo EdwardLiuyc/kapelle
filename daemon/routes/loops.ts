@@ -6,20 +6,25 @@
  * package's own folder are all read here, never by a client. The recipe stays
  * opaque text: `core/loop.ts` finds it and pastes it; this file checks only
  * the request fields and maps its failures to HTTP.
+ *
+ * **Both routes take any folder the daemon's user can read, added or not.**
+ * This matches `GET /folders`: a loop can list recipes before its repository
+ * is added, and a token holder can already add a folder and run a command.
+ * Opening the loop's room still needs an added repository (`POST /rooms`).
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { LoopListReply, LoopMessageReply } from "../../client/contract.ts";
-import { listRecipes, loopFolders, loopMessage } from "../../core/loop.ts";
+import { loopMessage, scanRecipes } from "../../core/loop.ts";
 import { toLoopRecipe } from "../dto.ts";
 import { existingDir, type Route, readBody, refusal, send } from "../http.ts";
 
 /** `GET /loops?cwd=…`: every recipe and every folder searched, in order. */
 async function getLoops(res: ServerResponse, query: URLSearchParams) {
   const cwd = existingDir(query.get("cwd"), "cwd");
-  const recipes = await listRecipes(cwd);
+  const { folders, recipes } = await scanRecipes(cwd);
   send(res, 200, {
-    folders: loopFolders(cwd),
+    folders,
     recipes: recipes.map(toLoopRecipe),
   } satisfies LoopListReply);
 }

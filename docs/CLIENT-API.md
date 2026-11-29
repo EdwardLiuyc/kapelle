@@ -2389,7 +2389,9 @@ For a `cwd` inside a repository, these folders are searched in this order:
 
 For the same recipe name, an earlier folder wins. Outside a repository, only the last
 two folders are searched. `cwd` is a [folder path](#rules-for-every-request) on the
-daemon's machine.
+daemon's machine. It need not be in an added repository: both routes allow any folder
+the daemon's user can read, as `GET /folders` does. A token holder can already add a
+folder and run a command; opening the loop's room still needs an added repository.
 
 ### `GET /loops`
 
@@ -2433,8 +2435,9 @@ not a folder; `500` `internal` when a recipe folder or file cannot be read.
 }
 ```
 
-`cwd` is the same folder path as `GET /loops`. `recipe` is a file name with no `/`.
-`task` is a non-empty string. `note` is optional; an empty note is the same as no note.
+`cwd` is the same folder path as `GET /loops`. `recipe` is a file name with no `/`
+or NUL byte. `task` is a non-empty string. `note` is optional; an empty note is the
+same as no note.
 
 **Reply `200`:** the whole first message, with the skill and recipe trimmed as before:
 

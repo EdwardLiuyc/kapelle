@@ -2127,8 +2127,9 @@ async function runLoopCommand(): Promise<number> {
   }
   // A missing or empty model is a usage error, before any room (M9-5c).
   const model = list ? undefined : flag("model");
-  // Both the list and a start ask the daemon (M11-6); the folder goes as
-  // typed when the daemon is remote (M11-5).
+  // Both the list and a start need an already running daemon (M11-6); the
+  // list deliberately does not start one. The folder goes as typed when the
+  // daemon is remote (M11-5).
   const d = await findDaemon();
   if (!d) return 1;
   const cwd = folderToSend(flag("cwd"), d.fromClient);

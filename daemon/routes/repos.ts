@@ -2,12 +2,14 @@
  * The repository routes (M12-7b): `POST` and `GET /repos`, and `GET`, `PATCH`
  * and `PUT /config`. Both are about one added repository: adding one checks
  * its config (M2-7), and the config routes answer only for an added one.
- * `refuseUnadded` is the check that every route taking a folder shares.
+ * `refuseUnadded` is the check shared by every route that requires an added
+ * repository.
  *
  * `GET /folders` (M11-5) lists the folders in one folder, for a remote
  * screen's Tab completion: that screen's own disk is not the daemon's. Any
  * folder this user can read, added or not: a person picks a repository with
- * it before adding one, and a token holder can already run a command.
+ * it before adding one, and a token holder can already run a command. The loop
+ * routes take the same any-readable-folder rule (M11-6).
  */
 
 import { readdirSync, statSync } from "node:fs";

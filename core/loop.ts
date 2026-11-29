@@ -28,15 +28,19 @@
  * into another names the other one. It is found on disk, with no git
  * subprocess. A recipe is a file: a folder named `<name>.md` is skipped, and
  * a link counts by what it points to. A missing folder or file is skipped;
- * one that cannot be read is an error, not an empty folder. The user folder
- * follows `userConfigPath`'s `XDG_CONFIG_HOME` rule (`core/config.ts`); this module
- * runs on the daemon, whose config folder is the one that counts.
+ * one that cannot be read is an error, not an empty folder. Failing the whole
+ * list is deliberate: a partial list could hide the folder a person must fix,
+ * while a start must never fall through to a lower-precedence recipe after a
+ * read error. The user folder follows `userConfigPath`'s `XDG_CONFIG_HOME`
+ * rule (`core/config.ts`); this module runs on the daemon, whose config folder
+ * is the one that counts.
  */
 
 import { type Dirent, existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { userConfigPath } from "./config.ts";
+import { STATE_DIR } from "./worktree.ts";
 
 const SKILL = join(import.meta.dirname, "..", "assets", "orchestrator.md");
 const SHIPPED = join(import.meta.dirname, "..", "assets", "loops");
@@ -78,7 +82,7 @@ export function loopFolders(
 ): string[] {
   const top = gitTop(cwd);
   return [
-    ...(top ? [join(top, ".kapelle", "loops")] : []),
+    ...(top ? [join(top, STATE_DIR, "loops")] : []),
     join(dirname(userConfigPath(env)), "loops"),
     SHIPPED,
   ];
@@ -92,14 +96,22 @@ export interface Recipe {
   wins: boolean;
 }
 
+/** The recipes in the folders that were searched, by name; for one name,
+ *  the winner first. Returning both saves the caller a second tree walk. */
+export interface RecipeList {
+  folders: string[];
+  recipes: Recipe[];
+}
+
 /** Every recipe in the folders, by name; for one name, the winner first. */
-export async function listRecipes(
+export async function scanRecipes(
   cwd: string,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<Recipe[]> {
+): Promise<RecipeList> {
+  const folders = loopFolders(cwd, env);
   const found: Recipe[] = [];
   const seen = new Set<string>();
-  for (const folder of loopFolders(cwd, env)) {
+  for (const folder of folders) {
     let entries: Dirent[];
     try {
       entries = await readdir(folder, { withFileTypes: true });
@@ -117,10 +129,19 @@ export async function listRecipes(
     }
   }
   // A stable sort keeps the folder order inside one name.
-  return found.sort((a, b) => {
+  const recipes = found.sort((a, b) => {
     if (a.name === b.name) return 0;
     return a.name < b.name ? -1 : 1;
   });
+  return { folders, recipes };
+}
+
+/** Just the recipes, for a caller that does not need the folders. */
+export async function listRecipes(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Recipe[]> {
+  return (await scanRecipes(cwd, env)).recipes;
 }
 
 /** Why a loop start has no text. The route maps these to HTTP statuses. */
@@ -135,10 +156,10 @@ async function readRecipe(
   cwd: string,
   env: NodeJS.ProcessEnv,
 ): Promise<{ text: string } | LoopMessageFailure> {
-  if (!name || name.includes("/")) {
+  if (!name || name.includes("/") || name.includes("\0")) {
     return {
       kind: "invalid_recipe",
-      error: `a recipe name is a file name, with no "/": ${name}`,
+      error: `a recipe name is a file name, with no "/" or NUL: ${name}`,
     };
   }
   const folders = loopFolders(cwd, env);
