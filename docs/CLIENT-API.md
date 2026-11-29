@@ -7,11 +7,15 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.0** (M11-15, #559). The hall room went, with its `hall` field, its
+Contract version: **2.1** (M11-6, #480). The daemon now lists loop recipes and builds
+the orchestrator's whole first message; the client sends only the folder, recipe, task
+and note. See [Loops](#loops).
+
+Before it, 2.0: M11-15, #559. The hall room went, with its `hall` field, its
 `hall_permanent` refusal and the `/rooms/:id/scratch` routes. [Chats](#chats) take its
 place, and nothing is kept for a 1.x client: see [The old hall](#the-old-hall).
 
-Before it, 1.33: M5-1, #133; minor bumped by M5-4, #136, M5-5, #137,
+Before 2.0, 1.33: M5-1, #133; minor bumped by M5-4, #136, M5-5, #137,
 M5-6, #138, M5-7, #139, M6-5, #149, M4-3, #49, M4-6, #204, M6-7a, #151, which made
 rooms stable, M6-7b, #179, which added `resumed: "loaded"`, M6-7c, #235, which added
 `DELETE /rooms/:id`, M8-1, #265, which added a message's `from`, M8-2, #266, which
@@ -46,8 +50,9 @@ M11-5, #479, which added `GET /folders` and folder paths from the daemon user's 
 8. [Permissions](#permissions)
 9. [Rooms](#rooms)
 10. [Chats](#chats)
-11. [Bridges](#bridges)
-12. [A first client, step by step](#a-first-client-step-by-step)
+11. [Loops](#loops)
+12. [Bridges](#bridges)
+13. [A first client, step by step](#a-first-client-step-by-step)
 
 ## How the daemon works, in short
 
@@ -108,6 +113,7 @@ Check for a capability before you use its feature. Ignore names that you do not 
 | `config` | [A repository's project config](#get-config): read and save. Since 1.22. Since 1.28, a safe invalid file is viewable and replaceable. |
 | `chats` | [Chats](#chats). Since 1.32. |
 | `folders` | [The folders in a folder](#get-folders), for a remote client's folder completion. Since 1.33. |
+| `loops` | [Loop recipes and first messages](#loops). Since 2.1. |
 
 ### Stability
 
@@ -145,6 +151,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | `GET /harnesses`, `POST /harnesses`, `POST /harnesses/done`, `POST /harnesses/install` | Since 1.21 (M9-8). M4-5 added the list; M9-3 the find; M9-3b the install; M9-4 the login check. |
 | `GET /config`, `PATCH /config`, `PUT /config` | Since 1.22 (M10-5); `PUT` and the invalid view since 1.28 (#504). |
 | `GET /folders`, and folder paths from the daemon user's home | Since 1.33 (M11-5). |
+| `GET /loops`, `POST /loops/message` | Since 2.1 (M11-6). Recipes and the orchestrator skill are read on the daemon's machine. |
 
 **Provisional.** These will change. The last column names the story that changes each
 one.
@@ -315,6 +322,7 @@ request that is not valid HTTP gets `400`.
 | `invalid_sender` | `400` | A message's `from` is not the room's orchestrator, or the orchestrator sent a message to itself. Since 1.11. | Only the orchestrator sends with `from`. Send without it for the person. |
 | `permission_not_found` | `404` | The daemon never gave out this permission id, or it forgot a closed one at a restart. | |
 | `no_event_log` | `404` | The run, room or chat exists, but it has no event log to stream. | Read `GET /runs/:id` for a run, `GET /rooms/:id` for a room, `GET /chats/:id` for a live chat, or `GET /chats/archive` for an archived one. |
+| `no_recipe` | `404` | No loop recipe has this name in the folders searched. Since 2.1. | The message names every folder. Check the name or create the recipe there. |
 | `run_ended` | `409` | You cancelled a run that already ended. | Stop. Read its status. |
 | `run_not_owned` | `409` | The id names a live run written by another process. The daemon does not list it and cannot cancel it. Since 1.30. | Stop it where it was started, then read its `run.json`. |
 | `already_decided` | `409` | The permission was already closed, for any of the reasons in [Why a question closed](#why-a-question-closed). | Stop. Your answer was not used. `GET /permissions/:id` gives the reason. |
@@ -383,6 +391,8 @@ the `GET` routes take none.
 | `POST /repos` | Add a repository. |
 | `GET /repos` | List the added repositories. |
 | `GET /folders?path=…` | List the folders in one folder on the daemon's machine. |
+| `GET /loops?cwd=…` | List loop recipes and the folders searched on the daemon's machine. |
+| `POST /loops/message` | Build a loop's whole first message from a recipe, task and note. |
 | `GET /config?cwd=…` | A repository's project config: every key, its value in use, and where that comes from. |
 | `PATCH /config?cwd=…` | Save changed keys of a repository's project config. |
 | `PUT /config?cwd=…` | Replace a repository's whole project config. |
@@ -438,8 +448,8 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 0 },
-  "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders"]
+  "apiVersion": { "major": 2, "minor": 1 },
+  "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"]
 }
 ```
 
@@ -2362,6 +2372,82 @@ or cannot be read.
 An archived chat's log, as the event stream, read only. It sends every line after
 `Last-Event-ID`, then ends. **Refusals:** `404` `chat_not_found`; `404` `no_event_log`
 when the archive has no log.
+
+## Loops
+
+A loop is a room whose orchestrator follows a recipe. The daemon finds the recipe and
+builds the orchestrator's whole first message, because those files are on its machine
+(M11-6, since 2.1). A recipe remains opaque Markdown: the daemon pastes it and does not
+parse or validate its contents.
+
+For a `cwd` inside a repository, these folders are searched in this order:
+
+1. `<repository>/.kapelle/loops/`
+2. `$XDG_CONFIG_HOME/kapelle/loops/` in the daemon's environment, or
+   `~/.config/kapelle/loops/` when it is unset or relative
+3. the package's `assets/loops/`
+
+For the same recipe name, an earlier folder wins. Outside a repository, only the last
+two folders are searched. `cwd` is a [folder path](#rules-for-every-request) on the
+daemon's machine.
+
+### `GET /loops`
+
+**Query:** `cwd`, a folder path.
+
+**Reply `200`:** every recipe file, sorted by name, and every folder searched in
+precedence order:
+
+```json
+{
+  "folders": [
+    "/home/me/src/app/.kapelle/loops",
+    "/home/me/.config/kapelle/loops",
+    "/usr/lib/node_modules/kapelle/dist/assets/loops"
+  ],
+  "recipes": [
+    { "name": "fix", "path": "/home/me/src/app/.kapelle/loops/fix.md", "wins": true },
+    { "name": "fix", "path": "/home/me/.config/kapelle/loops/fix.md", "wins": false },
+    { "name": "starter", "path": "/usr/lib/node_modules/kapelle/dist/assets/loops/starter.md", "wins": true }
+  ]
+}
+```
+
+`path` is on the daemon's machine. `wins` is false when an earlier folder already has a
+file with that name; a start uses only the winning file. A folder named `<name>.md` is
+not a recipe. A link counts as the file it points to.
+
+**Refusals:** `400` `invalid_request` when `cwd` is missing, empty, does not exist, or is
+not a folder.
+
+### `POST /loops/message`
+
+**Request:**
+
+```json
+{
+  "cwd": "/home/me/src/app",
+  "recipe": "fix",
+  "task": "480",
+  "note": "keep it small"
+}
+```
+
+`cwd` is the same folder path as `GET /loops`. `recipe` is a file name with no `/`.
+`task` is a non-empty string. `note` is optional; an empty note is the same as no note.
+
+**Reply `200`:** the whole first message, with the skill and recipe trimmed as before:
+
+```json
+{ "text": "[the orchestrator skill]\n...\n\n[the recipe: fix]\n...\n\n[the task]\n480\n\n[the note]\nkeep it small" }
+```
+
+The daemon reads the winning recipe and the `assets/orchestrator.md` from its own
+package. It does not use a recipe or skill from the client's disk.
+
+**Refusals:** `400` `invalid_request` for a bad folder, an invalid recipe name, an
+empty task, or a note that is not a string; `404` `no_recipe` with every folder searched;
+`500` `internal` when a recipe or the skill exists but cannot be read.
 
 ## Bridges
 

@@ -29,9 +29,10 @@
  * **`kapelle room`** (M8-3) is an orchestrator's hands in its room. It finds
  * the room and the sender from the checkout it runs in (`roomAndSender`).
  *
- * **`kapelle loop`** (M8-5) is the screens' `/loop` from a shell: the same
- * command (`client/command.ts`), then the chat on that room on a terminal,
- * as `kapelle chat new` does.
+ * **`kapelle loop`** (M8-5, M11-6) is the screens' `/loop` from a shell: the
+ * same command (`client/command.ts`), then the chat on that room on a
+ * terminal, as `kapelle chat new` does. `kapelle loop list` asks the daemon
+ * for the recipes on its machine.
  *
  * **`kapelle demo`** (#463) is a room with the offline `demo-agent.mjs`, for
  * a person with no agent yet. It is local-only: a configured remote client
@@ -75,7 +76,7 @@ import {
 import { agentDiff } from "./client/diff.ts";
 import { FOLDER_GONE, folderToSend } from "./client/folder.ts";
 import { ensureDaemon, stopDaemon } from "./client/lifecycle.ts";
-import { listRecipes, loopFolders } from "./client/loop.ts";
+import { listRecipes } from "./client/loop.ts";
 import { fold } from "./client/mention.ts";
 import { findAgain, setupLines } from "./client/setup.ts";
 import { type Connect, followEvents } from "./client/stream.ts";
@@ -277,9 +278,10 @@ const DAEMON_USAGE =
 const LOOP_USAGE = [
   'usage: kapelle loop <recipe> <task> ["<note>"] [--agent <id>] [--cmd "<cmd>"] [--model <id>] [--cwd dir]',
   "       kapelle loop list [--cwd dir]",
-  "A recipe is <repo>/.kapelle/loops/<recipe>.md, or else",
-  "$XDG_CONFIG_HOME/kapelle/loops/<recipe>.md, or else one kapelle ships,",
-  "such as starter. The orchestrator runs on claude unless --agent or --cmd",
+  "A recipe is on the daemon's machine: <repo>/.kapelle/loops/<recipe>.md,",
+  "or else its $XDG_CONFIG_HOME/kapelle/loops/<recipe>.md, or else one",
+  "kapelle ships, such as starter. Both a start and list ask the daemon.",
+  "The orchestrator runs on claude unless --agent or --cmd",
   "names another harness. With --model, it gets the start only when it is",
   "confirmed on that model. If not, the room stays with no start, and this",
   "exits 1.",
@@ -504,7 +506,7 @@ kapelle — a minimal Agent Client Protocol client
                [--model <id>] [--cwd dir]
                                      a room whose orchestrator drives the
                                      recipe for the task; claude by default
-  kapelle loop list [--cwd dir]      every recipe, its folder, and which wins
+  kapelle loop list [--cwd dir]      every recipe on the daemon's machine, its folder, and which wins
   kapelle room info | send | add | ff | diff | remove
                                      an orchestrator's verbs in its room,
                                      run from its checkout; kapelle room
@@ -2061,14 +2063,18 @@ async function runDemoCommand(): Promise<number> {
   return 0;
 }
 
-async function listLoopRecipes(cwd: string): Promise<number> {
-  const recipes = await listRecipes(cwd);
+async function listLoopRecipes(d: DaemonAddress, cwd: string): Promise<number> {
+  const found = await listRecipes(d, cwd);
+  if (!found.ok) {
+    printRefusal(found.error);
+    return 1;
+  }
   // A guard only: the package ships `starter` (M10-4), so this fires only
   // when an install lost its `assets/loops/`.
-  if (!recipes.length) {
-    console.log(`no recipes: looked in ${loopFolders(cwd).join(" and ")}`);
+  if (!found.body.recipes.length) {
+    console.log(`no recipes: looked in ${found.body.folders.join(" and ")}`);
   }
-  for (const r of recipes) {
+  for (const r of found.body.recipes) {
     const hidden = r.wins ? "" : "  (hidden: the one above wins)";
     console.log(oneLine(`${r.name}  ${r.path}${hidden}`));
   }
@@ -2105,9 +2111,10 @@ async function startLoopRoute(
 }
 
 /**
- * `kapelle loop` (M8-5): a recipe's start, or `list`. A start opens the room
- * and sends the orchestrator its first message (`client/command.ts`), then
- * opens the chat on that room on a terminal; a pipe gets the room's id.
+ * `kapelle loop` (M8-5, M11-6): a recipe's start, or `list`. Both ask the
+ * daemon, which reads the recipe folders. A start opens the room and sends
+ * the orchestrator its first message (`client/command.ts`), then opens the
+ * chat on that room on a terminal; a pipe gets the room's id.
  */
 async function runLoopCommand(): Promise<number> {
   const [, first, ...args] = positional as string[];
@@ -2120,17 +2127,17 @@ async function runLoopCommand(): Promise<number> {
   }
   // A missing or empty model is a usage error, before any room (M9-5c).
   const model = list ? undefined : flag("model");
-  // `list` reads this disk until M11-6; a start sends the daemon a folder
-  // (M11-5), as typed when the daemon is remote.
-  const d = list ? undefined : await findDaemon();
-  if (!list && !d) return 1;
-  const cwd = folderToSend(flag("cwd"), d?.fromClient ?? false);
+  // Both the list and a start ask the daemon (M11-6); the folder goes as
+  // typed when the daemon is remote (M11-5).
+  const d = await findDaemon();
+  if (!d) return 1;
+  const cwd = folderToSend(flag("cwd"), d.fromClient);
   if (!cwd) {
     console.error(`error: ${FOLDER_GONE}`);
     return 1;
   }
 
-  if (list || !d) return listLoopRecipes(cwd);
+  if (list) return listLoopRecipes(d, cwd);
 
   return startLoopRoute(
     d,

@@ -3,9 +3,10 @@
  * `daemon.ts`.
  *
  * Pure functions from what the daemon holds (a live `TaskRun`, a restored
- * `run.json`, a `RunState`, permission decisions, a live or archived chat and
- * the project config view) to what `client/contract.ts` promises. Kept apart
- * from `daemon.ts` because that file starts a daemon when imported, and these
+ * `run.json`, a `RunState`, permission decisions, a live or archived chat,
+ * the project config view and a loop recipe) to what `client/contract.ts`
+ * promises. Kept apart from `daemon.ts` because that file starts a daemon when
+ * imported, and these
  * need tests of their own.
  * Not in `core/`: `core/` never imports `client/`.
  */
@@ -16,6 +17,7 @@ import type {
   ConfigRow,
   ConfigView,
   Diff,
+  LoopRecipe,
   Notice,
   ParticipantDto,
   PendingDecision,
@@ -29,6 +31,7 @@ import type {
 } from "../client/contract.ts";
 import type { Chat, ChatRecord } from "../core/chat.ts";
 import type { projectConfigView } from "../core/config.ts";
+import type { Recipe } from "../core/loop.ts";
 import type {
   PendingDecision as CorePendingDecision,
   SettledDecision as CoreSettledDecision,
@@ -125,6 +128,11 @@ const CONFIG_ROW_KEYS = {
   file: 0,
   env: 0,
 } as const satisfies Record<keyof ConfigRow, 0>;
+const LOOP_RECIPE_KEYS = {
+  name: 0,
+  path: 0,
+  wins: 0,
+} as const satisfies Record<keyof LoopRecipe, 0>;
 
 /** Copy only the named fields, omitting absent optional values. */
 function pick<T extends object, K extends keyof T>(
@@ -444,6 +452,11 @@ export function toChatDto(chat: Chat): ChatDto {
     seq: chat.eventLog?.size ?? 0,
     agent: toParticipantDto(chat.participant),
   };
+}
+
+/** One loop recipe for `GET /loops` (M11-6). */
+export function toLoopRecipe(recipe: Recipe): LoopRecipe {
+  return pick(recipe, LOOP_RECIPE_KEYS);
 }
 
 /** One archived chat from its `chat.json`, at `folder` (M11-13). An

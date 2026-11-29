@@ -21,8 +21,8 @@
  *
  * **One route table** (M12-7b): each row is `{ method, pattern, handler }`
  * (`Route` in `daemon/http.ts`). The rows and their handlers live in
- * `daemon/routes/`: `repos.ts`, `runs.ts`, `rooms.ts`, `chats.ts` and
- * `harnesses.ts`.
+ * `daemon/routes/`: `repos.ts`, `loops.ts`, `runs.ts`, `rooms.ts`, `chats.ts`
+ * and `harnesses.ts`.
  * Only `GET /version` is here, as it has no state. No two rows match the same
  * request, so their order does not matter. No row matching the method and
  * path is `404 no_route`, a wrong method too.
@@ -69,6 +69,7 @@ import {
 } from "./http.ts";
 import { chatRoutes } from "./routes/chats.ts";
 import { harnessRoutes } from "./routes/harnesses.ts";
+import { loopRoutes } from "./routes/loops.ts";
 import { repoRoutes } from "./routes/repos.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { runRoutes } from "./routes/runs.ts";
@@ -140,6 +141,7 @@ export function createDaemonApp(deps: DaemonDeps) {
         } satisfies VersionReply),
     },
     ...repoRoutes(repos),
+    ...loopRoutes(),
     ...runRoutes({ ...shared, runs }),
     ...roomApp.routes,
     ...chatApp.routes,

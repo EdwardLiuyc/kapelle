@@ -11,11 +11,12 @@
  * The daemon's routes (`daemon/app.ts`, `daemon/routes/`) declare their runs
  * and rooms with these types and check every other reply with `satisfies`, so a
  * removed or renamed field fails `npm run check`, and so does a field added
- * where the daemon builds the reply itself. Three shapes come from `core/`,
+ * where the daemon builds the reply itself. Four shapes come from `core/`,
  * which may not import this file, and are rebuilt field by field in
  * `daemon/dto.ts` so an added core field cannot reach a reply: `GET
- * /permissions` and `GET /permissions/:id` (`core/permissions.ts`), and the
- * rows of `GET /config` (`core/config.ts`). A finished run's `report` already
+ * /permissions` and `GET /permissions/:id` (`core/permissions.ts`), the rows
+ * of `GET /config` (`core/config.ts`), and a loop recipe
+ * (`core/loop.ts`). A finished run's `report` already
  * goes through `toTaskDto`. Which shapes are stable and which will change is
  * the stability table in the doc, not this file.
  *
@@ -48,7 +49,7 @@ export type { AgentEvent, Diff, PermissionReason, ToolCallStatus, ToolKind };
  * (M5-2 changed one). Which rows are stable is the table in
  * `docs/CLIENT-API.md`.
  */
-export const API_VERSION = { major: 2, minor: 0 } as const;
+export const API_VERSION = { major: 2, minor: 1 } as const;
 
 /**
  * What this daemon can do (B4). Names are only ever added, never removed or
@@ -65,6 +66,8 @@ export const CAPABILITIES = [
   "chats",
   /** Since 1.33 (M11-5). */
   "folders",
+  /** Since 2.1 (M11-6). */
+  "loops",
 ] as const;
 
 /** One entry of `GET /harnesses` (M4-5): a harness the daemon can launch by
@@ -185,6 +188,7 @@ export type ErrorCode =
   | "chat_removed"
   | "chat_open_failed"
   | "no_diff"
+  | "no_recipe"
   | "install_running"
   | "internal";
 
@@ -208,6 +212,28 @@ export type RepoRoots = string[];
 export interface FolderList {
   path: string;
   folders: string[];
+}
+
+/** One recipe the daemon can start (M11-6, since 2.1). `path` is on the
+ *  daemon's disk; `wins` is false when an earlier folder's file has the same
+ *  name. */
+export interface LoopRecipe {
+  name: string;
+  path: string;
+  wins: boolean;
+}
+
+/** `GET /loops?cwd=…` (M11-6, since 2.1): every recipe, and every folder the
+ *  daemon searched, in precedence order. */
+export interface LoopListReply {
+  folders: string[];
+  recipes: LoopRecipe[];
+}
+
+/** `POST /loops/message` (M11-6, since 2.1): the whole first message a loop's
+ *  orchestrator receives. */
+export interface LoopMessageReply {
+  text: string;
 }
 
 /** A project config value: a number, or the `linkPaths` list. */

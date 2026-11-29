@@ -22,6 +22,8 @@ const SAMPLES: [string, string][] = [
   ["POST", "/repos"],
   ["GET", "/repos"],
   ["GET", "/folders"],
+  ["GET", "/loops"],
+  ["POST", "/loops/message"],
   ["GET", "/config"],
   ["PATCH", "/config"],
   ["PUT", "/config"],

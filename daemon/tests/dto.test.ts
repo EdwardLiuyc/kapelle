@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { projectConfigView } from "../../core/config.ts";
+import type { Recipe } from "../../core/loop.ts";
 import type {
   PendingDecision as CorePendingDecision,
   SettledDecision as CoreSettledDecision,
@@ -20,6 +21,7 @@ import type { RunReport } from "../../core/run.ts";
 import {
   type RunState,
   toConfigView,
+  toLoopRecipe,
   toPendingDecision,
   toPermissionDecision,
   toRunDto,
@@ -286,6 +288,20 @@ test("toPermissionDecision adds an answer only for a settled decision", () => {
     diff: { text: "diff", files: 1, added: 1, removed: 0 },
     allow: false,
     reason: "timeout",
+  });
+});
+
+test("toLoopRecipe copies only the contract's fields", () => {
+  const recipe = {
+    name: "fix",
+    path: "/repo/.kapelle/loops/fix.md",
+    wins: true,
+    secret: "no",
+  } as unknown as Recipe;
+  assert.deepEqual(toLoopRecipe(recipe), {
+    name: "fix",
+    path: "/repo/.kapelle/loops/fix.md",
+    wins: true,
   });
 });
 

@@ -185,14 +185,15 @@ test("the packed package runs from dist", { timeout: 120_000 }, async (t) => {
   );
   assert.equal(loaded.status, 0, loaded.stderr);
 
-  // The loop skill is read beside the compiled module, not from the checkout.
+  // The loop skill and recipes are read beside the daemon's compiled module,
+  // not from the checkout (M11-6).
   const loopRoot = await tempDir(t);
   await mkdir(join(loopRoot, ".git"), { recursive: true });
   await mkdir(join(loopRoot, ".kapelle", "loops"), { recursive: true });
   await writeFile(join(loopRoot, ".kapelle", "loops", "smoke.md"), "# smoke\n");
-  const { loopMessage } = (await import(
-    pathToFileURL(join(packageDir, "dist", "client", "loop.js")).href
-  )) as typeof import("../client/loop.ts");
+  const { listRecipes, loopMessage } = (await import(
+    pathToFileURL(join(packageDir, "dist", "core", "loop.js")).href
+  )) as typeof import("../core/loop.ts");
   const loop = await loopMessage({ recipe: "smoke", task: "306" }, loopRoot, {
     XDG_CONFIG_HOME: join(loopRoot, "config"),
   });
@@ -208,19 +209,9 @@ test("the packed package runs from dist", { timeout: 120_000 }, async (t) => {
   );
   assert.ok("text" in starter, JSON.stringify(starter));
   assert.match(starter.text, /\n\[the recipe: starter\]\n# starter\n/);
-  // And `kapelle loop list` names it from the extracted package.
-  const listed = spawnSync(
-    process.execPath,
-    [cli, "loop", "list", "--cwd", loopRoot],
-    {
-      cwd: packageDir,
-      env: { ...env, XDG_CONFIG_HOME: join(loopRoot, "config") },
-      encoding: "utf8",
-    },
-  );
-  assert.equal(listed.status, 0, listed.stderr);
-  // The extracted package's own copy, not the checkout's `dist/`. The real
-  // path: a module's folder is one (macOS links /var to /private/var).
+  // The list names the extracted package's own starter, not the checkout's
+  // `dist/`. The real path: a module's folder is one (macOS links /var to
+  // /private/var).
   const shipped = join(
     await realpath(packageDir),
     "dist",
@@ -229,8 +220,11 @@ test("the packed package runs from dist", { timeout: 120_000 }, async (t) => {
     "starter.md",
   );
   assert.ok(
-    listed.stdout.split("\n").includes(`starter  ${shipped}`),
-    listed.stdout,
+    (
+      await listRecipes(loopRoot, {
+        XDG_CONFIG_HOME: join(loopRoot, "config"),
+      })
+    ).some((recipe) => recipe.path === shipped),
   );
 
   // A valid package.json without a version reaches the refusal, rather than

@@ -132,7 +132,7 @@ The room API is new, and it can still change.
 
 A loop is a room whose orchestrator follows a recipe. A recipe is a Markdown file with the team and the steps. The orchestrator adds the agents, gives them the work and reads their reports. You make the choices.
 
-kapelle ships one recipe, `starter`: one agent builds a task, and a second agent reviews it. It needs no skill, no `gh` and no remote. To see every recipe and the folder it comes from:
+kapelle ships one recipe, `starter`: one agent builds a task, and a second agent reviews it. It needs no skill, no `gh` and no remote. The daemon finds recipes on its own machine. With the daemon running, this shows every recipe and the folder it comes from:
 
 ```bash
 kapelle loop list
@@ -156,7 +156,7 @@ What you do during the loop:
 
 A loop spends tokens: every agent turn is a real prompt. A room limits how many orders the orchestrator sends its workers (`orchestratorTurnCap` in [`docs/CONFIG.md`](docs/CONFIG.md)). `/cap <n>` raises the limit for one room.
 
-To write your own recipe, put `<name>.md` in your repository's `.kapelle/loops/`, or in `~/.config/kapelle/loops/` for every repository. A recipe there wins over a shipped one of the same name. Start from [`assets/loops/starter.md`](assets/loops/starter.md). The orchestrator's own rules are in [`assets/orchestrator.md`](assets/orchestrator.md). The video at the top runs `fix-issue`, this repository's own recipe. It uses this repository's skills, so it works only here.
+To write your own recipe, put `<name>.md` in your repository's `.kapelle/loops/`, or in `~/.config/kapelle/loops/` on the daemon's machine for every repository. A recipe there wins over a shipped one of the same name. Start from [`assets/loops/starter.md`](assets/loops/starter.md). The orchestrator's own rules are in [`assets/orchestrator.md`](assets/orchestrator.md). The video at the top runs `fix-issue`, this repository's own recipe. It uses this repository's skills, so it works only here.
 
 ## Runs
 

@@ -32,9 +32,9 @@
  * changed keys through `PATCH`, or a whole-file `PUT` after an invalid view
  * (`client/config.ts`).
  *
- * **`/loop` is `/new` with a start** (M8-5): a room titled
+ * **`/loop` is `/new` with a start** (M8-5, M11-6): a room titled
  * `<recipe>-<task>`, the orchestrator `po` in `auto`, and its first message
- * from `client/loop.ts`. `kapelle loop` builds the same command with
+ * from the daemon (`client/loop.ts`). `kapelle loop` builds the same command with
  * `loopCommand`, so the CLI and both screens cannot differ. A `--model` the
  * orchestrator is not confirmed on sends no start (M9-5c): it would work at
  * once on another model. The room stays, as for `kapelle room add`.
@@ -994,8 +994,8 @@ async function startLoop(
   c: LoopRouteCommand,
 ): Promise<Outcome> {
   // The recipe first: a missing one opens no room.
-  const start = await loopMessage(c, c.body.cwd);
-  if ("error" in start) return refused(start.error, "no_recipe");
+  const start = await loopMessage(d, c.body.cwd, c);
+  if (!start.ok) return refused(start.error.message, start.error.code);
   const r = await call<RoomDto>(d, "/rooms", {
     method: "POST",
     body: c.body,
@@ -1016,7 +1016,7 @@ async function startLoop(
   }
   const sent = await call<MessageAccepted>(d, `/rooms/${r.body.id}/messages`, {
     method: "POST",
-    body: { text: start.text },
+    body: { text: start.body.text },
   });
   if (!sent.ok) {
     return refused(

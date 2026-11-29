@@ -62,7 +62,7 @@ test("GET /version answers the contract version and every capability", async (t)
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "application/json");
   assert.deepEqual(await res.json(), {
-    apiVersion: { major: 2, minor: 0 },
+    apiVersion: { major: 2, minor: 1 },
     capabilities: [
       "repos",
       "runs",
@@ -72,10 +72,11 @@ test("GET /version answers the contract version and every capability", async (t)
       "config",
       "chats",
       "folders",
+      "loops",
     ],
   });
   // The literal above is the promise; these keep the constants honest to it.
-  assert.deepEqual(API_VERSION, { major: 2, minor: 0 });
+  assert.deepEqual(API_VERSION, { major: 2, minor: 1 });
   assert.deepEqual(
     [...CAPABILITIES],
     [
@@ -87,6 +88,7 @@ test("GET /version answers the contract version and every capability", async (t)
       "config",
       "chats",
       "folders",
+      "loops",
     ],
   );
 });
