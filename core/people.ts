@@ -263,6 +263,11 @@ export function cancelPersonKey(
   id: string,
   file = peopleFile(),
 ): { person: string; key: PersonKey } {
+  if (!KEY_ID.test(id)) {
+    throw new Error(
+      'key id must be "k-" followed by 16 lowercase hexadecimal digits.',
+    );
+  }
   const data = readPeople(file);
   for (const person of data.people) {
     const index = person.keys.findIndex((key) => key.id === id);

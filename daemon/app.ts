@@ -7,9 +7,9 @@
  * **One daemon for all of the operator's repositories** (decided 2026-09-11,
  * #31). A repository is added once (`POST /repos`), and a run names the folder
  * it runs in (`POST /runs {cwd, run}`); a folder outside every added
- * repository is refused. One port, one token, and one place — M4's dashboard
- * — to watch every run. Run state lives in each repository's own workspace
- * under `stateDirFor(root)`, outside the repository.
+ * repository is refused. One port, one operator token, and one place —
+ * M4's dashboard — to watch every run. Run state lives in each repository's
+ * own workspace under `stateDirFor(root)`, outside the repository.
  *
  * **Transport over `core/`, and nothing more.** It calls `stateDirRoot`,
  * `stateDirFor`, `validateRun`, `runRun`, the permission queue, `findAgents`

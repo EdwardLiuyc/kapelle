@@ -11,6 +11,7 @@ import {
   chmodSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -79,12 +80,42 @@ test("people are unique without case and the operator name is reserved", (t) => 
   );
 });
 
+test("names and labels are bounded, visible text", (t) => {
+  const file = fixture(t);
+  const longName = "x".repeat(64);
+  assert.equal(addPerson(longName, file).name, longName);
+  for (const name of ["", " ", "x".repeat(65), "bad\nname", "bad\u007fname"]) {
+    assert.throws(
+      () => addPerson(name, file),
+      /1-64 visible characters/,
+      JSON.stringify(name),
+    );
+  }
+
+  const label = "y".repeat(64);
+  const added = addPersonKey(longName, label, file);
+  assert.equal(added.key.label, label);
+  for (const bad of ["", " ", "y".repeat(65), "bad\nlabel", "bad\u007fname"]) {
+    assert.throws(
+      () => addPersonKey(longName, bad, file),
+      /1-64 visible characters/,
+      JSON.stringify(bad),
+    );
+  }
+  assert.throws(
+    () => addPersonKey("", "laptop", file),
+    /1-64 visible characters/,
+  );
+  assert.deepEqual(listPeople(file), [{ name: longName, keys: [added.key] }]);
+});
+
 test("a cancelled key disappears immediately and leaves the other key alone", (t) => {
   const file = fixture(t);
   addPerson("Alice", file);
   const first = addPersonKey("Alice", "laptop", file);
   const second = addPersonKey("Alice", "laptop", file);
   assert.notEqual(first.key.id, second.key.id);
+  assert.throws(() => cancelPersonKey("a".repeat(64), file), /key id must be/);
 
   cancelPersonKey(second.key.id, file);
   assert.deepEqual(
@@ -120,7 +151,9 @@ test("a missing file means no people", (t) => {
 });
 
 test("the default path is under the guarded state directory", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "kapelle-people-state-"));
+  const dir = realpathSync(
+    mkdtempSync(join(tmpdir(), "kapelle-people-state-")),
+  );
   const before = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = dir;
   t.after(() => {

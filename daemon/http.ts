@@ -78,8 +78,11 @@ export function authorised(
   req: IncomingMessage,
   expected: readonly Buffer[],
 ): boolean {
-  const header = req.headers.authorization ?? "";
-  const given = digest(header.startsWith("Bearer ") ? header.slice(7) : "");
+  const header = req.headers.authorization;
+  if (header === undefined || !header.startsWith("Bearer ")) return false;
+  const token = header.slice(7);
+  if (token === "") return false;
+  const given = digest(token);
   let ok = false;
   for (const want of expected) {
     ok = timingSafeEqual(given, want) || ok;

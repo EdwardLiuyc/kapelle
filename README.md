@@ -231,6 +231,7 @@ kapelle daemon add .     # in another terminal, in your repository
 kapelle daemon person add alice
 kapelle daemon key add alice --label laptop
 kapelle daemon key list
+kapelle daemon key cancel <key-id>
 kapelle daemon stop      # stop the daemon, also one that kapelle started
 ```
 

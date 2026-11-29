@@ -73,6 +73,26 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
   assert.equal(listed.stdout.includes(clearKey), false);
   assert.equal(listed.stdout.includes(d.token), false);
 
+  for (const [name, value] of [
+    ["a clear key", clearKey],
+    ["the operator token", d.token],
+  ] as const) {
+    const refused = await spawnCli(
+      t,
+      ["daemon", "key", "cancel", value],
+      "cli.ts",
+      env,
+    ).done;
+    assert.equal(refused.code, 1, name);
+    assert.match(refused.stderr, /key id must be/);
+    assert.equal(refused.stderr.includes(value), false, name);
+  }
+  assert.equal(
+    (await daemonApi(d, "GET", "/version", undefined, clearKey)).status,
+    200,
+    "a refused cancellation leaves the key working",
+  );
+
   process.kill(d.pid, "SIGTERM");
   assert.equal((await d.done).code, 0);
   d = await bootDaemon(t, runtime, [], state);
@@ -93,10 +113,15 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
 
   const cancelled = await cli(t, env, ["daemon", "key", "cancel", keyId]);
   assert.match(cancelled.stdout, new RegExp(`cancelled ${keyId} for Alice`));
-  assert.equal(
-    (await daemonApi(d, "GET", "/version", undefined, clearKey)).status,
-    401,
+  const refused = await daemonApi<{ error: { code: string } }>(
+    d,
+    "GET",
+    "/version",
+    undefined,
+    clearKey,
   );
+  assert.equal(refused.status, 401);
+  assert.equal(refused.body.error.code, "unauthorized");
   assert.equal(
     (await daemonApi(d, "GET", "/version", undefined, d.token)).status,
     200,

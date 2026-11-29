@@ -105,6 +105,20 @@ test("authorised accepts any exact bearer token in the current set", () => {
   assert.equal(with_("bearer s3cret"), false);
   assert.equal(with_("s3cret"), false);
   assert.equal(with_(), false);
+
+  // A hand-edited people file could hold the digest of the empty string. A
+  // missing or empty bearer token still must not become a valid key.
+  const empty = [digest("")];
+  assert.equal(
+    authorised(fakeReq("/"), empty),
+    false,
+    "no Authorization header",
+  );
+  assert.equal(
+    authorised(fakeReq("/", [["Authorization", "Bearer "]]), empty),
+    false,
+    "an empty bearer token",
+  );
 });
 
 /** A body as a stream, with the headers `readBody` reads. */
