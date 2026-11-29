@@ -804,14 +804,9 @@ export interface Reply {
   notices: { taskId: string; text: string }[];
 }
 
-/** `GET /rooms` without the hall (M11-1). Every daemon has the hall, so a
- *  test about the rooms it opened reads only those. */
-export async function listRooms<T extends { hall?: true }>(
-  d: Daemon,
-): Promise<{ status: number; body: T[] }> {
-  const r = await daemonApi<T[]>(d, "GET", "/rooms");
-  return { status: r.status, body: r.body.filter((room) => !room.hall) };
-}
+/** `GET /rooms`, typed for a test. Since M11-15 a daemon opens no room by
+ *  itself, so these are the rooms the test opened. */
+export const listRooms = <T>(d: Daemon) => daemonApi<T[]>(d, "GET", "/rooms");
 
 /** The suite's default reply type; `daemonApi` itself is shared. */
 export async function api<T = Reply>(

@@ -1,5 +1,5 @@
 /**
- * Kept hall scratch folders, called directly — `daemon/scratch.ts`.
+ * Kept chat scratch folders, called directly — `daemon/scratch.ts`.
  *
  * These cases are slow to stage through a daemon: a symlink at the scratch
  * root, a symlink inside a folder, and a per-folder failure after the
@@ -23,7 +23,7 @@ import { cleanScratch, listScratch } from "../scratch.ts";
 
 test("listScratch shows contents and live owners, and never follows symlinks", async (t) => {
   const base = await tempDir(t);
-  const root = join(base, "scratch", "hall");
+  const root = join(base, "scratch", "chats");
   await mkdir(root, { recursive: true });
   const liveId = "p-live0000";
   const staleId = "p-stale000";
@@ -66,7 +66,7 @@ test("listScratch shows contents and live owners, and never follows symlinks", a
 
 test("cleanScratch protects live folders and reports each folder's failure", async (t) => {
   const base = await tempDir(t);
-  const root = join(base, "scratch", "hall");
+  const root = join(base, "scratch", "chats");
   await mkdir(root, { recursive: true });
   const liveId = "p-live0000";
   const staleId = "p-stale000";
@@ -126,7 +126,7 @@ test("a scratch root that is a symlink is refused, and a missing one is empty", 
 
 test("listScratch skips a folder that vanishes before its scan", async (t) => {
   const base = await tempDir(t);
-  const root = join(base, "scratch", "hall");
+  const root = join(base, "scratch", "chats");
   await mkdir(root, { recursive: true });
   const goneId = "p-gone0000";
   const stayId = "p-stay0000";

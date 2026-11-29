@@ -15,6 +15,8 @@ import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import {
   API_VERSION,
+  type ChatDto,
+  type ChatEventLine,
   type RoomEventLine,
   type RoomListEntry,
   type RoomStatus,
@@ -24,10 +26,31 @@ import {
   type End,
   type Ended,
   followDaemon,
+  isChat,
   type ReadAddress,
+  type RoomSet,
   reconcile,
   roomSet,
 } from "../roomset.ts";
+
+/** A live chat with one agent, `p-<name>`. */
+const chatDto = (id: string, name: string): ChatDto => ({
+  id,
+  createdAt: "",
+  updatedAt: "",
+  seq: 0,
+  agent: {
+    id: `p-${name}`,
+    name,
+    harness: "mock",
+    mode: "auto",
+    settings: { allowReadOutsideRoot: false },
+    worktree: "/scratch",
+    sessionId: "s",
+    status: "idle",
+    notices: [],
+  },
+});
 
 const POLL_MS = 20;
 const WAIT_MS = 150;
@@ -67,6 +90,12 @@ async function fake(t: TestContext, token = "tok") {
     after: [] as string[],
     /** What `GET /rooms` answers, and with which status. */
     list: [] as RoomListEntry[],
+    /** What `GET /chats` answers: only live chats, as the daemon does. */
+    chats: [] as ChatDto[],
+    /** Chats `GET /chats/:id` answers `410 chat_removed` for. */
+    removed: new Set<string>(),
+    /** Every `GET /chats/:id`, by chat. */
+    chatReads: [] as string[],
     /** `0` drops the connection instead. */
     listStatus: 200,
     /** How many times `GET /rooms` was asked. */
@@ -78,8 +107,8 @@ async function fake(t: TestContext, token = "tok") {
       for (const answer of heldLists.splice(0)) answer();
     },
     status: new Map<string, RoomStatus | number>(),
-    /** The lines each room's stream sends before it waits. */
-    lines: new Map<string, RoomEventLine[]>(),
+    /** The lines each room's or chat's stream sends before it waits. */
+    lines: new Map<string, (RoomEventLine | ChatEventLine)[]>(),
     streams: new Map<string, ServerResponse>(),
     /** The participants `GET /rooms/:id` names, with their status. */
     participants: [] as { id: string; status: string }[],
@@ -123,7 +152,20 @@ async function fake(t: TestContext, token = "tok") {
       }
       return json(res, 200, { apiVersion: daemon.version, capabilities: [] });
     }
-    const [, , id, events] = (req.url ?? "/").split("/");
+    const [, kind, id, events] = (req.url ?? "/").split("/");
+    if (kind === "chats" && !events) {
+      if (!id) return json(res, 200, daemon.chats);
+      daemon.chatReads.push(id);
+      if (daemon.removed.has(id)) {
+        return json(res, 410, {
+          error: { code: "chat_removed", message: "removed" },
+        });
+      }
+      const found = daemon.chats.find((c) => c.id === id);
+      return found
+        ? json(res, 200, found)
+        : json(res, 404, { error: { code: "chat_not_found", message: "" } });
+    }
     if (!id) {
       daemon.polls++;
       if (daemon.listStatus === 0) return req.socket.destroy();
@@ -203,7 +245,7 @@ function follow(
     d,
     address,
     {
-      line: (id, l) =>
+      line: (id, _participantId, l) =>
         said.lines.push(`${id} ${l.seq} ${l.update.sessionUpdate}`),
       loaded: (id) => said.loaded.push(id),
       reloaded: (id) => said.reloads.push(id),
@@ -219,6 +261,12 @@ function follow(
   t.after(() => set.stop());
   return { set, said };
 }
+
+/** A followed room, never a chat. */
+const roomIn = (set: RoomSet, id: string) => {
+  const r = set.rooms.get(id);
+  return r && !isChat(r) ? r : undefined;
+};
 
 async function until(ok: () => boolean) {
   for (let i = 0; i < 200 && !ok(); i++) {
@@ -343,7 +391,7 @@ test("a turn-end read that finds a paused participant redraws the room", async (
   const { set, said } = follow(t, daemon.d);
   set.start([entry("r1")]);
   await until(() => daemon.streams.has("r1"));
-  await until(() => set.rooms.get("r1")?.dto !== undefined);
+  await until(() => roomIn(set, "r1")?.dto !== undefined);
   const r = set.rooms.get("r1");
   const stream = daemon.streams.get("r1");
   assert.ok(r, "the room is followed");
@@ -388,7 +436,7 @@ test("an already-paused room refreshes its header on a turn end, not the transcr
   set.start([entry("r1")]);
   // The first read lands with p1 already paused; the added lines below come
   // after the dto, so they queue no extra read of their own.
-  await until(() => set.rooms.get("r1")?.dto !== undefined);
+  await until(() => roomIn(set, "r1")?.dto !== undefined);
   await until(() => said.loaded.length === 1);
   const stream = daemon.streams.get("r1");
   for (const line of [added(1, "p1", "ann"), added(2, "p2", "bob")]) {
@@ -429,11 +477,11 @@ test("a room followed already is not followed again, and the poll renews its ent
   const { set } = follow(t, daemon.d);
   set.start([entry("r1")]);
   await until(() => daemon.polls >= 3);
-  const r1 = set.rooms.get("r1");
+  const r1 = roomIn(set, "r1");
   assert.equal(r1?.entry.title, "renamed");
   // As when the screen made the room and the poll saw it first.
   set.add(entry("r1"));
-  assert.equal(set.rooms.get("r1"), r1);
+  assert.equal(roomIn(set, "r1"), r1);
   assert.deepEqual(daemon.reads, ["r1"], "the room was read once");
 });
 
@@ -443,7 +491,7 @@ test("a title is stored as a screen may draw it", async (t) => {
   const { set } = follow(t, daemon.d);
   set.start([]);
   await until(() => set.rooms.has("r1"));
-  const title = set.rooms.get("r1")?.entry.title ?? "";
+  const title = roomIn(set, "r1")?.entry.title ?? "";
   assert.doesNotMatch(title, /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
   assert.match(title, /^a b \[2Jc$/);
 });
@@ -461,12 +509,12 @@ test("a poll asked before a rename cannot bring the old title back, and the rest
   daemon.list = [{ ...entry("r1"), title: "new" }];
   daemon.releaseLists();
   await until(() => said.polls >= 1);
-  assert.equal(set.rooms.get("r1")?.entry.title, "new ");
-  assert.equal(set.rooms.get("r1")?.entry.status, "paused");
+  assert.equal(roomIn(set, "r1")?.entry.title, "new ");
+  assert.equal(roomIn(set, "r1")?.entry.status, "paused");
   // A poll asked after the rename renews the entry again.
   daemon.holdLists = false;
   daemon.list = [{ ...entry("r1"), title: "later" }];
-  await until(() => set.rooms.get("r1")?.entry.title === "later");
+  await until(() => roomIn(set, "r1")?.entry.title === "later");
 });
 
 test("a dismissed room leaves the set, and the set goes on", async (t) => {
@@ -544,7 +592,7 @@ test("a fresh poll after a reverted delete can rejoin, and a later delete ends i
   daemon.status.set("r1", "dismissed");
   daemon.list = [{ ...entry("r1"), status: "dismissed" }];
   await until(() => set.rooms.has("r1"));
-  const polled = set.rooms.get("r1");
+  const polled = roomIn(set, "r1");
   assert.equal(polled?.held, undefined);
   assert.equal(polled?.pollHeld, true);
 
@@ -568,7 +616,7 @@ test("a retained dismissed room stays until the screen drops it", async (t) => {
   set.start([{ ...entry("r1"), status: "dismissed" }]);
   await until(() => daemon.streams.has("r1"));
   daemon.release("r1");
-  await until(() => set.rooms.get("r1")?.held === true);
+  await until(() => roomIn(set, "r1")?.held === true);
   assert.deepEqual(said.closed, [], "a held room is not reported as closed");
   assert.deepEqual(said.ends, []);
   assert.ok(set.rooms.has("r1"));
@@ -584,7 +632,7 @@ test("a held room lets the set end when the daemon is gone", async (t) => {
   set.start([{ ...entry("r1"), status: "dismissed" }]);
   await until(() => daemon.streams.has("r1"));
   daemon.release("r1");
-  await until(() => set.rooms.get("r1")?.held === true);
+  await until(() => roomIn(set, "r1")?.held === true);
   await until(() => daemon.polls > 0);
   assert.deepEqual(said.ends, [], "the daemon still answers");
 
@@ -692,7 +740,7 @@ test("a revive reads the room again, for the model it set after the load (M9-5)"
   daemon.participants = [{ id: "p1", status: "idle" }];
   const { set, said } = follow(t, daemon.d);
   set.start([entry("r1")]);
-  await until(() => set.rooms.get("r1")?.dto !== undefined);
+  await until(() => roomIn(set, "r1")?.dto !== undefined);
   const stream = daemon.streams.get("r1");
   assert.ok(stream);
   const line = (seq: number, update: object) =>
@@ -724,7 +772,7 @@ test("a change of thinking level reads the room again, for its list and notice (
   daemon.status.set("r1", "active");
   const { set, said } = follow(t, daemon.d);
   set.start([entry("r1")]);
-  await until(() => set.rooms.get("r1")?.dto !== undefined);
+  await until(() => roomIn(set, "r1")?.dto !== undefined);
   const stream = daemon.streams.get("r1");
   assert.ok(stream);
   stream.write(
@@ -902,7 +950,7 @@ test("a restart during a held read waits its turn and reads the new daemon once"
   await until(() => next.reads.length === 1);
   await until(() => said.loaded.length === 2);
   assert.equal(
-    set.rooms.get("r1")?.dto?.participants.length,
+    roomIn(set, "r1")?.dto?.participants.length,
     1,
     "the newer answer is the one kept",
   );
@@ -1029,4 +1077,80 @@ test("the replay's old turn ends read the room once more, not once each", async 
   await until(() => said.reloads.includes("r1"));
   // At most: the first read, one a turn end sent, and one that waited for it.
   assert.ok(daemon.reads.filter((id) => id === "r1").length <= 3);
+});
+
+test("a chat's lines run into its own reducer as its agent's, and a removed chat leaves as removed (M11-15)", async (t) => {
+  const daemon = await fake(t);
+  daemon.chats = [chatDto("chat-a", "ann")];
+  daemon.lines.set("chat-a", [
+    {
+      seq: 1,
+      at: "",
+      chatId: "chat-a",
+      update: {
+        sessionUpdate: "_client_participant_added",
+        name: "ann",
+        harness: "mock",
+        mode: "auto",
+      },
+    },
+  ]);
+  const { set, said } = follow(t, daemon.d);
+  set.start([], daemon.chats);
+  await until(() => said.lines.length === 1);
+  const r = set.rooms.get("chat-a");
+  assert.ok(r && isChat(r));
+  // A chat line names no participant: it is the chat's one agent's.
+  assert.equal(r.state.participants.get("p-ann")?.name, "ann");
+  daemon.chats = [];
+  daemon.removed.add("chat-a");
+  daemon.release("chat-a");
+  await until(() => said.closed.length === 1);
+  assert.deepEqual(said.closed, [["chat-a", { kind: "removed" }]]);
+  assert.equal(set.rooms.has("chat-a"), false);
+});
+
+test("a chat made elsewhere joins on the next poll; a removed one is never read (M11-15)", async (t) => {
+  const daemon = await fake(t);
+  // `GET /chats` lists only live chats: the removed one is not in it.
+  daemon.removed.add("chat-gone");
+  const { set } = follow(t, daemon.d);
+  set.start([]);
+  daemon.chats = [chatDto("chat-b", "bob")];
+  await until(() => set.rooms.has("chat-b"));
+  await until(() => daemon.after.length === 1);
+  assert.equal(daemon.streams.has("chat-gone"), false);
+  assert.equal(daemon.chatReads.includes("chat-gone"), false);
+});
+
+test("a poll applies a followed chat's paused status and redraws it (M11-15)", async (t) => {
+  const daemon = await fake(t);
+  daemon.chats = [chatDto("chat-a", "ann")];
+  daemon.lines.set("chat-a", [
+    {
+      seq: 1,
+      at: "",
+      chatId: "chat-a",
+      update: {
+        sessionUpdate: "_client_participant_added",
+        name: "ann",
+        harness: "mock",
+        mode: "auto",
+      },
+    },
+  ]);
+  const { set, said } = follow(t, daemon.d);
+  set.start([], daemon.chats);
+  await until(
+    () =>
+      set.rooms.get("chat-a")?.state.participants.get("p-ann")?.name === "ann",
+  );
+  const idle = chatDto("chat-a", "ann");
+  daemon.chats = [{ ...idle, agent: { ...idle.agent, status: "paused" } }];
+  await until(
+    () =>
+      set.rooms.get("chat-a")?.state.participants.get("p-ann")?.status ===
+      "paused",
+  );
+  assert.ok(said.loaded.includes("chat-a"), "the header is redrawn");
 });

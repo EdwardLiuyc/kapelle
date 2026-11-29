@@ -27,7 +27,7 @@ import {
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import { nameOf, questionOf } from "../../client/room.ts";
-import type { Followed } from "../../client/roomset.ts";
+import { type Followed, labelOf } from "../../client/roomset.ts";
 import { bold, dim, fg, magenta, yellow } from "../common.ts";
 import {
   type Activity,
@@ -64,7 +64,7 @@ function bannerPart({
     const r = rooms.get(a.roomId);
     const name = r ? nameOf(r.state, a.participantId) : a.participantId;
     if (a.why !== "busy") {
-      const room = r?.entry.title ?? a.roomId;
+      const room = r ? labelOf(r) : a.roomId;
       const why = a.why === "question" ? `asks: ${a.text}` : a.text;
       return a.why === "question"
         ? magenta(`▌? ${name} (${room}) ${why}`)

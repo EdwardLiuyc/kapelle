@@ -7,7 +7,11 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **1.33** (M5-1, #133; minor bumped by M5-4, #136, M5-5, #137,
+Contract version: **2.0** (M11-15, #559). The hall room went, with its `hall` field, its
+`hall_permanent` refusal and the `/rooms/:id/scratch` routes. [Chats](#chats) take its
+place, and nothing is kept for a 1.x client: see [The old hall](#the-old-hall).
+
+Before it, 1.33: M5-1, #133; minor bumped by M5-4, #136, M5-5, #137,
 M5-6, #138, M5-7, #139, M6-5, #149, M4-3, #49, M4-6, #204, M6-7a, #151, which made
 rooms stable, M6-7b, #179, which added `resumed: "loaded"`, M6-7c, #235, which added
 `DELETE /rooms/:id`, M8-1, #265, which added a message's `from`, M8-2, #266, which
@@ -28,7 +32,7 @@ which made `_client_permission`'s `allow` false for a yes with no matching optio
 and #537, which added `run_not_owned` for a live run another process owns; and
 M12-11, #545, which cut a closed decision's `title` in `GET /permissions/:id`; and
 M11-13, #558, which added [chats](#chats); and
-M11-5, #479, which added `GET /folders` and folder paths from the daemon user's home).
+M11-5, #479, which added `GET /folders` and folder paths from the daemon user's home.
 
 ## Contents
 
@@ -109,7 +113,7 @@ Check for a capability before you use its feature. Ignore names that you do not 
 
 Not every part of this API is final yet. Each part has one of three labels:
 
-- **Stable**: will not break within `major` version 1.
+- **Stable**: will not break within one `major` version, 2 today.
 - **Provisional**: works today, but a named story will change it. The story is in the
   table. A provisional part changes with that story and without a version step: the
   version tracks the Stable rows.
@@ -325,8 +329,7 @@ request that is not valid HTTP gets `400`.
 | `room_active` | `409` | You deleted a room that is still active. | Dismiss it first, then delete it. |
 | `uncommitted_work` | `409` | You deleted a room, and a checkout has changes nobody committed. New files count. The message names each file. | Nothing changed. Commit or remove the files, then delete again. |
 | `agent_exited` | `409` | The participant is stopping: it is being removed, or the daemon is shutting down. A participant whose harness died is not refused: the next message revives it. | Stop. |
-| `no_orchestrator` | `409` | The room has no participant with the `orchestrator` role, so a message has no target. The message names each participant as `@name`. | Send to one participant by name, or give one the role. The hall has none. |
-| `hall_permanent` | `409` | You dismissed or deleted the hall, or asked for its delete preview. Since 1.25. | Nothing changed. The hall always stays. |
+| `no_orchestrator` | `409` | The room has no participant with the `orchestrator` role, so a message has no target. The message names each participant as `@name`. | Send to one participant by name, or give one the role. |
 | `idempotency_conflict` | `409` | This `Idempotency-Key` already started a run with a different body. | Use a new key for new work. |
 | `idempotency_in_progress` | `409` | A request with this `Idempotency-Key` has not answered yet. | Wait, then send the same request again. |
 | `orchestrator_exists` | `409` | The room already has an orchestrator. | Change the other participant's role first. |
@@ -409,8 +412,6 @@ the `GET` routes take none.
 | `GET /rooms/:id/agents/:agentId` | One participant. |
 | `PATCH /rooms/:id/agents/:agentId` | Rename a participant, or change its mode, role, model or thinking level. |
 | `DELETE /rooms/:id/agents/:agentId` | Remove a participant. |
-| `GET /rooms/:id/scratch` | List the hall's kept scratch folders and what each holds. |
-| `POST /rooms/:id/scratch/clean` | Remove the named stale hall scratch folders. |
 | `POST /rooms/:id/agents/:agentId/messages` | Send a message to one participant. |
 | `GET /rooms/:id/agents/:agentId/events` | One participant's lines of the room's stream. |
 | `POST /rooms/:id/agents/:agentId/turns/current/cancel` | Cancel a participant's turn and drop its queue. |
@@ -437,7 +438,7 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 1, "minor": 33 },
+  "apiVersion": { "major": 2, "minor": 0 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders"]
 }
 ```
@@ -1357,9 +1358,7 @@ A room is anchored to one folder, its `cwd`. The room's record is kept in that f
 state directory. A room holds a list of participants. Each participant is one harness
 with one session that stays alive between messages. A participant works in the room's
 folder, or in another added folder it names with its own `cwd` (since 1.26). In a git
-repository with a commit, it gets its own branch and checkout there. The
-[hall](#the-hall) differs: its folder needs no added repository, and an agent with no
-`cwd` gets a scratch folder. Today:
+repository with a commit, it gets its own branch and checkout there. Today:
 
 - A participant has its own mode, `auto` by default. An `ask` participant asks through
   [Permissions](#permissions), and a question nobody answers is denied at the time limit.
@@ -1370,41 +1369,22 @@ repository with a commit, it gets its own branch and checkout there. The
   cancel ends it.
 - A room survives a daemon restart. See [After a restart](#after-a-restart).
 
-### The hall
+### The old hall
 
-Since 1.25. The daemon makes one room by itself, the **hall**, when it first starts,
-and keeps it across restarts. Its `id` is `hall`, its `title` starts as `hall`, and
-the room and its list entry carry `"hall": true`. Every other room has no `hall` key.
+Until 2.0 the daemon kept one room by itself, the hall (M11-1), with the id `hall`. Since
+2.0 (M11-15) it no longer opens it, and its agents stop: none moves to a chat. Every
+`/rooms/hall` route answers `404` `room_not_found`, no room carries a `hall` key, and the
+`/rooms/:id/scratch` routes answer `404` `no_route`; the [chats'](#chats) own take their
+place. The daemon still reads the old hall's record at boot, so the boot cleanup never
+calls its checkouts orphans. The person removes them by hand, in this order.
+`<stateDir>` is `~/.local/state/kapelle`, or `$XDG_STATE_HOME/kapelle`:
 
-The hall can be absent. At start, the daemon skips it when its folder cannot be made,
-its record cannot be read or fails the daemon's checks, or the room fails to open. The
-daemon's log names the failure: `GET /rooms` then has no entry with `"hall": true`, and
-every `/rooms/hall` route answers `404` `room_not_found`. A restart tries again: a
-missing record starts an empty hall, and a record that can be read and passes those
-checks brings the hall back, once its folder and the room open. Recovery that needs no
-repair by hand is #518.
-
-- The hall's `cwd` is the folder `hall` in the daemon's state folder. It is not a git
-  repository and needs no added repository, so the hall exists with none.
-- Since 1.26, an agent added to the hall with no `cwd` gets an empty folder of its own,
-  under `scratch/hall/` in the daemon's state folder, with no branch. When the agent is
-  removed, the folder goes with it while it is still empty; a folder the agent wrote into
-  is kept, and a notice says where. Since 1.27, `kapelle chat scratch` lists the kept
-  folders and their contents, `kapelle chat scratch clean` previews them without deleting,
-  and `kapelle chat scratch clean --yes` removes only the folders no live hall agent owns.
-  An agent with a `cwd` works there, as in any room. An agent added before 1.26 keeps
-  working in the hall's folder, which it shares.
-- The hall has no orchestrator. An agent added to it, or changed, with
-  `role: "orchestrator"` is refused `400` `invalid_request`. A message with no `@name`
-  is refused: see [Addressing](#addressing).
-- It cannot be dismissed or deleted: [dismiss](#post-roomsiddismiss),
-  [delete](#delete-roomsid) and its [preview](#get-roomsiddelete-preview) answer `409`
-  `hall_permanent`.
-- Everything else works as in any room: the roster, messages to `@name`, the timeline,
-  questions, a rename, and a revive after a restart.
-- kapelle's own screens hide the hall: its agents show as chats, one row each, after
-  the rooms. A chat refuses `/title` and `/cap`; see [PATCH /rooms/:id](#patch-roomsid).
-  A client may show the hall as a room.
+1. Each checkout `<stateDir>/repos/<name>-<hash>/wt/hall/p-*`, with
+   `git worktree remove <path>` in its repository.
+2. Each branch `kapelle/hall/*`, with `git branch -D <branch>` in that repository.
+3. The hall's record and log, `<stateDir>/repos/hall-<hash>/`.
+4. The hall's folder, `<stateDir>/hall/`.
+5. Its scratch folders, `<stateDir>/scratch/hall/`.
 
 ### `POST /rooms`
 
@@ -1460,7 +1440,7 @@ An agent takes:
   commit, the agent gets its own checkout and branch in that repository, as described
   above for the room's. In a folder with no git, or a repository with no commit, it works
   in that folder, with no branch, and a notice says so. Without `cwd`, the agent uses the
-  room's `cwd`; in the [hall](#the-hall) it gets an empty folder of its own. Two agents
+  room's `cwd`. Two agents
   of one room can work in two repositories. A `base` must be a ref of the agent's own
   repository. Which repository's project config applies is in
   [`docs/CONFIG.md`](CONFIG.md).
@@ -1579,8 +1559,7 @@ is sent, because the default is `HEAD`: a folder that is not committed yet gives
 ### `GET /rooms`
 
 **Reply `200`:** a list. Each room carries its participants in short, so a list of rooms
-is one call. The [hall](#the-hall) is first; the list promises no order for the other
-rooms. While a delete runs, the room is omitted from this list; a refused delete
+is one call. The list promises no order. While a delete runs, the room is omitted from this list; a refused delete
 puts it back.
 
 ```json
@@ -1640,7 +1619,7 @@ orchestrator never sends to itself, so `from` is an unknown field here.
 **Reply `202`:** `{ "seq": 41, "queued": 0 }`, as below.
 
 **Refusals:** as below, and `409` `no_orchestrator` when no participant has that role,
-which includes an empty room and the [hall](#the-hall). Its `message` names each
+which includes an empty room. Its `message` names each
 participant as `@name`, so a client can say whom to name.
 
 ### `GET /rooms/:id/events`
@@ -1671,7 +1650,7 @@ names it.
 
 **Reply `200`:** the room, with `status: "dismissed"`, and each participant
 `dismissed`. `404` `room_not_found` for an unknown room. `409` `room_dismissed` when the
-room was already dismissed. `409` `hall_permanent` for the [hall](#the-hall).
+room was already dismissed.
 
 ### `GET /rooms/:id/delete-preview`
 
@@ -1705,8 +1684,7 @@ Read-only, so it works on an active room.
 when every commit is already reachable outside the room. It carries at most 200 commits
 per branch; `total` is the full count, so a client can say how many were left out.
 
-**Refusals:** `404` `room_not_found`; `409` `hall_permanent` for the
-[hall](#the-hall).
+**Refusals:** `404` `room_not_found`.
 
 ### `DELETE /rooms/:id`
 
@@ -1733,8 +1711,7 @@ daemon knows no deleted id, so they answer `404` `room_not_found`.
 A `410` can also be the window while a delete is still running. If that delete refuses,
 the room is restored, so a later `GET` or room-list poll can show it again.
 
-**Refusals:** `404` `room_not_found`; `409` `hall_permanent` for the
-[hall](#the-hall); `409` `room_active`; `409` `uncommitted_work`, naming the files; `503`
+**Refusals:** `404` `room_not_found`; `409` `room_active`; `409` `uncommitted_work`, naming the files; `503`
 `shutting_down`. Nothing changes on a refusal, with one
 exception: a message sent to a paused room during its delete can revive a participant. If
 that participant then leaves uncommitted work, the delete is refused, and the room is left
@@ -1757,8 +1734,7 @@ The reply comes when the harness is ready.
 **Reply `201`:** the participant, in the shape `GET /rooms/:id` gives it.
 
 **Refusals:** `404` `room_not_found`; `400` `invalid_request` for a bad field, a bad
-`base` (see [`POST /rooms`](#post-rooms)), or the `orchestrator` role in the
-[hall](#the-hall); `403` `repo_not_added` when the agent's `cwd` is not in an added
+`base` (see [`POST /rooms`](#post-rooms)); `403` `repo_not_added` when the agent's `cwd` is not in an added
 repository; `400` `invalid_config` when the `linkPaths` of the agent's repository cannot
 be used, except in a folder the daemon opened for the room without its links after a
 restart: that folder stays without links until the daemon restarts, and the add is not
@@ -1824,8 +1800,7 @@ has no level option. Read the participant again for its notice.
 
 **Reply `200`:** the participant. **Refusals:** `404` `room_not_found` or
 `participant_not_found`; `400` `invalid_request` for a bad field, an empty body, a
-level the participant's model does not list, or the `orchestrator` role in the
-[hall](#the-hall); `409` `name_taken`; `409`
+level the participant's model does not list; `409` `name_taken`; `409`
 `orchestrator_exists`; `409` `room_dismissed`.
 
 ### `DELETE /rooms/:id/agents/:agentId`
@@ -1837,64 +1812,6 @@ is free again.
 
 **Reply `200`:** the room, without that participant. **Refusals:** `404`
 `room_not_found` or `participant_not_found`; `409` `room_dismissed`.
-
-### `GET /rooms/:id/scratch`
-
-Lists the entries under the hall's scratch root, `<stateDir>/scratch/hall` (since 1.27).
-Only the hall has scratch folders: another room id is `400` `invalid_request`. The live
-roster decides `inUse`: a participant's folder is protected even when it is empty.
-
-**Reply `200`:** an array of `ScratchFolder`:
-
-```json
-{
-  "id": "p-0k3x9a2b",
-  "path": "/home/me/.local/state/kapelle/scratch/hall/p-0k3x9a2b",
-  "inUse": false,
-  "kind": "directory",
-  "files": 2,
-  "bytes": 19,
-  "entries": ["notes.md", "src/"]
-}
-```
-
-`kind` is `directory` for a folder the clean route may remove, or `symlink` or `other`
-for an entry it reports but never follows. `entries` lists only the immediate children;
-a directory ends in `/` and a symlink in `@`. `files` and `bytes` count regular files
-below the folder without following symlinks; an unreadable folder carries `problem`.
-When `inUse` is true, `participant` names the live participant.
-
-A missing scratch root is an empty list, not an error. **Refusals:** `404`
-`room_not_found`; `400` `invalid_request` when the id is not the hall; `500` `internal`
-when the scratch root exists but is not a real folder or cannot be read.
-
-### `POST /rooms/:id/scratch/clean`
-
-Removes the named stale scratch folders (since 1.27). The daemon lists and removes under
-the same lock as hall adds and removes, so the live roster cannot change during the
-clean. A live participant's folder is never removed. Symlinks and other non-folders are
-reported and left untouched. Results are per folder, so one failure does not stop the
-rest; repeated ids run once. A missing scratch root answers `200` with one error result
-per id.
-
-**Request:** `{ "ids": ["p-0k3x9a2b"] }`.
-
-**Reply `200`:** every requested id, in request order:
-
-```json
-{
-  "results": [
-    { "id": "p-0k3x9a2b", "path": "...", "removed": true },
-    { "id": "p-live0000", "path": "...", "removed": false, "protected": true, "error": "the folder is in use by @ann" }
-  ]
-}
-```
-
-`protected: true` means the live roster kept the folder. It is not a removal failure.
-
-**Refusals:** `404` `room_not_found`; `400` `invalid_request` for another room or an
-`ids` value that is not an array of non-empty strings; `500` `internal` when the scratch
-root exists but is not a real folder or cannot be read.
 
 ### `POST /rooms/:id/agents/:agentId/messages`
 
@@ -2226,10 +2143,9 @@ Every message has exactly one target participant. A client sends to
 event log filtered by `participantId`. The TUI opens on the room timeline and lets the
 person name the target with a leading `@name`; the client resolves the name to the opaque
 participant id itself (R43). The daemon never parses message text. Every client follows
-the same rules, so the TUI and piped `chat.ts` behave the same. A client may also pin one
-participant before the message is typed; kapelle's piped `chat.ts attach @name` does. The
-pin comes from outside the message text, so the rules below read the message text the
-same way:
+the same rules, so the TUI and piped `chat.ts` behave the same. A client may resolve a
+target in its own UI before it reads the message text; the rules below then read the
+message text the same way:
 
 - The client first removes whitespace at the start of the message. So a leading space
   is not a way to write a literal `@`, and piped `chat.ts`, which already trims, cannot
@@ -2247,12 +2163,8 @@ same way:
   A room with no orchestrator and one participant sends it to that participant (#333).
   A room with no orchestrator and two or more participants, or none, refuses before the
   request, and says: start with `@name`, or give a participant the orchestrator role.
-- **In the [hall](#the-hall), no mention is refused** before the request, with one
-  participant too, and the refusal names each participant as `@name`. A message with no
-  mention means "the orchestrator", and the hall has none, so it never goes to an agent
-  the person did not name. A client may pin one hall participant before the message is
-  typed — kapelle's piped `chat.ts attach @name` does — and then a no-mention message goes
-  to that participant.
+- **A [chat](#chats) has one agent**, so a message needs no mention. kapelle's screens
+  send every message in a chat to its agent, and refuse a `@name` that is not it.
 - After the first word that does not begin with `@`, an `@` is plain text. `@alice ask
   @bob` goes to alice. To start a message with a literal `@`, put it in backticks,
   like `` `@property` ``, or put a word before it.
@@ -2270,7 +2182,8 @@ same way:
 Since 1.32 (M11-13). A **chat** is one agent outside every room. It has no roster, no
 orchestrator, no title and no turn cap, so a message needs no `@name`. Each chat has its
 own record and its own log. The daemon keeps one list of chats for all of your
-repositories. The screens still use the [hall](#the-hall) until M11-15.
+repositories. kapelle's screens use chats since M11-15, when the
+[old hall](#the-old-hall) went.
 
 - **Where it works.** With a `cwd` in an added repository with a commit, the agent gets
   its own checkout and branch, `kapelle/<chatId>/<participantId>`. A folder with no git,
@@ -2370,10 +2283,61 @@ the `ChatDto`. **Refusal:** `409` `no_turn`.
 
 As for [a participant](#get-roomsidagentsagentiddiff), with `?against=head|base`.
 
-### `GET /chats/scratch` and `POST /chats/scratch/clean`
+### `GET /chats/scratch`
 
-As the hall's [scratch routes](#get-roomsidscratch), for the chats' scratch root,
-`<stateDir>/scratch/chats`. A chat's folder is `inUse` until its remove has released it.
+Lists the entries under the chats' scratch root, `<stateDir>/scratch/chats` (since 1.32;
+the hall's were since 1.27). A chat's folder is `inUse` until its remove has released it,
+even when it is empty.
+
+**Reply `200`:** an array of `ScratchFolder`:
+
+```json
+{
+  "id": "p-0k3x9a2b",
+  "path": "/home/me/.local/state/kapelle/scratch/chats/p-0k3x9a2b",
+  "inUse": false,
+  "kind": "directory",
+  "files": 2,
+  "bytes": 19,
+  "entries": ["notes.md", "src/"]
+}
+```
+
+`kind` is `directory` for a folder the clean route may remove, or `symlink` or `other`
+for an entry it reports but never follows. `entries` lists only the immediate children;
+a directory ends in `/` and a symlink in `@`. `files` and `bytes` count regular files
+below the folder without following symlinks; an unreadable folder carries `problem`.
+When `inUse` is true, `participant` names the chat's agent.
+
+A missing scratch root is an empty list, not an error. **Refusals:** `500` `internal`
+when the scratch root exists but is not a real folder or cannot be read.
+
+### `POST /chats/scratch/clean`
+
+Removes the named stale scratch folders. The daemon lists and removes under the same lock
+as chat adds and removes, so the list of chats cannot change during the clean. A live
+chat's folder is never removed. Symlinks and other non-folders are reported and left
+untouched. Results are per folder, so one failure does not stop the rest; repeated ids run
+once. A missing scratch root answers `200` with one error result per id.
+
+**Request:** `{ "ids": ["p-0k3x9a2b"] }`.
+
+**Reply `200`:** every requested id, in request order:
+
+```json
+{
+  "results": [
+    { "id": "p-0k3x9a2b", "path": "...", "removed": true },
+    { "id": "p-live0000", "path": "...", "removed": false, "protected": true, "error": "the folder is in use by @ann" }
+  ]
+}
+```
+
+`protected: true` means a live chat kept the folder. It is not a removal failure.
+
+**Refusals:** `400` `invalid_request` for an `ids` value that is not an array of
+non-empty strings; `500` `internal` when the scratch root exists but is not a real folder
+or cannot be read.
 
 ### `GET /chats/archive`
 
@@ -2478,7 +2442,7 @@ fi
 api() { curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$@"; }
 BASE="http://127.0.0.1:$PORT"
 
-# 2. Check the version. Stop if major is not 1.
+# 2. Check the version. Stop if major is not 2.
 api "$BASE/version"
 
 # 3. Add the repository, once.

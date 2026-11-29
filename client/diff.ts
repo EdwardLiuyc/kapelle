@@ -4,14 +4,15 @@
  * safe to draw.
  *
  * **Any `git diff` text**, not only the daemon's: a question's edit, an
- * agent's checkout (`GET /rooms/:id/agents/:agentId/diff`), or a
- * fast-forward's preview (M6-11a). The counts come from the daemon's `Diff`,
+ * agent's checkout (`GET /rooms/:id/agents/:agentId/diff`, or a chat's
+ * `GET /chats/:id/diff`), or a fast-forward's preview (M6-11a). The counts come from the daemon's `Diff`,
  * taken before it cut the text; `changesOf` counts one file at a time for the
  * sidebar, and the file the cut goes through gets none (M7-3).
  *
  * `agentDiff` is the one call; the rest does no I/O.
  */
 
+import { agentPath, type Place } from "./command.ts";
 import type { Diff } from "./contract.ts";
 import { call, type DaemonAddress } from "./daemon.ts";
 
@@ -108,15 +109,15 @@ export function diffLine(d: Diff): string {
   return `± ${name}${others} +${d.added} −${d.removed}`;
 }
 
-/** `GET /rooms/:id/agents/:agentId/diff`: what an agent changed, against
- *  `head` (what is not committed) or `base` (the whole branch). */
+/** `GET /rooms/:id/agents/:agentId/diff`, or `GET /chats/:id/diff`: what
+ *  an agent changed, against `head` (what is not committed) or `base` (the
+ *  whole branch). */
 export const agentDiff = (
   d: DaemonAddress,
-  roomId: string,
+  place: Place,
   agentId: string,
   against: "head" | "base",
-) =>
-  call<Diff>(d, `/rooms/${roomId}/agents/${agentId}/diff?against=${against}`);
+) => call<Diff>(d, `${agentPath(place, agentId)}/diff?against=${against}`);
 
 /** `GET /rooms/:id/agents/:agentId/fast-forward?from=`: the commits a move
  *  from `fromId` would bring, for the TUI's preview (M6-11a, 3b). */

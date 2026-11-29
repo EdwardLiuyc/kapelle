@@ -1,13 +1,13 @@
 /**
  * The room routes (M12-7b): `/rooms`, each room, its participants, their
- * messages, turns, diffs and fast-forwards, the hall's scratch folders, and
- * the room log streams. It also owns what builds a room: the boot's restore,
- * the hall (M11-1) and a dismissed room built on first use (#451), because a
- * route and a restore build a room the same way. It also exports the helpers a
- * participant's own folder, diff and stall limits share with the chat routes.
+ * messages, turns, diffs and fast-forwards, and the room log streams. It also
+ * owns what builds a room: the boot's restore and a dismissed room built on
+ * first use (#451), because a route and a restore build a room the same way.
+ * It also exports the helpers a participant's own folder, diff and stall
+ * limits share with the chat routes.
  */
 
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type {
@@ -17,8 +17,6 @@ import type {
   ParticipantDto,
   RoomDto,
   RoomListEntry,
-  ScratchCleanReply,
-  ScratchFolder,
 } from "../../client/contract.ts";
 import { noteSession } from "../../core/check.ts";
 import {
@@ -49,7 +47,7 @@ import {
   roomAgents,
 } from "../../core/room/validate.ts";
 import { openRoom, restoreRoom } from "../../core/room.ts";
-import { stateDir, stateDirFor } from "../../core/runtime.ts";
+import { stateDirFor } from "../../core/runtime.ts";
 import { removeRoom, roomDeletePreview, roomWork } from "../../core/sweep.ts";
 import { WATCHDOG_DEFAULTS, type WatchdogLimits } from "../../core/watchdog.ts";
 import {
@@ -62,23 +60,12 @@ import {
 import type { createChildren } from "../children.ts";
 import { toParticipantDto, toRoomDto } from "../dto.ts";
 import { existingDir, type Route, readBody, refusal, send } from "../http.ts";
-import {
-  createRooms,
-  createScratchLock,
-  hallDir,
-  type RoomEntry,
-} from "../rooms.ts";
-import { cleanScratch, listScratch } from "../scratch.ts";
+import { createRooms, type RoomEntry } from "../rooms.ts";
 import { streamLog } from "../sse.ts";
 import { refuseUnadded } from "./repos.ts";
 
 const messageOf = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
-
-/** Where the hall keeps each participant's scratch folder. */
-function hallScratchDir(): string {
-  return join(stateDir(), "scratch", HALL_ID);
-}
 
 /** The watchdog's warn limits for a room or a chat in repository `root`,
  *  from the same layers as a run's (R38). Throws for a config that does not
@@ -189,16 +176,14 @@ interface RoomRouteDeps {
 }
 
 /** The routes, the rooms they serve (a shutdown pauses them), and the boot's
- *  restore: the hall first, so `GET /rooms` lists it first, then every added
- *  repository's rooms. */
+ *  restore of every added repository's rooms. The daemon no longer opens the
+ *  old hall (M11-15): its agents stopped, and chats took its place. */
 export function roomRoutes({
   repos,
   children,
   permissions,
   stopping,
 }: RoomRouteDeps) {
-  const scratch = createScratchLock();
-
   /** A dismissed room is built on first use (#451), and one that cannot be
    *  built is skipped then, with the notice the boot prints. */
   const rooms = createRooms(async (id, { record, root }) => {
@@ -246,7 +231,9 @@ export function roomRoutes({
         // A directory with no record is a room that never opened.
         if (!existsSync(path)) continue;
         if (id === HALL_ID) {
-          console.error(`skipping room ${path}: ${HALL_ID} is the hall's id`);
+          console.error(
+            `skipping room ${path}: ${HALL_ID} is the old hall's id`,
+          );
           continue;
         }
         try {
@@ -262,100 +249,6 @@ export function roomRoutes({
           console.error(`skipping room ${path}: ${messageOf(err)}`);
         }
       }
-    }
-  }
-
-  /**
-   * The operator's hall (M11-1, D1): a room in a folder the daemon owns,
-   * `<stateDir>/hall`, kept across restarts. Its own setup has no git: it is
-   * built here, not by `openWorktrees`, so a home folder that is itself a
-   * repository cannot give the hall branches. Since M11-2 an agent works in a
-   * scratch folder of its own, or in the folder it picked, with a branch when
-   * that is a repository; one added before works in the hall's folder. It
-   * opens before `restoreRooms`, so `GET /rooms` lists it first. A hall that
-   * cannot open is skipped with a notice, as a room is: the daemon still boots.
-   */
-  async function openHall(): Promise<void> {
-    const cwd = hallDir();
-    try {
-      mkdirSync(cwd, { recursive: true, mode: 0o700 });
-      // M11-2: an agent with no `cwd` gets a scratch folder, so none of them
-      // works in the hall's folder itself. The notice is for the older ones.
-      const setup: WorktreeSetup = {
-        worktrees: null,
-        root: cwd,
-        notice:
-          `the hall's agents all work in ${cwd}, with no git, so agents ` +
-          `that touch the same files will collide.`,
-      };
-      const bus = createEventBus();
-      children.track(bus, "room", HALL_ID);
-      const deps = {
-        setup,
-        bus,
-        permissions,
-        noteSession,
-        scratchDir: hallScratchDir(),
-        openPlace: placeOpener("room", HALL_ID),
-      };
-      const path = roomFile(cwd, HALL_ID);
-      let room: Room;
-      if (existsSync(path)) {
-        const record = readRoomRecord(path);
-        if (record.id !== HALL_ID) {
-          throw new Error(`its id is not ${HALL_ID}`);
-        }
-        if (record.cwd !== cwd) throw new Error(`its cwd is not ${cwd}`);
-        if (record.status === "dismissed") throw new Error("it is dismissed");
-        if (record.participants.some((p) => p.role === "orchestrator")) {
-          throw new Error("it has an orchestrator");
-        }
-        // M11-2: an agent with its own folder works there. One without works
-        // in its scratch folder, or, added before M11-2, in the hall's.
-        const own = record.participants.filter((p) => p.cwd === undefined);
-        const where = (p: (typeof own)[number]) =>
-          p.scratch ? join(deps.scratchDir, p.id) : cwd;
-        const outside = own.find((p) => p.worktree !== where(p));
-        if (outside) {
-          throw new Error(
-            `${outside.name}'s worktree is not ${where(outside)}`,
-          );
-        }
-        if (own.some((p) => p.branch !== undefined)) {
-          throw new Error("a participant has a branch");
-        }
-        room = await restoreRoom({ record, ...deps });
-      } else {
-        room = await openRoom({
-          roomId: HALL_ID,
-          cwd,
-          title: "hall",
-          agents: [],
-          ...deps,
-        });
-      }
-      rooms.set(HALL_ID, { room, state: room.meta, root: cwd });
-    } catch (err) {
-      console.error(`skipping the hall in ${cwd}: ${messageOf(err)}`);
-    }
-  }
-
-  /** The hall's one refusal for a dismiss, a delete and its preview. */
-  function refuseHall(id: string) {
-    if (id === HALL_ID) {
-      throw refusal(
-        409,
-        "hall_permanent",
-        "the hall cannot be dismissed or deleted",
-      );
-    }
-  }
-
-  /** The hall has no orchestrator (D1), so no agent in it can take the role:
-   *  a message with no `@name` must stay refused. */
-  function refuseHallOrchestrator(id: string, role: unknown) {
-    if (id === HALL_ID && role === "orchestrator") {
-      throw refusal(400, "invalid_request", "the hall has no orchestrator");
     }
   }
 
@@ -596,15 +489,13 @@ export function roomRoutes({
     } catch (err) {
       throw roomRefused(err) ?? refusal(400, "invalid_request", messageOf(err));
     }
-    refuseHallOrchestrator(id, request.role);
     await agentFolder(repos, request);
     const shuttingDown = () =>
       refusal(503, "shutting_down", "the daemon is shutting down");
     if (stopping()) throw shuttingDown();
     let participant: Awaited<ReturnType<Room["add"]>>;
     try {
-      const add = () => entry.room.add(request);
-      participant = id === HALL_ID ? await scratch.change(add) : await add();
+      participant = await entry.room.add(request);
     } catch (err) {
       // A shutdown pauses the room under the add, which then reads as
       // dismissed; the daemon's own reason is the true one.
@@ -652,7 +543,6 @@ export function roomRoutes({
     } catch (err) {
       throw refusal(400, "invalid_request", messageOf(err));
     }
-    refuseHallOrchestrator(id, changes.role);
     const { model, thoughtLevel, ...rest } = changes;
     let participant: ReturnType<Room["update"]> | undefined;
     try {
@@ -723,76 +613,13 @@ export function roomRoutes({
     send(res, 200, toRoomDto(entry.state, entry.room) satisfies RoomDto);
   }
 
-  /** The live hall roster keyed by participant id, for the scratch routes. */
-  function liveScratch(room: Room): Map<string, string> {
-    return new Map(room.participants.map((p) => [p.id, p.name] as const));
-  }
-
-  /** `GET /rooms/:id/scratch` — every entry under the hall's scratch root,
-   *  with its live owner when it has one. Only the hall has scratch folders. */
-  async function getScratch(id: string, res: ServerResponse) {
-    const entry = await roomEntry(id);
-    if (id !== HALL_ID) {
-      throw refusal(
-        400,
-        "invalid_request",
-        "only the hall has scratch folders",
-      );
-    }
-    const folders = await scratch.snapshot(() =>
-      listScratch(hallScratchDir(), liveScratch(entry.room)),
-    );
-    send(res, 200, folders satisfies ScratchFolder[]);
-  }
-
-  /** `POST /rooms/:id/scratch/clean {"ids": [...]}` — remove the named stale
-   *  folders. Each id gets its own result, so one failure does not stop the
-   *  others. The snapshot is taken under the scratch lock, so the roster cannot
-   *  change while the clean runs. */
-  async function postScratchClean(
-    id: string,
-    req: IncomingMessage,
-    res: ServerResponse,
-  ) {
-    const entry = await roomEntry(id);
-    if (id !== HALL_ID) {
-      throw refusal(
-        400,
-        "invalid_request",
-        "only the hall has scratch folders",
-      );
-    }
-    const body = await readBody(req, ["ids"]);
-    const ids = body.ids;
-    if (
-      !Array.isArray(ids) ||
-      ids.some((value) => typeof value !== "string" || value === "")
-    ) {
-      throw refusal(
-        400,
-        "invalid_request",
-        '"ids" must be an array of non-empty strings',
-      );
-    }
-    const results = await scratch.snapshot(() =>
-      cleanScratch(
-        hallScratchDir(),
-        [...new Set(ids as string[])],
-        liveScratch(entry.room),
-      ),
-    );
-    send(res, 200, { results } satisfies ScratchCleanReply);
-  }
-
   /** `DELETE /rooms/:id/agents/:agentId` — cancels the participant's turn,
    *  stops its harness and keeps its work, as a dismiss does (R37). Answers
    *  the room, without it. */
   async function deleteAgent(id: string, agentId: string, res: ServerResponse) {
     const entry = await roomEntry(id);
     try {
-      const remove = () => entry.room.remove(agentId);
-      if (id === HALL_ID) await scratch.change(remove);
-      else await remove();
+      await entry.room.remove(agentId);
     } catch (err) {
       throw changeRefused(err);
     }
@@ -1052,7 +879,6 @@ export function roomRoutes({
    */
   async function dismissRoom(id: string, res: ServerResponse) {
     const entry = await roomEntry(id);
-    refuseHall(id);
     // A shutdown pauses every room; a dismiss now would be told it worked
     // while the room stays paused.
     if (stopping()) {
@@ -1084,7 +910,6 @@ export function roomRoutes({
    */
   async function previewDeleteRoom(id: string, res: ServerResponse) {
     const entry = await roomEntry(id);
-    refuseHall(id);
     const preview = await roomDeletePreview(entry.root, id);
     send(res, 200, preview satisfies DeletePreview);
   }
@@ -1099,7 +924,6 @@ export function roomRoutes({
    */
   async function deleteRoom(id: string, res: ServerResponse) {
     const entry = await roomEntry(id);
-    refuseHall(id);
     if (stopping()) {
       throw refusal(503, "shutting_down", "the daemon is shutting down");
     }
@@ -1216,16 +1040,6 @@ export function roomRoutes({
     },
     {
       method: "GET",
-      pattern: /^\/rooms\/([^/]+)\/scratch$/,
-      handler: ({ res, params: [id] }) => getScratch(id, res),
-    },
-    {
-      method: "POST",
-      pattern: /^\/rooms\/([^/]+)\/scratch\/clean$/,
-      handler: ({ req, res, params: [id] }) => postScratchClean(id, req, res),
-    },
-    {
-      method: "GET",
       pattern: /^\/rooms\/([^/]+)\/agents$/,
       handler: async ({ res, params: [id] }) => {
         const entry = await roomEntry(id);
@@ -1303,9 +1117,6 @@ export function roomRoutes({
   return {
     routes,
     rooms,
-    async restore() {
-      await openHall();
-      await restoreRooms();
-    },
+    restore: restoreRooms,
   };
 }

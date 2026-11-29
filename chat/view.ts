@@ -2,16 +2,15 @@
  * `chat/view.ts` — what the full-screen chat shows, and what its composer
  * pre-fills (M4-10).
  *
- * - The rows: each room, then its roster, in the sidebar's order. The row
- *   keys step one row down or up. The hall is hidden (M11-1, decided
- *   2026-11-19): it has no row and no timeline. Its agents come after the
- *   rooms, one row each, as chats; a view of the hall opens a chat.
+ * - The rows: each room, then its roster, in the sidebar's order; then each
+ *   chat, one row (M11-1, M11-15). The row keys step one row down or up. A
+ *   chat has no timeline: its view is its agent's thread.
  * - The pre-fill: in a thread, the composer holds `@name ` until the person
  *   types (R43, decided 2026-09-30). A pre-fill the person did not touch
  *   follows the view and a rename, and clears when no room is left.
- * - The draft (#355): one per room, and one per hall chat. Typed text stays
+ * - The draft (#355): one per room, and one per chat. Typed text stays
  *   across the views of its room, where a `@name` finds the same agent. A
- *   move to another room or hall chat keeps it as that view's draft and
+ *   move to another room or chat keeps it as that view's draft and
  *   puts back the next one's: text never moves, where the same `@name`, or
  *   no name, can reach another agent.
  * - A thread whose participant left goes back to its room's timeline. A
@@ -41,7 +40,7 @@
  */
 
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { RoomDto, RoomEventLine } from "../client/contract.ts";
+import type { ParticipantDto } from "../client/contract.ts";
 import {
   type Entry,
   nameOf,
@@ -53,7 +52,9 @@ import {
 } from "../client/room.ts";
 
 /** What the transcript shows: a room's timeline, or one participant's
- *  thread when `participantId` is set. It is also a sidebar row. */
+ *  thread when `participantId` is set. It is also a sidebar row. `roomId`
+ *  is a room's id or a chat's: the two never match (`core/ids.ts`), and a
+ *  chat's view is its agent's thread. */
 export interface View {
   roomId: string;
   participantId?: string;
@@ -63,22 +64,26 @@ export interface View {
  * The new line under the composer (M6-11a, 4a): the open view's checkout and
  * branch. An agent thread shows its worktree and branch; the room timeline
  * shows the room's `cwd`, because a room owns neither a checkout nor a
- * branch (R14). `dto` is the full `GET /rooms/:id` reply, so until it loads
- * there is nothing better than the room's folder.
+ * branch (R14). `agents` is what the daemon last said of each agent
+ * (`agentsOf`), so until a room's `GET` loads there is nothing better than
+ * its folder.
  */
 export function where(
   view: View,
-  room: { cwd: string; dto?: RoomDto },
+  room: { cwd: string; agents?: readonly ParticipantDto[] | undefined },
 ): string {
   if (!view.participantId) return room.cwd;
-  const p = room.dto?.participants.find((x) => x.id === view.participantId);
+  const p = room.agents?.find((x) => x.id === view.participantId);
   if (!p) return room.cwd;
   return `${p.worktree} · ${p.branch ?? "(no branch)"}`;
 }
 
-/** The followed rooms by id. `rows` gives their sidebar order; `entry`
- *  says which is the hall. */
-type Rooms = ReadonlyMap<string, { state: RoomState; entry?: { hall?: true } }>;
+/** The followed rooms and chats by id. `rows` gives their sidebar order; a
+ *  chat has its `chat`, and its agent's id in it. */
+type Rooms = ReadonlyMap<
+  string,
+  { state: RoomState; chat?: { agent: { id: string } } }
+>;
 
 /** The composer after a change: the pre-fill, and the text to set, if the
  *  text changes. */
@@ -90,30 +95,29 @@ export interface Composer {
 export const same = (a: View, b: View) =>
   a.roomId === b.roomId && a.participantId === b.participantId;
 
-/** Every row, in sidebar order: each room, then its roster; then the
- *  hall's agents, the chats, with no row for the hall itself. */
+/** Every row, in sidebar order: each room, then its roster; then each
+ *  chat, as its agent's thread. */
 export const rows = (rooms: Rooms): View[] => {
-  const all = [...rooms];
-  const agents = (roomId: string, state: RoomState) =>
-    roster(state).map((p) => ({ roomId, participantId: p.id }));
-  return [
-    ...all
-      .filter(([, r]) => !r.entry?.hall)
-      .flatMap(([roomId, { state }]) => [{ roomId }, ...agents(roomId, state)]),
-    ...all
-      .filter(([, r]) => r.entry?.hall)
-      .flatMap(([roomId, { state }]) => agents(roomId, state)),
-  ];
+  const roomRows: View[] = [];
+  const chatRows: View[] = [];
+  for (const [roomId, { state, chat }] of rooms) {
+    if (chat) chatRows.push({ roomId, participantId: chat.agent.id });
+    else {
+      roomRows.push(
+        { roomId },
+        ...roster(state).map((p) => ({ roomId, participantId: p.id })),
+      );
+    }
+  }
+  return [...roomRows, ...chatRows];
 };
 
-/** The view to show for `view`: the hall's timeline is hidden, so a view
- *  of it opens the hall's first chat, else the first row, else no room. */
+/** The view to show for `view`: a chat has no timeline, so a view of it
+ *  opens its agent's thread. */
 export function viewable(rooms: Rooms, view: View): View {
-  if (view.participantId || !rooms.get(view.roomId)?.entry?.hall) return view;
-  const all = rows(rooms);
-  return (
-    all.find((row) => row.roomId === view.roomId) ?? all[0] ?? { roomId: "" }
-  );
+  const chat = rooms.get(view.roomId)?.chat;
+  if (view.participantId || !chat) return view;
+  return { roomId: view.roomId, participantId: chat.agent.id };
 }
 
 /** The row below `view`, or above it; `undefined` past the end. A view
@@ -644,8 +648,12 @@ export function footer(
 /** Whether a line changes nothing on screen, so it asks for no frame: a
  *  thought chunk that did not set the thinking flag. One room's log was 95%
  *  thought chunks (§M4 · Chat layout). */
-export const quiet = (state: RoomState, line: RoomEventLine) => {
-  const p = state.participants.get(line.participantId);
+export const quiet = (
+  state: RoomState,
+  participantId: string,
+  line: { seq: number; update: { sessionUpdate: string } },
+) => {
+  const p = state.participants.get(participantId);
   return (
     line.update.sessionUpdate === "agent_thought_chunk" &&
     p?.thinking !== line.seq &&

@@ -1,8 +1,9 @@
 /**
- * The room reducer (M6-10): room lines in, screen state out.
+ * The room reducer (M6-10): room and chat lines in, screen state out.
  *
  * **No I/O.** It reads the `{seq, roomId, participantId, update}` lines a
- * client already has and keeps what a screen draws: the roster and each
+ * client already has, or a chat's `{seq, chatId, update}` (M11-15), and
+ * keeps what a screen draws: the roster and each
  * participant's status, the room timeline, each turn, the live stall
  * warning, the queue, the open permission questions, unread and attention
  * marks, and what an activity row and the footer show (M7-1): thinking, the
@@ -32,6 +33,10 @@
  * and no `_client_turn_ended`; the reducer learns of it when the next turn of
  * the same participant starts, or from `GET /rooms/:id`.
  *
+ * **A chat's line names no participant** (M11-15): a chat has one agent.
+ * `newChatState` keeps that agent's id, from the chat's `ChatDto`, and each
+ * chat line is that agent's. So a chat is drawn as a room of one.
+ *
  * **What a restart leaves is not on the stream** (M6-7a). The boot sweep adds
  * no line, so a participant a shutdown paused, or a crash killed, reads
  * `paused` or `killed` only in `GET /rooms/:id`. `applyStatus` takes that
@@ -45,9 +50,10 @@
 
 import type { MessageKind, UsageUpdate } from "../protocol/types.ts";
 import type {
+  ChatEventLine,
   Diff,
+  ParticipantStatus,
   PermissionReason,
-  RoomDto,
   RoomEventLine,
   ToolCallStatus,
   ToolKind,
@@ -645,6 +651,8 @@ export interface RoomState {
   /** Each tool call, by participant and `toolCallId`: two harnesses can
    *  use the same id. */
   tools: Map<string, ToolSlot>;
+  /** A chat's one agent: every chat line is its line. */
+  agent?: string;
 }
 
 export const newRoomState = (): RoomState => ({
@@ -654,6 +662,12 @@ export const newRoomState = (): RoomState => ({
   questions: new Map(),
   reported: new Map(),
   tools: new Map(),
+});
+
+/** A chat's state: a room of one, its agent `agentId` (M11-15). */
+export const newChatState = (agentId: string): RoomState => ({
+  ...newRoomState(),
+  agent: agentId,
 });
 
 /** The `_client_` events `protocol/agent.ts` emits. With every harness
@@ -681,8 +695,13 @@ const fromHarness = (kind: string) =>
 // pi-lens-ignore: high-complexity, high-fan-out
 export function applyLine(
   state: RoomState,
-  { seq, at: time, participantId, update: u }: RoomEventLine,
+  line: RoomEventLine | ChatEventLine,
 ): Entry | undefined {
+  const { seq, at: time, update: u } = line;
+  const participantId =
+    "participantId" in line ? line.participantId : state.agent;
+  // A chat line in a state that is not a chat's names nobody.
+  if (participantId === undefined) return undefined;
   if (seq <= state.seq) return undefined;
   state.seq = seq;
   const p = state.participants.get(participantId);
@@ -988,15 +1007,22 @@ export function applyLine(
   }
 }
 
+/** What `applyStatus` reads: a `RoomDto`, or a chat's `ChatDto` as
+ *  `{seq, participants: [agent]}`. */
+interface StatusReply {
+  seq: number;
+  participants: readonly { id: string; status: ParticipantStatus }[];
+}
+
 /**
- * Takes what `GET /rooms/:id` says of each participant that the stream
- * cannot: `paused` or `killed` after a restart. A live turn is cut, until
+ * Takes what `GET /rooms/:id` or `GET /chats/:id` says of each participant
+ * that the stream cannot: `paused` or `killed` after a restart. A live turn is cut, until
  * the log shows its end. Call it whenever the room is read; a status the
  * stream already shows is left to the stream. Returns whether it changed
  * what a screen draws, so a header-only reader can skip a transcript
  * rebuild when the reply carried no such status.
  */
-export function applyStatus(state: RoomState, room: RoomDto): boolean {
+export function applyStatus(state: RoomState, room: StatusReply): boolean {
   let changed = false;
   for (const { id, status } of room.participants) {
     if (status !== "paused" && status !== "killed") continue;

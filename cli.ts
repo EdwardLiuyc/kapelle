@@ -2266,7 +2266,12 @@ async function runRoomDiff(
 ): Promise<number> {
   const p = named(args[0] as string);
   if (!p) return 1;
-  const r = await agentDiff(d, room.id, p.id, args[1] ? "base" : "head");
+  const r = await agentDiff(
+    d,
+    { roomId: room.id },
+    p.id,
+    args[1] ? "base" : "head",
+  );
   if (!r.ok) {
     printRefusal(r.error);
     return 1;

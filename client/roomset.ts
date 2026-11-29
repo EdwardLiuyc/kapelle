@@ -1,15 +1,26 @@
 /**
- * The rooms a screen follows (M4-11): one stream and one reducer per room.
+ * The rooms and chats a screen follows (M4-11, M11-15): one stream and one
+ * reducer each.
  *
- * - A room made elsewhere joins on the next `GET /rooms`, every 5 s.
+ * **Two kinds, each with its own type.** A room is a `FollowedRoom`, with
+ * its list entry and its `RoomDto`. A chat is a `FollowedChat`, with its
+ * `ChatDto` (M11 D1): one agent, no roster, title or dismiss. Both share
+ * one map, by id: a room id and a chat id never match (`core/ids.ts`). The
+ * helpers below (`cwdOf`, `agentsOf`, `placeOf`, …) give a screen what the
+ * two have in common, so a screen asks one question, not "is it a chat".
+ *
+ * - A room made elsewhere joins on the next `GET /rooms`, every 5 s, and a
+ *   chat on the next `GET /chats`. Only live chats are listed, so a removed
+ *   chat never joins and its log is never read.
+ * - A removed chat's stream ends `410`: it leaves the set as `removed`.
  * - A dismissed or deleted room leaves the set, unless the screen retains
  *   it for `/delete` (#352).
  * - A room a fresh poll brings back after a refused delete is held only
  *   until it ends deleted or the screen retains it.
  * - A room whose stream ended and that was not dismissed or deleted stays,
  *   marked lost.
- * - The set ends when every room in it lost its stream. With no room left
- *   it stays (M4-5), until the daemon is gone for `waitMs` or answers `401`.
+ * - The set ends when every followed room or chat lost its stream. With none
+ *   left it stays (M4-5), until the daemon is gone for `waitMs` or answers `401`.
  *
  * **A restart is waited out** (M6-7d, #236). A daemon that stops, cleanly or
  * not, gets `waitMs` (30 s) to come back; then the set ends as before. A
@@ -30,7 +41,11 @@
  * and keeps the view, the question box and the words.
  */
 
+import type { Place } from "./command.ts";
 import type {
+  ChatDto,
+  ChatEventLine,
+  ParticipantDto,
   RoomDto,
   RoomEventLine,
   RoomListEntry,
@@ -47,6 +62,7 @@ import {
   applyLine,
   applyStatus,
   type Entry,
+  newChatState,
   newRoomState,
   printable,
   type RoomState,
@@ -63,6 +79,8 @@ export type Ended =
   | { kind: "dismissed" }
   /** A successful delete removed it. */
   | { kind: "deleted" }
+  /** The chat was removed: the daemon answered `410 chat_removed`. */
+  | { kind: "removed" }
   /** The stream died and the room did not. */
   | { kind: "alive"; status: RoomStatus }
   /** The daemon answered `404`: it does not know this room. */
@@ -74,7 +92,9 @@ export type Ended =
 
 /** The exit code for a room that ended so. */
 export const codeOf = (e: Ended) =>
-  e.kind === "dismissed" || e.kind === "deleted" ? 0 : 1;
+  e.kind === "dismissed" || e.kind === "deleted" || e.kind === "removed"
+    ? 0
+    : 1;
 
 /** How long a screen waits for a daemon that went away (M6-7d). */
 const WAIT_MS = 30_000;
@@ -207,11 +227,41 @@ export function followDaemon(
  * reconcile after a clean stop finds no old daemon. A daemon that still
  * answered would say `paused`, and the screen would end instead of waiting.
  */
-export async function readRoom(
+export const readRoom = (
   address: ReadAddress,
   id: string,
   onEvent: (event: RoomEventLine) => void,
   waitMs = WAIT_MS,
+): Promise<Ended> =>
+  readStream(
+    address,
+    `/rooms/${encodeURIComponent(id)}/events`,
+    () => reconcile(address, id),
+    onEvent,
+    waitMs,
+  );
+
+/** `readRoom` for a chat (M11-15): its stream, then `reconcileChat`. */
+export const readChat = (
+  address: ReadAddress,
+  id: string,
+  onEvent: (event: ChatEventLine) => void,
+  waitMs = WAIT_MS,
+): Promise<Ended> =>
+  readStream(
+    address,
+    `/chats/${encodeURIComponent(id)}/events`,
+    () => reconcileChat(address, id),
+    onEvent,
+    waitMs,
+  );
+
+async function readStream<T extends { seq: number }>(
+  address: ReadAddress,
+  path: string,
+  why: () => Promise<Ended>,
+  onEvent: (event: T) => void,
+  waitMs: number,
 ): Promise<Ended> {
   let seen = 0;
   let away: number | undefined;
@@ -231,7 +281,7 @@ export async function readRoom(
       return missed();
     }
     try {
-      const res = await request(d, `/rooms/${encodeURIComponent(id)}/events`, {
+      const res = await request(d, path, {
         signal,
         headers: { "last-event-id": String(seen) },
       });
@@ -244,15 +294,15 @@ export async function readRoom(
     }
   };
   for (;;) {
-    for await (const event of followEvents<RoomEventLine>(connect)) {
+    for await (const event of followEvents<T>(connect)) {
       // Each turn is a new reader, which drops only what it saw itself (F4).
       if (event.seq <= seen) continue;
       seen = event.seq;
       onEvent(event);
     }
-    // A daemon that answers ended the stream on purpose: a dismiss, or a
-    // room it cannot serve.
-    const ended = await reconcile(address, id);
+    // A daemon that answers ended the stream on purpose: a dismiss, a
+    // remove, or a room or chat it cannot serve.
+    const ended = await why();
     if (ended.kind !== "gone") return ended;
     await new Promise((ok) => setTimeout(ok, 250));
   }
@@ -280,21 +330,43 @@ export async function reconcile(
   }
 }
 
-/** One room the set follows: its stream runs into its own reducer for as
- *  long as the set is up. */
-export interface Followed {
-  entry: RoomListEntry;
+/** A chat's stream ended without our remove: ask the daemon what
+ *  happened. A removed chat answers `410`. */
+export async function reconcileChat(
+  address: ReadAddress,
+  id: string,
+): Promise<Ended> {
+  try {
+    const r = await call<ChatDto>(await address(), `/chats/${id}`);
+    if (r.ok) return { kind: "alive", status: "active" };
+    if (r.status === 410) return { kind: "removed" };
+    if (r.status === 404) return { kind: "unknown" };
+    return { kind: "refused", status: r.status };
+  } catch (err) {
+    return { kind: "gone", message: (err as Error).message };
+  }
+}
+
+/** What a followed room and a followed chat share: a stream into its own
+ *  reducer, for as long as the set is up. */
+interface FollowedBase {
   state: RoomState;
-  /** From `GET /rooms/:id`: each participant's checkout and notices. */
-  dto?: RoomDto;
-  /** One `GET /rooms/:id` at a time: two replies cannot land out of order. */
+  /** One `GET` at a time: two replies cannot land out of order. */
   reading?: boolean;
   /** A trigger arrived while that read was in flight: read once more after
    *  it, because the answer may predate the trigger (#232). `loaded` redraws
    *  more than `reloaded`, so it wins when both wait. */
   again?: "loaded" | "reloaded";
-  /** Set when its stream ended and the room did not: what happened. */
+  /** Set when its stream ended and the room or chat did not: what
+   *  happened. */
   lost?: Ended;
+}
+
+/** One room the set follows. */
+export interface FollowedRoom extends FollowedBase {
+  entry: RoomListEntry;
+  /** From `GET /rooms/:id`: each participant's checkout and notices. */
+  dto?: RoomDto;
   /** The last poll asked before this screen renamed the room. Its reply,
    *  and every older one, may hold the old title, so they keep this one. */
   renamedAfter?: number;
@@ -307,17 +379,66 @@ export interface Followed {
   pollHeld?: boolean;
 }
 
-/** Why the set ends: every room lost its stream (the last one to go is
- *  `roomId`), or no room is left and the daemon is gone, or a new one
- *  refused this client's version (`message`). */
+/** One chat the set follows (M11-15). `chat` is the last `GET /chats` or
+ *  `GET /chats/:id` reply: its agent's name, checkout and notices. */
+export interface FollowedChat extends FollowedBase {
+  chat: ChatDto;
+}
+
+export type Followed = FollowedRoom | FollowedChat;
+
+/** Whether `r` is a chat: the type, not a flag on a room. */
+export const isChat = (r: Followed): r is FollowedChat => "chat" in r;
+
+/** Where `r`'s commands go (`client/command.ts`). */
+export const placeOf = (r: Followed): Place =>
+  isChat(r) ? { chatId: r.chat.id } : { roomId: r.entry.id };
+
+/** The folder a screen names for `r`: a room's `cwd`, or where a chat's
+ *  agent works. */
+export const cwdOf = (r: Followed) =>
+  isChat(r) ? r.chat.agent.worktree : r.entry.cwd;
+
+/** Each agent in full, as the daemon last said: a room's, once its `GET`
+ *  answered, or a chat's one. */
+export const agentsOf = (r: Followed): readonly ParticipantDto[] | undefined =>
+  isChat(r) ? [r.chat.agent] : r.dto?.participants;
+
+/** The roster the daemon sent, before the stream replays its lines. */
+export const listedOf = (r: Followed) =>
+  isChat(r) ? [r.chat.agent] : r.entry.participants;
+
+/** A chat's agent's name now: a rename on the stream, else its DTO's. */
+export const chatName = (r: FollowedChat) =>
+  r.state.participants.get(r.chat.agent.id)?.name ?? r.chat.agent.name;
+
+/** What a screen calls `r` on one line: a room's title or id, or a chat's
+ *  `@name`. */
+export const labelOf = (r: Followed) =>
+  isChat(r) ? `@${chatName(r)}` : (r.entry.title ?? r.entry.id);
+
+/** Held in the set after its stream ended (a room only: #352). */
+const heldOf = (r: Followed | undefined) =>
+  r !== undefined && !isChat(r) && (r.held === true || r.pollHeld === true);
+
+/** Why the set ends: every followed stream is lost (the last one to go is
+ *  `roomId`), or none is left and the daemon is gone, or a new one refused
+ *  this client's version (`message`). */
 export type End =
   | { kind: "lost"; roomId: string; ended: Ended; err?: unknown }
   | { kind: "gone"; message?: string };
 
 export interface RoomSetEvents {
-  /** A line came, and the room's reducer took it: `entry` is what it made. */
-  line(roomId: string, line: RoomEventLine, entry: Entry | undefined): void;
-  /** `GET /rooms/:id` answered: the room's `dto` changed. */
+  /** A line came, and the reducer took it: `entry` is what it made.
+   *  `participantId` is the line's agent; a chat's line names none. */
+  line(
+    roomId: string,
+    participantId: string,
+    line: RoomEventLine | ChatEventLine,
+    entry: Entry | undefined,
+  ): void;
+  /** `GET /rooms/:id` or `GET /chats/:id` answered: `dto` or `chat`
+   *  changed. */
   loaded(roomId: string): void;
   /** A turn ended and the room was read again, so its header (the branch,
    *  the checkout) may have changed; the timeline did not. A screen updates
@@ -329,8 +450,8 @@ export interface RoomSetEvents {
   restarted(warning?: string): void;
   /** The poll found no daemon, once per outage: the set waits `waitMs`. */
   away(waitMs: number): void;
-  /** A room's stream ended and the set goes on. `r` is the room, already
-   *  out of the set when it was dismissed or deleted. */
+  /** A stream ended and the set goes on. `r` is the room or chat, already
+   *  out of the set when it was dismissed, deleted or removed. */
   closed(roomId: string, ended: Ended, r: Followed | undefined): void;
   /** The set ends: called once, and the poll stops with it. A stream that
    *  ends later still calls `closed`. */
@@ -338,13 +459,15 @@ export interface RoomSetEvents {
 }
 
 export interface RoomSet {
-  /** The rooms, in the order they joined. */
+  /** The rooms and chats, in the order they joined. */
   readonly rooms: ReadonlyMap<string, Followed>;
   /** Follows a room, as one the screen just made. A room followed already
    *  is left as it is. */
   add(entry: RoomListEntry): void;
-  /** Follows `list` and starts the poll. */
-  start(list: readonly RoomListEntry[]): void;
+  /** Follows a chat, as `add` a room. */
+  addChat(chat: ChatDto): void;
+  /** Follows `list` and `chats`, and starts the poll. */
+  start(list: readonly RoomListEntry[], chats?: readonly ChatDto[]): void;
   /** Shows the title this screen gave room `id` at once. The stream has no
    *  line for it, and a poll asked before it cannot bring the old one back. */
   retitle(id: string, title: string): void;
@@ -361,6 +484,14 @@ export interface RoomSet {
    *  after a restart has the new address. Never throws: a call on `d` says why. */
   fresh(): Promise<void>;
 }
+
+const idOf = (r: Followed) => (isChat(r) ? r.chat.id : r.entry.id);
+
+/** A chat's reply as `applyStatus` reads it: a room of one. */
+const chatStatus = (chat: ChatDto) => ({
+  seq: chat.seq,
+  participants: [chat.agent],
+});
 
 /** The set over `d`, which follows a restart in place. `pollMs` and `waitMs`
  *  are parameters so a test need not wait 5 s or 30 s. */
@@ -418,29 +549,41 @@ export function roomSet(
       if (!again) return;
       // The room may have left the set (dismissed) or the set may have
       // ended while the read ran: a chained read would answer nobody.
-      if (over || rooms.get(r.entry.id) !== r) return;
+      if (over || rooms.get(idOf(r)) !== r) return;
       loadDto(r, again);
     };
-    call<RoomDto>(d, `/rooms/${r.entry.id}`).then(
-      (res) => {
-        if (res.ok) {
+    const id = idOf(r);
+    const took = (moved: boolean) => {
+      // A reply can carry a status no line did; that changes the timeline
+      // too, so it needs the full redraw `loaded` asks for.
+      if (why === "loaded" || moved) on.loaded(id);
+      else on.reloaded(id);
+    };
+    const read = isChat(r)
+      ? call<ChatDto>(d, `/chats/${id}`).then((res) => {
+          if (!res.ok) return;
+          r.chat = res.body;
+          took(applyStatus(r.state, chatStatus(res.body)));
+        })
+      : call<RoomDto>(d, `/rooms/${id}`).then((res) => {
+          if (!res.ok) return;
           r.dto = res.body;
-          // A reply can carry a status no line did; that changes the
-          // timeline too, so it needs the full redraw `loaded` asks for.
-          const moved = applyStatus(r.state, res.body);
-          if (why === "loaded" || moved) on.loaded(r.entry.id);
-          else on.reloaded(r.entry.id);
-        }
-        done();
-      },
+          took(applyStatus(r.state, res.body));
+        });
+    read.then(
+      done,
       // The stream says what happened to the daemon; a header can wait.
       done,
     );
   };
 
-  const onLine = (r: Followed, line: RoomEventLine) => {
+  const onLine = (
+    r: Followed,
+    participantId: string,
+    line: RoomEventLine | ChatEventLine,
+  ) => {
     const e = applyLine(r.state, line);
-    on.line(r.entry.id, line, e);
+    on.line(idOf(r), participantId, line, e);
     const update = line.update.sessionUpdate;
     // The header's branch, base and model are in `GET /rooms/:id`, not the
     // reducer. A turn can rename the branch or rebase it, and a revive can
@@ -465,33 +608,43 @@ export function roomSet(
       // notices in the header until the room is read again. An unset dto
       // counts as missing too, so a join that beats the first answer reads
       // again (#232); `loadDto` keeps it to one read at a time.
+      !isChat(r) &&
       update === "_client_participant_added" &&
-      !r.dto?.participants.some((p) => p.id === line.participantId)
+      !r.dto?.participants.some((p) => p.id === participantId)
     ) {
       loadDto(r);
     }
   };
 
-  /** A room's stream ended: ask the daemon why. */
-  /** A room's stream ended. `known` is what `readRoom` found; after a
-   *  throw, ask the daemon. */
-  const closed = async (id: string, known?: Ended, err?: unknown) => {
-    const ended = known ?? (await reconcile(current, id));
+  /** A stream ended. `known` is what `readRoom` or `readChat` found;
+   *  after a throw, ask the daemon. */
+  const closed = async (
+    id: string,
+    why: () => Promise<Ended>,
+    known?: Ended,
+    err?: unknown,
+  ) => {
+    const ended = known ?? (await why());
     const r = rooms.get(id);
     if (!r && droppedAfter.has(id)) return;
     // A delete still reading a dirty room is briefly out of `GET /rooms`:
     // while held, its stream's 404 or 410 is not the room's end (#352).
-    const gone = ended.kind === "dismissed" || ended.kind === "deleted";
-    const held =
-      (r?.held === true || r?.pollHeld === true) &&
-      (gone || ended.kind === "unknown");
+    const gone =
+      ended.kind === "dismissed" ||
+      ended.kind === "deleted" ||
+      ended.kind === "removed";
+    const held = heldOf(r) && (gone || ended.kind === "unknown");
     const pollDeleted =
-      ended.kind === "deleted" && r?.pollHeld === true && r.held !== true;
+      ended.kind === "deleted" &&
+      r !== undefined &&
+      !isChat(r) &&
+      r.pollHeld === true &&
+      r.held !== true;
     if ((gone && !held) || pollDeleted) {
       rooms.delete(id);
-      // A poll asked before this close must not bring the room back. A
-      // refused delete can restore it, so a later poll may.
-      if (ended.kind === "deleted") {
+      // A poll asked before this close must not bring it back. A refused
+      // delete can restore a room, so a later poll may.
+      if (ended.kind === "deleted" || ended.kind === "removed") {
         droppedAfter.set(id, Math.max(asked, droppedAfter.get(id) ?? 0));
       }
     } else if (r) {
@@ -499,10 +652,7 @@ export function roomSet(
       else r.lost = ended;
     }
     const all = [...rooms.values()];
-    if (
-      all.length > 0 &&
-      !all.some((x) => !x.lost || x.held === true || x.pollHeld === true)
-    ) {
+    if (all.length > 0 && !all.some((x) => !x.lost || heldOf(x))) {
       finish({ kind: "lost", roomId: id, ended, err });
       return;
     }
@@ -528,9 +678,36 @@ export function roomSet(
     };
     rooms.set(entry.id, r);
     loadDto(r);
-    readRoom(current, entry.id, (line) => onLine(r, line), waitMs).then(
-      (ended) => closed(entry.id, ended),
-      (err) => closed(entry.id, undefined, err),
+    const why = () => reconcile(current, entry.id);
+    readRoom(
+      current,
+      entry.id,
+      (line) => onLine(r, line.participantId, line),
+      waitMs,
+    ).then(
+      (ended) => closed(entry.id, why, ended),
+      (err) => closed(entry.id, why, undefined, err),
+    );
+  };
+
+  const addChat = (chat: ChatDto) => {
+    if (rooms.has(chat.id)) return;
+    const r: FollowedChat = { chat, state: newChatState(chat.agent.id) };
+    rooms.set(chat.id, r);
+    // A restart's `paused` or `killed` is in the list's reply already, so
+    // no first read starts, and `loaded` waits for a later one. A screen
+    // that dates its replay by that read (a turn cap's) needs none: a chat
+    // has no turn cap.
+    applyStatus(r.state, chatStatus(chat));
+    const why = () => reconcileChat(current, chat.id);
+    readChat(
+      current,
+      chat.id,
+      (line) => onLine(r, r.chat.agent.id, line),
+      waitMs,
+    ).then(
+      (ended) => closed(chat.id, why, ended),
+      (err) => closed(chat.id, why, undefined, err),
     );
   };
 
@@ -541,17 +718,36 @@ export function roomSet(
   let away: number | undefined;
   /** A held dismissed room has no live stream but must keep the screen open
    *  while the daemon answers, so `/delete` can still be used (#352). */
-  const noLive = () =>
-    ![...rooms.values()].some(
-      (r) => !r.lost && r.held !== true && r.pollHeld !== true,
-    );
+  const noLive = () => ![...rooms.values()].some((r) => !r.lost && !heldOf(r));
+  /** A poll's chats: a new one joins, a followed one takes the reply. */
+  const pollChats = (ask: number, chats: readonly ChatDto[]) => {
+    for (const chat of chats) {
+      const r = rooms.get(chat.id);
+      if (r && isChat(r)) {
+        r.chat = chat;
+        // A poll can carry a `paused` or `killed` the stream does not say,
+        // as a restart leaves it (M6-7a). The reducer holds that status, so
+        // apply it and redraw the header when it moved.
+        if (applyStatus(r.state, chatStatus(chat))) on.loaded(chat.id);
+      } else if (!r) {
+        const droppedAt = droppedAfter.get(chat.id);
+        if (droppedAt === undefined || ask > droppedAt) addChat(chat);
+      }
+    }
+  };
   const tick = () => {
     const ask = ++asked;
     current()
-      .then((a) => call<RoomListEntry[]>(a, "/rooms"))
+      .then((a) =>
+        Promise.all([
+          call<RoomListEntry[]>(a, "/rooms"),
+          call<ChatDto[]>(a, "/chats"),
+        ]),
+      )
       .then(
-        (res) => {
+        ([res, chats]) => {
           away = undefined;
+          if (chats.ok) pollChats(ask, chats.body);
           if (!res.ok) {
             if (res.status === 401 && noLive()) {
               finish({ kind: "gone" });
@@ -560,6 +756,7 @@ export function roomSet(
           }
           for (const entry of res.body) {
             const r = rooms.get(entry.id);
+            if (r && isChat(r)) continue;
             if (r) {
               const stale = ask <= (r.renamedAfter ?? 0);
               r.entry = shownEntry(
@@ -595,19 +792,24 @@ export function roomSet(
   return {
     rooms,
     add,
-    start(list) {
+    addChat,
+    start(list, chats = []) {
       clearInterval(poll);
       poll = setInterval(tick, pollMs);
       for (const entry of list) add(entry);
+      for (const chat of chats) addChat(chat);
     },
     stop() {
       clearInterval(poll);
     },
+    // Keep and release are exact inverses over the same retained set and
+    // held flags; splitting them would duplicate that state.
+    // pi-lens-ignore: no-flag-argument
     retain(id, keep = true) {
       if (keep) retained.add(id);
       else retained.delete(id);
       const r = rooms.get(id);
-      if (r) {
+      if (r && !isChat(r)) {
         r.held = keep;
         r.pollHeld = undefined;
       }
@@ -619,7 +821,7 @@ export function roomSet(
     },
     retitle(id, title) {
       const r = rooms.get(id);
-      if (!r) return;
+      if (!r || isChat(r)) return;
       r.entry = shownEntry({ ...r.entry, title });
       r.renamedAfter = asked;
     },

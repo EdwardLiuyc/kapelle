@@ -14,9 +14,9 @@
  * cyan in a dim line: `── rooms ───── «`, `── chats ─────`,
  * `── changed files ─────`.
  *
- * **The hall is hidden** (M11-1, decided 2026-11-19): its agents follow the
- * rooms under `── chats ──`, one top-level row each, as a person in a chat
- * app. An empty section has no title; `«` is on the first one.
+ * **Chats follow the rooms** (M11-1, M11-15) under `── chats ──`, one
+ * top-level row each, as a person in a chat app. An empty section has no
+ * title; `«` is on the first one.
  *
  * A room row takes its most urgent participant's mark, `?` > `!` > `✕` >
  * `‖` > `◌` > `●` > `◐` > `○` (decided 2026-10-11). The strip shows the
@@ -39,7 +39,7 @@ import {
   type RoomState,
   roster,
 } from "../../client/room.ts";
-import type { Followed } from "../../client/roomset.ts";
+import { type Followed, isChat } from "../../client/roomset.ts";
 import { bold, cyan, dim, fg, magenta, plain, yellow } from "../common.ts";
 import { clock, colourOf, rows, same, type View } from "../view.ts";
 
@@ -115,19 +115,15 @@ const roomMark = (state: RoomState): Mark => {
   };
 };
 
-/** How many row marks wait for the person, with the hall's chats counted
- *  apart from rooms (M11-1). */
+/** How many row marks wait for the person, with chats counted apart from
+ *  rooms (M11-1). */
 export function attentionCounts(rooms: ReadonlyMap<string, Followed>) {
   let waitingRooms = 0;
   let waitingChats = 0;
-  for (const { state, entry } of rooms.values()) {
-    if (entry.hall) {
-      waitingChats += roster(state).filter(
-        (p) => mark(state, p.id).waits,
-      ).length;
-    } else if (roomMark(state).waits) {
-      waitingRooms += 1;
-    }
+  for (const r of rooms.values()) {
+    if (!roomMark(r.state).waits) continue;
+    if (isChat(r)) waitingChats += 1;
+    else waitingRooms += 1;
   }
   return { rooms: waitingRooms, chats: waitingChats };
 }
@@ -268,8 +264,11 @@ function sidebarParts({
       );
     };
     const all = rows(rooms);
-    const isChat = (row: View) => rooms.get(row.roomId)?.entry.hall === true;
-    const chats = all.findIndex(isChat);
+    const chatRow = (row: View) => {
+      const r = rooms.get(row.roomId);
+      return r !== undefined && isChat(r);
+    };
+    const chats = all.findIndex(chatRow);
     // Hide an empty section. The first one carries `«`.
     const lines = all.length
       ? [titled(chats === 0 ? "chats" : "rooms", " «")]
@@ -290,6 +289,8 @@ function sidebarParts({
       }
       const cursor = same(row, view()) ? "▸" : " ";
       if (!row.participantId) {
+        // A chat's row is always its agent's thread (`rows`).
+        if (isChat(r)) continue;
         const m = roomMark(r.state);
         const label = r.entry.title ?? r.entry.id;
         const lost = r.lost ? yellow(" lost") : "";
@@ -304,8 +305,7 @@ function sidebarParts({
       }
       const p = r.state.participants.get(row.participantId);
       if (!p) continue;
-      const chat = isChat(row);
-      for (const l of agentLines(r.state, p, cursor, inner, two, chat)) {
+      for (const l of agentLines(r.state, p, cursor, inner, two, isChat(r))) {
         lines.push(fit(l));
         opens.push(row);
       }
@@ -382,7 +382,7 @@ function sidebarParts({
       const r = rooms.get(v.roomId);
       if (!r) return ["»"];
       const m =
-        v.participantId && r.entry.hall
+        v.participantId && isChat(r)
           ? mark(r.state, v.participantId)
           : roomMark(r.state);
       return [`»${m.paint(m.glyph)}`];

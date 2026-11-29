@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `chat.ts` — a terminal chat over the daemon's rooms (chat MVP).
+ * `chat.ts` — a terminal chat over the daemon's rooms and chats (chat MVP).
  *
  * The room API is stable since contract 1.8 (M6-7a, `docs/CLIENT-API.md`).
  * This screen is not an API: its keys and lines may change. `kapelle chat`
@@ -26,8 +26,7 @@
  *
  * **The composer names the target** (R43): a leading `@name` goes to that
  * participant, and no mention goes to the orchestrator, or to the only agent
- * when the room has none. In a hall chat a bare message is refused unless the
- * pipe attached one agent by name. Both screens resolve it with
+ * when the room has none, as in a chat. Both screens resolve it with
  * `client/mention.ts`, so they cannot differ. Room commands (`/add`,
  * `@name /mode ask`, …) go through `client/command.ts` the same way (M4-5),
  * and never reach an agent.
@@ -36,23 +35,33 @@
  * `/delete`. Leaving (`/leave`, end of input, ^C) keeps every room, and `attach`
  * replays a room's whole conversation from its event log.
  *
+ * **Rooms and chats** (M11-15). A chat is one agent outside every room,
+ * from `/chats`; `list`, `attach @name` and `scratch` read it there. Only
+ * live chats are listed, so a removed one never opens.
+ *
  * **Two screens.** On a TTY it is a full-screen `pi-tui` app over every
- * room the daemon holds, and the hall's agents as chats (M4-2, M11-1).
- * Piped, it is one room or one hall agent as plain lines.
+ * room and chat the daemon holds (M4-2, M11-1). Piped, it is one room or
+ * one chat as plain lines.
  */
 
 import { parseArgs } from "node:util";
 import { address } from "./chat/common.ts";
 import { chatPiped } from "./chat/piped.ts";
 import { chatTui } from "./chat/tui.ts";
-import { HALL_ID, HELP, NO_HALL } from "./client/command.ts";
+import { HELP } from "./client/command.ts";
 import type {
+  ChatDto,
   RoomDto,
   RoomListEntry,
   ScratchCleanReply,
   ScratchFolder,
 } from "./client/contract.ts";
-import { call, checkVersion, type DaemonAddress } from "./client/daemon.ts";
+import {
+  call,
+  checkVersion,
+  type DaemonAddress,
+  type Reply,
+} from "./client/daemon.ts";
 import { FOLDER_GONE, folderToSend } from "./client/folder.ts";
 import { fold } from "./client/mention.ts";
 import { printable } from "./client/room.ts";
@@ -61,10 +70,10 @@ const USAGE = `usage:
   node chat.ts                                              every room and chat, on a terminal
   node chat.ts new --agent <id> [--name n] [--cwd dir]      open a room and chat in it
   node chat.ts new --cmd "<command>" [--name n] [--cwd dir]
-  node chat.ts attach <roomId|@name> [--no-setup]           rejoin a room; a pipe can open a hall chat
+  node chat.ts attach <roomId|@name> [--no-setup]           rejoin a room, or a chat by its agent's name
   node chat.ts list                                         every room, then every chat
   node chat.ts dismiss <roomId>                             stop a room's harness
-  node chat.ts scratch [clean [--yes]]                      kept hall scratch folders;
+  node chat.ts scratch [clean [--yes]]                      kept chat scratch folders;
                                                              clean previews, --yes removes
 
 --no-setup keeps the setup list closed at start; kapelle demo uses it.
@@ -76,8 +85,7 @@ kapelle chat takes the same verbs.
 
 in a room, type a message and press enter. It goes to the orchestrator, or to
 the only agent when the room has none; start it with @name to send it to that
-agent instead. A pipe opens one hall agent with attach @name, and a bare
-message goes to that agent.
+agent instead. In a chat, every message goes to its one agent.
   /leave     exit; the rooms and their harnesses stay alive
   /dismiss   stop the room's harnesses; uncommitted work stays in each
              checkout, because the supervisor never commits for it (R37)
@@ -88,8 +96,7 @@ message goes to that agent.
              the start until "done" (/setup done), or while no agent is ready
   ${HELP.slice(0, 9).join("\n  ")}
 a command never reaches an agent. Room commands work after a thread's
-@name too; in a piped hall chat, a participant command with no @name goes to
-the pinned agent.
+@name too; in a chat, a participant command with no @name goes to its agent.
 
 on a terminal: alt+up/down or ctrl+p/n (or a click) picks a room's timeline,
 one agent's thread or a chat; ctrl+t (or a click on « ») hides the sidebar;
@@ -98,64 +105,53 @@ opens its form`;
 
 const isTty = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
-/** A terminal gets every room, with `room` selected; a pipe gets `room`
- *  alone, or one of its participants when `participantId` names a hall chat.
- *  A dismissed room is listed only when it is the one asked for, so `attach`
- *  still replays it. */
+/** A terminal gets every room and chat, with `selected` open; a pipe gets
+ *  the room or the chat alone. A dismissed room is listed only when it is
+ *  the one asked for, so `attach` still replays it. */
 async function chat(
   d: DaemonAddress,
-  room?: RoomDto,
+  at?: { room: RoomDto } | { chat: ChatDto },
   setup = true,
-  participantId?: string,
 ): Promise<number> {
-  // `main` prints the usage for a pipe with no verb, so a pipe has a room.
-  if (!isTty() && room) return chatPiped(d, room, participantId);
-  const r = await call<RoomListEntry[]>(d, "/rooms");
-  if (!r.ok) {
-    console.error(`error: ${r.error.message}`);
+  // `main` prints the usage for a pipe with no verb, so a pipe has one.
+  if (!isTty() && at) return chatPiped(d, at);
+  const [r, chats] = await Promise.all([
+    call<RoomListEntry[]>(d, "/rooms"),
+    call<ChatDto[]>(d, "/chats"),
+  ]);
+  if (!r.ok || !chats.ok) {
+    console.error(`error: ${refusalOf(r, chats)}`);
     return 1;
   }
+  const selected = at && ("room" in at ? at.room.id : at.chat.id);
   const list = r.body.filter(
-    (x) => x.status !== "dismissed" || x.id === room?.id,
+    (x) => x.status !== "dismissed" || x.id === selected,
   );
   // With no room, the screen still opens: ctrl+o or /new opens one (M4-5).
-  return chatTui(d, list, room?.id, setup);
+  return chatTui(d, list, chats.body, selected, setup);
 }
 
-/** The room `attach` asks for, and on a pipe the hall agent it pins (M11-1). */
+/** The room `attach` asks for, or the chat its `@name` names (M11-15). */
 async function attachTarget(
   d: DaemonAddress,
   arg: string,
-): Promise<{ room: RoomDto; participantId?: string } | { error: string }> {
-  let roomId = arg;
-  let participantId: string | undefined;
+): Promise<{ room: RoomDto } | { chat: ChatDto } | { error: string }> {
   if (arg.startsWith("@")) {
-    if (isTty()) {
-      return {
-        error:
-          "attach by name works on a pipe; run kapelle chat and pick the chat",
-      };
-    }
-    const rooms = await call<RoomListEntry[]>(d, "/rooms");
-    if (!rooms.ok) return { error: rooms.error.message };
-    const hall = rooms.body.find((x) => x.hall);
-    if (!hall) return { error: NO_HALL };
+    const chats = await call<ChatDto[]>(d, "/chats");
+    if (!chats.ok) return { error: chats.error.message };
     const name = fold(arg.slice(1));
-    const participant = hall.participants.find((p) => fold(p.name) === name);
-    if (!participant) {
-      return { error: `no hall chat named ${arg}; run kapelle chat list` };
-    }
-    roomId = hall.id;
-    participantId = participant.id;
-  } else if (!isTty() && fold(arg) === fold(HALL_ID)) {
-    return {
-      error:
-        "attach a hall chat by name: kapelle chat list, then kapelle chat attach @<name>",
-    };
+    const found = chats.body.find((c) => fold(c.agent.name) === name);
+    return found
+      ? { chat: found }
+      : { error: `no chat named ${arg}; run kapelle chat list` };
   }
-  const r = await call<RoomDto>(d, `/rooms/${roomId}`);
-  return r.ok ? { room: r.body, participantId } : { error: r.error.message };
+  const r = await call<RoomDto>(d, `/rooms/${encodeURIComponent(arg)}`);
+  return r.ok ? { room: r.body } : { error: r.error.message };
 }
+
+/** The message of the first of two replies that was refused. */
+const refusalOf = (...replies: Reply<unknown>[]) =>
+  replies.map((x) => (x.ok ? "" : x.error.message)).find(Boolean) ?? "";
 
 /** A folder's size for the scratch list, short enough for one line. */
 function size(bytes: number): string {
@@ -189,13 +185,13 @@ function printScratch(folder: ScratchFolder): void {
 }
 
 /** `kapelle chat scratch [clean [--yes]]` — list, preview, or remove stale
- *  hall scratch folders. The daemon's live roster decides which are stale. */
+ *  chat scratch folders. The daemon's live chats decide which are stale. */
 async function runScratch(
   d: DaemonAddress,
   clean: boolean,
   yes: boolean,
 ): Promise<number> {
-  const r = await call<ScratchFolder[]>(d, `/rooms/${HALL_ID}/scratch`);
+  const r = await call<ScratchFolder[]>(d, "/chats/scratch");
   if (!r.ok) {
     console.error(`error: ${r.error.message}`);
     return 1;
@@ -219,14 +215,10 @@ async function runScratch(
     return 0;
   }
 
-  const cleaned = await call<ScratchCleanReply>(
-    d,
-    `/rooms/${HALL_ID}/scratch/clean`,
-    {
-      method: "POST",
-      body: { ids: stale.map((folder) => folder.id) },
-    },
-  );
+  const cleaned = await call<ScratchCleanReply>(d, "/chats/scratch/clean", {
+    method: "POST",
+    body: { ids: stale.map((folder) => folder.id) },
+  });
   if (!cleaned.ok) {
     console.error(`error: ${cleaned.error.message}`);
     return 1;
@@ -307,7 +299,7 @@ async function main(): Promise<number> {
       }
       return 1;
     }
-    return chat(d, r.body);
+    return chat(d, { room: r.body });
   }
 
   if (verb === "attach" && arg) {
@@ -316,7 +308,7 @@ async function main(): Promise<number> {
       console.error(`error: ${found.error}`);
       return 1;
     }
-    return chat(d, found.room, !values["no-setup"], found.participantId);
+    return chat(d, found, !values["no-setup"]);
   }
 
   if (verb === "scratch") {
@@ -332,20 +324,21 @@ async function main(): Promise<number> {
   }
 
   if (verb === "list") {
-    const r = await call<RoomListEntry[]>(d, "/rooms");
-    if (!r.ok) {
-      console.error(`error: ${r.error.message}`);
+    const [r, chats] = await Promise.all([
+      call<RoomListEntry[]>(d, "/rooms"),
+      call<ChatDto[]>(d, "/chats"),
+    ]);
+    if (!r.ok || !chats.ok) {
+      console.error(`error: ${refusalOf(r, chats)}`);
       return 1;
     }
-    // The rooms, then the hall's agents as chats (M11-1).
-    for (const room of r.body.filter((x) => !x.hall)) {
+    // The rooms, then the chats (M11-1, M11-15).
+    for (const room of r.body) {
       const names = room.participants.map((p) => p.name).join(",") || "-";
       console.log(`${room.id}  ${room.status}  ${names}  ${room.cwd}`);
     }
-    for (const hall of r.body.filter((x) => x.hall)) {
-      for (const p of hall.participants) {
-        console.log(`@${p.name} (hall)  ${p.status}  ${hall.cwd}`);
-      }
+    for (const { agent } of chats.body) {
+      console.log(`@${agent.name} (chat)  ${agent.status}  ${agent.worktree}`);
     }
     return 0;
   }

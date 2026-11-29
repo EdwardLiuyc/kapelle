@@ -51,8 +51,9 @@
  *
  * **A room's checkouts can sit in other repositories** (M11-2, decided
  * 2026-11-19, #476). A participant may work in a repository other than the
- * one its room's record is in, and a hall agent's record is in the hall's
- * folder, which is no added repository. So the pass first reads which rooms
+ * one its room's record is in, and the old hall's record is in its own
+ * folder, which is no added repository (M11-15: no daemon opens it, but its
+ * record still keeps its checkouts until the person removes them). So the pass first reads which rooms
  * have a record, in every added repository and every `roomRoots` folder,
  * and which chats do, and only then names an orphan. A room's removal goes
  * to each repository its record names, for its checkouts and its branches.
@@ -141,7 +142,7 @@ export interface SweepOptions {
    */
   ask?: (question: string) => Promise<boolean>;
   /** Folders whose room records keep checkouts, but which are not swept
-   *  themselves: the hall's (M11-2). */
+   *  themselves: the old hall's (M11-2, M11-15). */
   roomRoots?: readonly string[];
 }
 

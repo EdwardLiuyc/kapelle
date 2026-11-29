@@ -42,8 +42,6 @@ const SAMPLES: [string, string][] = [
   ["POST", "/rooms/m1/dismiss"],
   ["GET", "/rooms/m1/events"],
   ["POST", "/rooms/m1/messages"],
-  ["GET", "/rooms/m1/scratch"],
-  ["POST", "/rooms/m1/scratch/clean"],
   ["GET", "/rooms/m1/agents"],
   ["POST", "/rooms/m1/agents"],
   ["GET", "/rooms/m1/agents/a1"],

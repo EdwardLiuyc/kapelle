@@ -15,16 +15,26 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import {
+  CHAT_NO_CONFIG,
   deletePreviewLines,
   levelLines,
   loopCommand,
   modelLines,
+  parseChatCommand,
   parseCommand,
+  participantNow,
+  runChatCommand,
   runCommand,
   USAGE,
 } from "../command.ts";
-import type { ParticipantDto } from "../contract.ts";
+import type {
+  ArchivedChat,
+  ChatDto,
+  Diff,
+  ParticipantDto,
+} from "../contract.ts";
 import type { DaemonAddress } from "../daemon.ts";
+import { agentDiff } from "../diff.ts";
 import { FOLDER_GONE } from "../folder.ts";
 
 const roster = [
@@ -106,7 +116,7 @@ test("/add takes a harness or --cmd, and quotes keep spaces", () => {
   assert.ok(two && "error" in two && /one harness/.test(two.error));
 });
 
-test("/chat adds an agent to the hall; alone it opens its form; /add in a chat refuses (M11-1)", () => {
+test("/chat starts a chat; alone it opens its form; /add in a chat refuses (M11-1, M11-15)", () => {
   assert.deepEqual(
     parse(`/chat pi --cmd "node x.mjs" --name ann --mode ask --model m`),
     {
@@ -121,15 +131,16 @@ test("/chat adds an agent to the hall; alone it opens its form; /add in a chat r
     },
   );
   assert.deepEqual(parse("/chat"), { verb: "form", form: "chat" });
-  // A chat has no roles: the hall has no orchestrator.
+  // A chat has no roles.
   assert.match(
     (parse("/chat pi --role tester") as { error: string }).error,
     /role/,
   );
-  assert.deepEqual(parseCommand("/add pi", roster, true), {
+  const bob = { id: "p-b", name: "bob" };
+  assert.deepEqual(parseChatCommand("/add pi", bob), {
     error: "a chat is no room: use /chat for a new agent",
   });
-  assert.deepEqual(parseCommand("/add", roster, true), {
+  assert.deepEqual(parseChatCommand("/add", bob), {
     error: "a chat is no room: use /chat for a new agent",
   });
   assert.equal(
@@ -156,8 +167,7 @@ test("/chat and /add take an agent's own --cwd, made absolute; without it none i
 });
 
 test("with a daemon address set, a typed --cwd goes as typed and none is ~ (M11-5)", () => {
-  const remote = (line: string) =>
-    parseCommand(line, roster, false, undefined, true);
+  const remote = (line: string) => parseCommand(line, roster, undefined, true);
   const folderOf = (line: string) => {
     const c = remote(line);
     assert.ok(c && "verb" in c, line);
@@ -176,24 +186,178 @@ test("with a daemon address set, a typed --cwd goes as typed and none is ~ (M11-
 });
 
 test("/title and /cap need a room in a chat; both still work in a room (#517)", () => {
-  for (const line of ["/title login bug", "@bob /title login bug"]) {
-    assert.deepEqual(parseCommand(line, roster, true), {
+  const bob = { id: "p-b", name: "bob" };
+  for (const line of ["/title login bug", "@bob /title login bug", "/title"]) {
+    assert.deepEqual(parseChatCommand(line, bob), {
       error: "a chat is no room: /title needs a room",
     });
   }
   for (const line of ["/cap 41", "@bob /cap 12"]) {
-    assert.deepEqual(parseCommand(line, roster, true), {
+    assert.deepEqual(parseChatCommand(line, bob), {
       error: "a chat is no room: /cap needs a room",
     });
   }
-  assert.deepEqual(parseCommand("/title login bug", roster, false), {
+  assert.deepEqual(parseCommand("/title login bug", roster), {
     verb: "title",
     title: "login bug",
   });
-  assert.deepEqual(parseCommand("/cap 41", roster, false), {
+  assert.deepEqual(parseCommand("/cap 41", roster), {
     verb: "cap",
     turnCap: 41,
   });
+});
+
+test("a chat's own commands: no @name, and no room verb (M11-15)", () => {
+  const bob = { id: "p-b", name: "bob" };
+  assert.deepEqual(parseChatCommand("/cancel", bob), {
+    verb: "cancel",
+    id: "p-b",
+    name: "bob",
+  });
+  assert.deepEqual(parseChatCommand("@bob /mode safe", bob), {
+    verb: "patch",
+    id: "p-b",
+    name: "bob",
+    change: { mode: "safe" },
+  });
+  assert.deepEqual(parseChatCommand("/remove", bob), {
+    verb: "remove",
+    id: "p-b",
+    name: "bob",
+  });
+  for (const verb of ["dismiss", "delete"]) {
+    assert.deepEqual(parseChatCommand(`/${verb}`, bob), {
+      error: "a chat is no room: /remove removes the chat",
+    });
+  }
+  assert.match(
+    (parseChatCommand("/role tester", bob) as { error: string }).error,
+    /no roles/,
+  );
+  assert.match(
+    (parseChatCommand("/ff --from @bob", bob) as { error: string }).error,
+    /one agent/,
+  );
+  assert.deepEqual(parseChatCommand("/config", bob), {
+    error: "/config edits a room's project config: open a room first",
+  });
+  // What works from any view still works in a chat.
+  assert.deepEqual(parseChatCommand("/chat", bob), {
+    verb: "form",
+    form: "chat",
+  });
+  assert.equal(parseChatCommand("hello", bob), undefined);
+});
+
+test("runChatCommand refuses /config and /ff before any request in a chat (M11-15)", async () => {
+  const d: DaemonAddress = { port: 1, token: "t", fromClient: false };
+  assert.deepEqual(
+    await runChatCommand(d, "chat-20260101-000000-aaaa", {
+      verb: "config",
+      cwd: "/tmp",
+      patch: {},
+    }),
+    { ok: false, code: "invalid_request", message: CHAT_NO_CONFIG },
+  );
+  // `/ff` builds `forward`; the refusal keeps the typed verb's words.
+  assert.deepEqual(
+    await runChatCommand(d, "chat-20260101-000000-aaaa", {
+      verb: "forward",
+      id: "p-b",
+      name: "bob",
+      fromId: "p-a",
+      fromName: "ann",
+    }),
+    {
+      ok: false,
+      code: "invalid_request",
+      message: "a chat has one agent: /ff needs a room",
+    },
+  );
+});
+
+test("a chat's cancel, live agent read, diff and remove use /chats routes (M11-15)", async (t) => {
+  const chat: ChatDto = {
+    id: "chat-20260101-000000-aaaa",
+    createdAt: "",
+    updatedAt: "",
+    seq: 0,
+    agent: {
+      id: "p-bob00000",
+      name: "bob",
+      harness: "mock",
+      mode: "auto",
+      settings: { allowReadOutsideRoot: false },
+      worktree: "/tmp/bob",
+      sessionId: "s1",
+      status: "idle",
+      notices: [],
+    },
+  };
+  const diff: Diff = {
+    text: "diff --git a/a b/a",
+    files: 1,
+    added: 1,
+    removed: 0,
+  };
+  const archived: ArchivedChat = {
+    id: chat.id,
+    name: "bob",
+    harness: "mock",
+    createdAt: "",
+    removedAt: "",
+    folder: "/tmp/archive/chat",
+    notices: [],
+  };
+  const calls: string[] = [];
+  const server = createServer((req, res) => {
+    const key = `${req.method} ${req.url}`;
+    calls.push(key);
+    if (key === `POST /chats/${chat.id}/turns/current/cancel`) {
+      return sendJson(res, 202, chat);
+    }
+    if (key === `GET /chats/${chat.id}`) return sendJson(res, 200, chat);
+    if (key === `GET /chats/${chat.id}/diff?against=head`) {
+      return sendJson(res, 200, diff);
+    }
+    if (key === `DELETE /chats/${chat.id}`) {
+      return sendJson(res, 200, archived);
+    }
+    sendJson(res, 500, { error: { code: "unexpected", message: key } });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  t.after(
+    () =>
+      new Promise<void>((ok) => {
+        server.close(() => ok());
+        server.closeAllConnections();
+      }),
+  );
+  const d: DaemonAddress = {
+    port: (server.address() as AddressInfo).port,
+    token: "tok",
+    fromClient: false,
+  };
+  const who = { id: chat.agent.id, name: chat.agent.name };
+
+  assert.deepEqual(
+    await runChatCommand(d, chat.id, { verb: "cancel", ...who }),
+    { ok: true, line: "cancelling bob's turn" },
+  );
+  const now = await participantNow(d, { chatId: chat.id }, who.id);
+  assert.equal(now.ok && now.p.id, chat.agent.id);
+  const changes = await agentDiff(d, { chatId: chat.id }, who.id, "head");
+  assert.equal(changes.ok && changes.body.files, 1);
+  assert.deepEqual(
+    await runChatCommand(d, chat.id, { verb: "remove", ...who }),
+    { ok: true, line: "removed bob" },
+  );
+  assert.deepEqual(calls, [
+    `POST /chats/${chat.id}/turns/current/cancel`,
+    `GET /chats/${chat.id}`,
+    `GET /chats/${chat.id}/diff?against=head`,
+    `DELETE /chats/${chat.id}`,
+  ]);
 });
 
 test("/new makes its harness a developer, and resolves --cwd", () => {

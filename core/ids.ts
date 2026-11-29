@@ -75,9 +75,12 @@ export function isChatId(id: string): boolean {
   return CHAT_ID_PATTERN.test(id);
 }
 
-/** The operator's hall (M11-1): the one room with a fixed id. It never
- *  matches `ROOM_ID_PATTERN`, so no new room can take it. Since M11-2 a hall
- *  agent in a repository has a worktree and a branch, `kapelle/hall/<id>`. */
+/** The old hall's id (M11-1). It never matches `ROOM_ID_PATTERN`, so no
+ *  new room can take it. A hall agent in a repository had a worktree and a
+ *  branch, `kapelle/hall/<id>` (M11-2). The daemon no longer opens the hall
+ *  (M11-15), but it stays an owner of branches: the boot sweep still reads
+ *  its record, and `branchPrefix`, `roomCheckouts` and `removeRoom` check the
+ *  owner id, so they would throw on `hall` without it. */
 export const HALL_ID = "hall";
 
 /** A participant id: `p-` and 8 base36 characters. Opaque, so a rename

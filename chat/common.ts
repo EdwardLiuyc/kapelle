@@ -8,7 +8,6 @@
 
 import { join } from "node:path";
 
-import { CHAT_GONE, NO_HALL } from "../client/command.ts";
 import {
   clientConfigPath,
   type DaemonAddress,
@@ -16,7 +15,12 @@ import {
 } from "../client/daemon.ts";
 import type { Named } from "../client/mention.ts";
 import { type Entry, type RoomState, roster } from "../client/room.ts";
-import type { Ended } from "../client/roomset.ts";
+import {
+  chatName,
+  type Ended,
+  type Followed,
+  isChat,
+} from "../client/roomset.ts";
 import { runtimeDir } from "../core/runtime.ts";
 
 const daemonFile = () => join(runtimeDir(), "daemon.json");
@@ -43,50 +47,10 @@ const NO_DAEMON = "the daemon did not answer; it may be restarting";
 const stoppedLine = (name: string, status: string) =>
   `${status === "killed" ? "!" : "·"} ${name} is ${status}; a message revives it`;
 
-/** A pinned hall chat's current name, and whether it left the roster. */
-interface HallPin {
-  name: string;
-  removed: boolean;
-}
-
-/** A hall's end line. A removed pin replaces the lines that would name its
- *  state; a lost daemon or a missing hall keeps its own cause. */
-function hallEndedLine(e: Ended, pin?: HallPin): string | undefined {
-  if (pin?.removed && (e.kind === "alive" || e.kind === "refused")) {
-    return `! ${CHAT_GONE}`;
-  }
-  switch (e.kind) {
-    case "alive":
-      return pin
-        ? `! lost the chat's stream; ${pin.name} is still ${e.status} — rejoin with: kapelle chat attach @${pin.name}`
-        : `! lost the chats' stream; they are still ${e.status} — rejoin with: kapelle chat`;
-    case "unknown":
-      return `! ${NO_HALL}`;
-    case "refused":
-      return pin
-        ? `! lost the chat's stream (HTTP ${e.status}); ${pin.name} may still be alive`
-        : `! lost the chats' stream (HTTP ${e.status}); they may still be alive`;
-    default:
-      return undefined;
-  }
-}
-
-/** Options for a room's end line. `hall` hides the hall's id and names its
- *  chats. `pin` is the one hall chat a pipe attached. */
-interface EndedLineOptions {
-  hall?: boolean;
-  pin?: HallPin;
-}
-
-/** The line for a room whose stream ended, from what `reconcile` found.
- *  It starts with `!` unless the room was dismissed or deleted. */
-function endedLine(
-  e: Ended,
-  id: string,
-  { hall = false, pin }: EndedLineOptions = {},
-): string {
-  const hallLine = hall ? hallEndedLine(e, pin) : undefined;
-  if (hallLine) return hallLine;
+/** The fallback line when a followed object is already gone. It is a room's,
+ *  except for a chat's `removed`. It starts with `!` unless the room was
+ *  dismissed or deleted. */
+function endedLine(e: Ended, id: string): string {
   // `Ended` is a closed union: a new kind must choose its words here.
   // pi-lens-ignore: switch-without-default
   switch (e.kind) {
@@ -94,6 +58,10 @@ function endedLine(
       return "the room was dismissed";
     case "deleted":
       return "the room was deleted";
+    // A chat removed while another lost stream kept the set alive reaches
+    // this fallback without its `Followed` object.
+    case "removed":
+      return "the chat was removed";
     // The stream died, the room did not. Name the state the daemon reports
     // rather than the status of the GET that reported it, and say how to
     // get back in.
@@ -110,6 +78,31 @@ function endedLine(
       return `! lost the daemon: ${e.message}`;
   }
 }
+
+/** The line for a chat whose stream ended, from what `reconcileChat`
+ *  found (M11-15). `name` is its agent's. It starts with `!` unless the
+ *  chat was removed. */
+function chatEndedLine(e: Ended, name: string): string {
+  // pi-lens-ignore: switch-without-default
+  switch (e.kind) {
+    case "dismissed":
+    case "deleted":
+    case "removed":
+      return `the chat with ${name} was removed`;
+    case "alive":
+      return `! lost the chat's stream; ${name} is still there — rejoin with: kapelle chat attach @${name}`;
+    case "unknown":
+      return `! the daemon does not know the chat with ${name}`;
+    case "refused":
+      return `! lost the chat's stream (HTTP ${e.status}); ${name} may still be there`;
+    case "gone":
+      return `! lost the daemon: ${e.message}`;
+  }
+}
+
+/** The end line for `r`, a room or a chat. */
+const endedLineOf = (e: Ended, r: Followed) =>
+  isChat(r) ? chatEndedLine(e, chatName(r)) : endedLine(e, r.entry.id);
 
 const sgr = (open: number | string, close: number) => (s: string) =>
   `\x1b[${open}m${s}\x1b[${close}m`;
@@ -190,9 +183,11 @@ export {
   bg,
   bgRgb,
   bold,
+  chatEndedLine,
   cyan,
   dim,
   endedLine,
+  endedLineOf,
   fg,
   green,
   inverse,

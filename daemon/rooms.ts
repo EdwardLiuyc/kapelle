@@ -23,9 +23,10 @@
  * key already there keeps its place.
  *
  * It also keeps the ids of deleted rooms, the room creates and deletes that a
- * shutdown must wait for, and the scratch lock that serializes hall adds and
- * removes against scratch snapshots (M12-7a). And it names the hall's folder,
- * `hallDir`, which the boot sweep needs before any app exists (M12-7b).
+ * shutdown must wait for, and the scratch lock that serializes chat adds and
+ * removes against scratch snapshots (M12-7a). And it names the old hall's
+ * folder, `hallDir`, which the boot sweep needs before any app exists
+ * (M12-7b): its record still keeps its checkouts (M11-15).
  */
 
 import type { ServerResponse } from "node:http";
@@ -35,8 +36,10 @@ import type { Room, RoomRecord } from "../core/room/types.ts";
 import { stateDir } from "../core/runtime.ts";
 import { type RoomState, toRecordListEntry, toRoomListEntry } from "./dto.ts";
 
-/** The hall's own folder. A function of the state directory only: the boot
- *  sweep needs it before any app exists. */
+/** The old hall's folder (M11-1). The daemon no longer opens the hall
+ *  (M11-15), but the boot sweep still reads its record while it exists, so
+ *  its checkouts are never called orphans. A function of the state directory
+ *  only: the sweep needs it before any app exists. */
 export function hallDir(): string {
   return join(stateDir(), "hall");
 }
@@ -126,7 +129,7 @@ export function createRooms(
   };
 }
 
-/** Hall and chat adds and removes are readers of the scratch tree, through
+/** Chat adds and removes are readers of the scratch tree, through
  *  `change`; listing and cleaning are writers, through `snapshot`. Readers
  *  may run together, but a writer waits for every in-flight reader and keeps
  *  new readers out until it finishes. An add makes a folder before its

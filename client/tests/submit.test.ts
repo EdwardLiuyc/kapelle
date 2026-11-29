@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseLine } from "../submit.ts";
+import { parseChatLine, parseLine } from "../submit.ts";
 
 const ROSTER = [
   { id: "p-a", name: "alice", role: "orchestrator" },
@@ -59,41 +59,26 @@ test("a message with no target carries the target's refusal", () => {
   });
 });
 
-test("a direct chat sends a bare message and agent command to its one agent", () => {
-  assert.deepEqual(parseLine("look at this", ROSTER, true, "p-b"), {
+test("a chat sends a bare message and agent command to its one agent (M11-15)", () => {
+  const bob = { id: "p-b", name: "Bob" };
+  assert.deepEqual(parseChatLine("look at this", bob), {
     verb: "message",
     target: { id: "p-b", text: "look at this" },
   });
-  assert.deepEqual(parseLine("/cancel", ROSTER, true, "p-b"), {
+  assert.deepEqual(parseChatLine("@bob look", bob), {
+    verb: "message",
+    target: { id: "p-b", text: "look" },
+  });
+  assert.deepEqual(parseChatLine("/cancel", bob), {
     verb: "cancel",
     id: "p-b",
     name: "Bob",
   });
-  assert.deepEqual(parseLine("@alice hi", ROSTER, true, "p-b"), {
+  assert.deepEqual(parseChatLine("@alice hi", bob), {
     verb: "message",
-    target: {
-      error:
-        "this chat is with @Bob; to open @alice, run: kapelle chat attach @alice",
-    },
+    target: { error: "this chat is with @Bob" },
   });
-  assert.deepEqual(parseLine("@carol hi", ROSTER, true, "p-b"), {
-    verb: "message",
-    target: { error: "no participant named @carol" },
+  assert.deepEqual(parseChatLine("/add pi", bob), {
+    error: "a chat is no room: use /chat for a new agent",
   });
-  // Commands still resolve an explicit mention against the whole room.
-  assert.deepEqual(parseLine("@alice /cancel", ROSTER, true, "p-b"), {
-    verb: "cancel",
-    id: "p-a",
-    name: "alice",
-  });
-});
-
-test("a direct chat whose agent is gone refuses before guessing a room", () => {
-  const withoutBob = ROSTER.filter((p) => p.id !== "p-b");
-  const gone = { error: "the chat's agent is gone; /leave to exit" };
-  assert.deepEqual(parseLine("hello", withoutBob, true, "p-b"), {
-    verb: "message",
-    target: gone,
-  });
-  assert.deepEqual(parseLine("/mode auto", withoutBob, true, "p-b"), gone);
 });

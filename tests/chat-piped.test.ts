@@ -1,5 +1,5 @@
 /**
- * `chat.ts` with no terminal: one room or one hall chat as plain lines
+ * `chat.ts` with no terminal: one room or one chat as plain lines
  * (`chat/piped.ts`), the `list` and `dismiss` verbs, and `kapelle chat`
  * handing over to `chat.ts`. Most tests drive a real `daemon.ts`; a few stand
  * up a fake one to send a reply the real one never sends.
@@ -21,6 +21,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   API_VERSION,
+  type ChatDto,
   type HarnessesReply,
   type MessageAccepted,
   type ParticipantDto,
@@ -39,7 +40,6 @@ import {
   listRooms,
   MOCK_AGENT,
   only,
-  participantIdle,
   REMEMBER,
   REPO,
   type RoomReply,
@@ -230,13 +230,19 @@ test("chat.ts list prints each room's id, status, names and cwd (#431)", async (
     `/rooms/${empty.body.id}/dismiss`,
   );
   assert.equal(dismissed.status, 200, JSON.stringify(dismissed.body));
-  for (const name of ["ann", "bob"]) {
-    const added = await api(d, "POST", "/rooms/hall/agents", {
+  const chats: ChatDto[] = [];
+  for (const name of ["ann", "bob", "cy"]) {
+    const added = await api<ChatDto>(d, "POST", "/chats", {
       cmd: REMEMBER,
       name,
     });
     assert.equal(added.status, 201, JSON.stringify(added.body));
+    chats.push(added.body);
   }
+  // A removed chat is in no list (M11-15).
+  const cy = chats.pop();
+  assert.ok(cy);
+  assert.equal((await api(d, "DELETE", `/chats/${cy.id}`)).status, 200);
 
   const r = await spawnCli(t, ["list"], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
@@ -244,13 +250,13 @@ test("chat.ts list prints each room's id, status, names and cwd (#431)", async (
   assert.equal(r.code, 0, r.stderr);
   // A room with no participant prints "-" in the names column. The rooms
   // are sorted because `docs/CLIENT-API.md` promises no order for them; the
-  // hall's agents come last, as chats, and the hall has no line (M11-1).
+  // chats come last (M11-1, M11-15).
   const lines = r.stdout.trimEnd().split("\n");
-  const state = await realpath(join(runtime, "kapelle"));
-  assert.deepEqual(lines.slice(-2), [
-    `@ann (hall)  idle  ${join(state, "hall")}`,
-    `@bob (hall)  idle  ${join(state, "hall")}`,
-  ]);
+  assert.deepEqual(
+    lines.slice(-2),
+    chats.map((c) => `@${c.agent.name} (chat)  idle  ${c.agent.worktree}`),
+  );
+  assert.doesNotMatch(r.stdout, /@cy|hall/);
   assert.deepEqual(
     lines.slice(0, -2).sort(),
     [
@@ -327,23 +333,21 @@ test("chat.ts dismiss stops a room, and prints the daemon's refusal or the usage
   assert.match(bare.stderr, /node chat\.ts dismiss <roomId>/);
 });
 
-test("chat.ts scratch lists, previews, then removes only stale hall folders (#524)", async (t) => {
+test("chat.ts scratch lists, previews, then removes only stale chat folders (#524, M11-15)", async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const d = await boot(t, runtime, [], state);
-  const scratch = join(await realpath(state), "kapelle", "scratch", "hall");
-  const chat = (name: string) =>
-    api<ParticipantDto>(d, "POST", "/rooms/hall/agents", {
-      cmd: REMEMBER,
-      name,
-    });
+  const scratch = join(await realpath(state), "kapelle", "scratch", "chats");
+  const chat = async (name: string) => {
+    const r = await api<ChatDto>(d, "POST", "/chats", { cmd: REMEMBER, name });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return { chat: r.body, body: r.body.agent };
+  };
   const ann = await chat("ann");
   const bob = await chat("bob");
-  assert.equal(ann.status, 201, JSON.stringify(ann.body));
-  assert.equal(bob.status, 201, JSON.stringify(bob.body));
   await writeFile(join(ann.body.worktree, "live.txt"), "live\n");
   await writeFile(join(bob.body.worktree, "notes.md"), "notes\n");
-  await api(d, "DELETE", `/rooms/hall/agents/${bob.body.id}`);
+  await api(d, "DELETE", `/chats/${bob.chat.id}`);
   assert.ok(existsSync(join(scratch, bob.body.id)), "the used folder is kept");
 
   const env = { XDG_RUNTIME_DIR: runtime, XDG_STATE_HOME: state };
@@ -378,7 +382,7 @@ test("chat.ts scratch clean treats a protected folder as success (#524)", async 
       res.end(JSON.stringify({ apiVersion: API_VERSION }));
       return;
     }
-    if (req.url === "/rooms/hall/scratch" && req.method === "GET") {
+    if (req.url === "/chats/scratch" && req.method === "GET") {
       res.end(
         JSON.stringify([
           {
@@ -394,7 +398,7 @@ test("chat.ts scratch clean treats a protected folder as success (#524)", async 
       );
       return;
     }
-    if (req.url === "/rooms/hall/scratch/clean" && req.method === "POST") {
+    if (req.url === "/chats/scratch/clean" && req.method === "POST") {
       req.resume();
       res.end(
         JSON.stringify({
@@ -596,82 +600,86 @@ test("piped chat.ts with no orchestrator: no mention reaches the only agent, is 
   assert.match(two.stdout, /you → bob: hi\nbob: previous: \(none\)/);
 });
 
-test("piped chat.ts opens one hall agent's chat by @name, not the hall (M11-1, #516)", async (t) => {
+/** Waits until chat `id`'s agent is idle. */
+async function chatIdle(d: Parameters<typeof api>[0], id: string) {
+  await until(
+    `chat ${id} idle`,
+    async () =>
+      (await api<ChatDto>(d, "GET", `/chats/${id}`)).body.agent?.status ===
+      "idle",
+  );
+}
+
+test("piped chat.ts opens a chat by @name, with the chat's own commands (M11-1, M11-15)", async (t) => {
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
-  for (const name of ["ann", "bob"]) {
-    const added = await api<RoomReply>(d, "POST", "/rooms/hall/agents", {
-      cmd: REMEMBER,
-      name,
-    });
-    assert.equal(added.status, 201, JSON.stringify(added.body));
-  }
-  const hall = await api<RoomDto>(d, "GET", "/rooms/hall");
-  const before = hall.body;
-  const ann = hall.body.participants.find((p) => p.name === "ann");
-  const bob = hall.body.participants.find((p) => p.name === "bob");
-  assert.ok(ann && bob, JSON.stringify(hall.body));
-  // A line from another hall agent must not appear in ann's chat.
+  const open = async (name: string) => {
+    const r = await api<ChatDto>(d, "POST", "/chats", { cmd: REMEMBER, name });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body;
+  };
+  await open("ann");
+  const bob = await open("bob");
+  // A line from another chat must not appear in ann's.
   const sent = await api<MessageAccepted>(
     d,
     "POST",
-    `/rooms/hall/agents/${bob.id}/messages`,
+    `/chats/${bob.id}/messages`,
     { text: "bob only" },
   );
   assert.equal(sent.status, 202, JSON.stringify(sent.body));
-  await participantIdle(d, "hall", bob.id);
+  await chatIdle(d, bob.id);
 
   const c = spawnCli(t, ["attach", "@ann"], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
   c.child.stdin.end(
-    "hi\n@bob hi\n/mode auto\n/add mock\n/title changed\n/cap 41\n/config\n/dismiss\n",
+    "hi\n@bob hi\n/mode auto\n/add mock\n/title changed\n/cap 41\n/config\n/dismiss\n/delete\n/leave\n",
   );
   const r = await c.done;
-  // A refused /dismiss is the one command that ends a pipe with 1.
-  assert.equal(r.code, 1, r.stderr);
-  assert.match(r.stdout, /ann \(mock-agent\) · /);
-  assert.doesNotMatch(r.stdout, /room hall/);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^ann \(mock-agent\) · /);
   assert.doesNotMatch(r.stdout, /bob only/);
   assert.match(r.stdout, /you → ann: hi\nann: previous: \(none\)/);
   assert.match(r.stdout, /ann is now in auto mode/);
-  assert.match(
-    r.stderr,
-    /this chat is with @ann; to open @bob, run: kapelle chat attach @bob/,
-  );
+  assert.match(r.stderr, /this chat is with @ann/);
   assert.match(r.stderr, /a chat is no room: use \/chat for a new agent/);
   assert.match(r.stderr, /a chat is no room: \/title needs a room/);
   assert.match(r.stderr, /a chat is no room: \/cap needs a room/);
-  assert.match(r.stderr, /the hall has no project config/);
-  assert.match(r.stderr, /the hall cannot be dismissed or deleted/);
+  assert.match(r.stderr, /\/config edits a room's project config/);
+  assert.equal(
+    r.stderr.split("a chat is no room: /remove removes the chat").length,
+    3,
+    r.stderr,
+  );
   assert.equal(r.stdout.split("you → ann: hi").length, 2, r.stdout);
-  const after = await api<RoomDto>(d, "GET", "/rooms/hall");
-  assert.equal(after.body.status, before.status);
-  assert.equal(after.body.title, before.title);
-  const raised = await api<RoomReply>(d, "PATCH", "/rooms/hall", {
-    turnCap: 41,
-  });
-  assert.equal(raised.status, 200, JSON.stringify(raised.body));
 
-  for (const arg of ["hall", "HALL"]) {
-    const hallAttach = spawnCli(t, ["attach", arg], "chat.ts", {
-      XDG_RUNTIME_DIR: runtime,
-    });
-    hallAttach.child.stdin.end("/leave\n");
-    const hallResult = await hallAttach.done;
-    assert.equal(hallResult.code, 1, hallResult.stderr);
-    assert.match(hallResult.stderr, /attach a hall chat by name/);
-    assert.equal(hallResult.stdout, "");
-  }
-
-  const missing = await spawnCli(t, ["attach", "@nobody"], "chat.ts", {
+  // `/remove` removes the chat, and its stream ends as removed.
+  const rm = spawnCli(t, ["attach", "@BOB"], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
-  }).done;
-  assert.equal(missing.code, 1, missing.stderr);
-  assert.match(missing.stderr, /no hall chat named @nobody/);
+  });
+  rm.child.stdin.end("/remove\n");
+  const removed = await rm.done;
+  assert.equal(removed.code, 0, removed.stderr);
+  assert.match(removed.stdout, /removed bob/);
+  assert.match(removed.stdout, /the chat with bob was removed/);
+
+  // A removed chat never opens again; the old hall is no room either.
+  for (const [arg, why] of [
+    ["@bob", /no chat named @bob/],
+    ["@nobody", /no chat named @nobody/],
+    ["hall", /no room hall/],
+  ] as const) {
+    const gone = await spawnCli(t, ["attach", arg], "chat.ts", {
+      XDG_RUNTIME_DIR: runtime,
+    }).done;
+    assert.equal(gone.code, 1, gone.stderr);
+    assert.match(gone.stderr, why);
+    assert.equal(gone.stdout, "");
+  }
 });
 
-test("a direct hall chat that loses its stream sends the person back to the chats, not to attach hall", async (t) => {
+test("a piped chat that loses its stream names its agent and how to attach it (M11-15)", async (t) => {
   const ann = {
     id: "p-ann",
     name: "ann",
@@ -683,27 +691,14 @@ test("a direct hall chat that loses its stream sends the person back to the chat
     status: "idle",
     notices: [],
   } satisfies ParticipantDto;
-  const room: RoomDto = {
-    id: "hall",
-    cwd: "/tmp/hall",
+  const chat: ChatDto = {
+    id: "chat-20261129-000000-abcd",
     createdAt: "",
     updatedAt: "",
-    status: "active",
     seq: 0,
-    hall: true,
-    participants: [ann],
+    agent: ann,
   };
-  const list: RoomListEntry[] = [
-    {
-      id: "hall",
-      cwd: "/tmp/hall",
-      status: "active",
-      updatedAt: "",
-      hall: true,
-      participants: [{ id: ann.id, name: ann.name, status: ann.status }],
-    },
-  ];
-  const run = async (events: Record<string, unknown>[]) => {
+  const run = async (events: Record<string, unknown>[], removed = false) => {
     const fake = createServer((req, res) => {
       const json = { "content-type": "application/json" };
       if (req.url === "/version") {
@@ -711,20 +706,19 @@ test("a direct hall chat that loses its stream sends the person back to the chat
         res.end(JSON.stringify({ apiVersion: API_VERSION, capabilities: [] }));
         return;
       }
-      if (req.url === "/rooms") {
+      if (req.url === "/chats") {
         res.writeHead(200, json);
-        res.end(JSON.stringify(list));
+        res.end(JSON.stringify([chat]));
         return;
       }
-      if (req.url === "/rooms/hall/events") {
+      if (req.url === `/chats/${chat.id}/events`) {
         res.writeHead(200, { "content-type": "text/event-stream" });
         events.forEach((update, i) => {
           res.write(
             `id: ${i + 1}\ndata: ${JSON.stringify({
               seq: i + 1,
               at: "2026-11-20T00:00:00Z",
-              roomId: "hall",
-              participantId: ann.id,
+              chatId: chat.id,
               update,
             })}\n\n`,
           );
@@ -732,9 +726,15 @@ test("a direct hall chat that loses its stream sends the person back to the chat
         res.end();
         return;
       }
-      if (req.url === "/rooms/hall") {
-        res.writeHead(200, json);
-        res.end(JSON.stringify(room));
+      if (req.url === `/chats/${chat.id}`) {
+        res.writeHead(removed ? 410 : 200, json);
+        res.end(
+          JSON.stringify(
+            removed
+              ? { error: { code: "chat_removed", message: "removed" } }
+              : chat,
+          ),
+        );
         return;
       }
       res.writeHead(404, json);
@@ -752,12 +752,9 @@ test("a direct hall chat that loses its stream sends the person back to the chat
       JSON.stringify({ pid: process.pid, port, token: "t" }),
       { mode: 0o600 },
     );
-    const c = spawnCli(t, ["attach", "@ann"], "chat.ts", {
+    return spawnCli(t, ["attach", "@ann"], "chat.ts", {
       XDG_RUNTIME_DIR: runtime,
-    });
-    const r = await c.done;
-    assert.equal(r.code, 1, r.stderr);
-    return r.stderr;
+    }).done;
   };
 
   const renamed = await run([
@@ -769,30 +766,23 @@ test("a direct hall chat that loses its stream sends the person back to the chat
     },
     { sessionUpdate: "_client_participant_changed", name: "annie" },
   ]);
+  assert.equal(renamed.code, 1, renamed.stderr);
   assert.match(
-    renamed,
-    /lost the chat's stream; annie is still active — rejoin with: kapelle chat attach @annie/,
+    renamed.stderr,
+    /lost the chat's stream; annie is still there — rejoin with: kapelle chat attach @annie/,
   );
-  assert.doesNotMatch(renamed, /attach hall|attach @ann\b/);
 
   const empty = await run([]);
+  assert.equal(empty.code, 1, empty.stderr);
   assert.match(
-    empty,
-    /lost the chat's stream; ann is still active — rejoin with: kapelle chat attach @ann/,
+    empty.stderr,
+    /lost the chat's stream; ann is still there — rejoin with: kapelle chat attach @ann/,
   );
-  assert.doesNotMatch(empty, /attach hall|@p-ann/);
+  assert.doesNotMatch(empty.stderr, /@p-ann|hall/);
 
-  const removed = await run([
-    {
-      sessionUpdate: "_client_participant_added",
-      name: "ann",
-      harness: "mock-agent",
-      mode: "auto",
-    },
-    { sessionUpdate: "_client_participant_removed" },
-  ]);
-  assert.equal(removed, "! the chat's agent is gone; /leave to exit\n");
-  assert.doesNotMatch(removed, /attach @ann|attach hall|@p-ann/);
+  const gone = await run([], true);
+  assert.equal(gone.code, 0, gone.stderr);
+  assert.match(gone.stdout, /the chat with ann was removed/);
 });
 
 test("piped chat.ts sends a message with no mention to the orchestrator, and @name to that participant", async (t) => {

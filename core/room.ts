@@ -29,8 +29,8 @@
  * participant started from it never sees the other's uncommitted files (R37).
  *
  * **A participant may pick its own folder** (M11-2, decided 2026-11-19,
- * #476), as `core/room/member.ts` says. The hall is the room with
- * `scratchDir`. `room.json` keeps the repository root of every folder the
+ * #476), as `core/room/member.ts` says. With none, it works in the room's
+ * folder. `room.json` keeps the repository root of every folder the
  * room opened for a participant, besides its own root, which its `cwd`
  * names. The room's record and log stay under the
  * room's own root; the boot sweep reads every room's record before it calls
@@ -185,9 +185,6 @@ interface RoomDeps {
   /** Gets what each real session of a registry agent said: its models and
    *  its login state (M9-4, `core/check.ts`). The daemon saves it. */
   noteSession?: (agent: string, seen: Seen) => void;
-  /** Where an add with no `cwd` gets an empty folder of its own (M11-2),
-   *  instead of the room's folder. The hall sets it. */
-  scratchDir?: string;
   /** Opens a participant's own folder for this room (M11-2): the project's
    *  links, then `openWorktrees`. `restoring` opens without links rather
    *  than throwing. Without it, a folder opens with no links. A folder is
@@ -293,7 +290,6 @@ async function buildRoom(
     roomNotice,
     log = (line) => console.error(line),
     noteSession,
-    scratchDir,
   }: RoomDeps,
   meta: RoomMeta,
   places: Places,
@@ -525,7 +521,6 @@ async function buildRoom(
     bus,
     permissions,
     places,
-    ...(scratchDir !== undefined && { scratchDir }),
     notices: () => roomNotices,
     onNotice: onRoomNotice,
     stderrLog: stderrFor,

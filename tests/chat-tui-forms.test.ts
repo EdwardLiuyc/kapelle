@@ -28,6 +28,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   API_VERSION,
+  type ChatDto,
   type HarnessesReply,
   type ParticipantDto,
   type RoomListEntry,
@@ -482,9 +483,9 @@ test("kapelle chat with no rooms refuses /add on the status line, and leave in t
   assert.equal(await screen.exited, 0, screen.out());
 });
 
-// --- chats: the hidden hall (M11-1) -----------------------------------------
+// --- chats (M11-1, M11-15) ----------------------------------------------------
 
-test("the sidebar shows rooms, then chats, with no hall row; a chat refuses a bare message, /add, /title, /cap and /config (M11-1)", {
+test("the sidebar shows rooms, then live chats; a removed chat never shows; a chat takes a bare message and refuses /add, /title, /cap and /config (M11-15)", {
   skip: noPty,
 }, async (t) => {
   const runtime = await tempDir(t);
@@ -495,19 +496,25 @@ test("the sidebar shows rooms, then chats, with no hall row; a chat refuses a ba
     title: "work",
   });
   assert.equal(work.status, 201, work.body.error?.message);
-  const ann = await api(d, "POST", "/rooms/hall/agents", {
-    cmd: REMEMBER,
-    name: "ann",
-  });
-  assert.equal(ann.status, 201, JSON.stringify(ann.body));
-  const before = await api<RoomReply>(d, "GET", "/rooms/hall");
+  for (const name of ["ann", "zed"]) {
+    const r = await api<ChatDto>(d, "POST", "/chats", { cmd: REMEMBER, name });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    if (name !== "zed") continue;
+    // zed says something, then goes: its log must never load.
+    await api(d, "POST", `/chats/${r.body.id}/messages`, { text: "zzz" });
+    await until("zed idle", async () => {
+      const got = await api<ChatDto>(d, "GET", `/chats/${r.body.id}`);
+      return got.body.agent.status === "idle";
+    });
+    assert.equal((await api(d, "DELETE", `/chats/${r.body.id}`)).status, 200);
+  }
   const screen = await ptyScreen(
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
     "○ ann",
   );
-  // The first room is the landing view, as before the hall.
+  // The first room is the landing view.
   await screen.seen(`room ${work.body.id}`);
   const side = [...screenRows(screen.out()).values()].map((row) =>
     row.slice(0, 32),
@@ -529,10 +536,10 @@ test("the sidebar shows rooms, then chats, with no hall row; a chat refuses a ba
   // a scratch folder of its own, so no shared-folder notice.
   await screen.press("\x1b[1;3B", "@ann");
   // Remove the prefill but leave a space, so the editor does not put it
-  // back on empty: a bare message is refused before the request.
+  // back on empty: a chat's one agent needs no @name (M11-15).
   await screen.press(
     "\x01\x1b[3~\x1b[3~\x1b[3~\x1b[3~hi\r",
-    "the hall has no orchestrator: start with @name (@ann)",
+    "previous: (none)",
   );
   await screen.press(
     "\x15/add\r",
@@ -545,18 +552,12 @@ test("the sidebar shows rooms, then chats, with no hall row; a chat refuses a ba
   await screen.press("\x15/cap 41\r", "a chat is no room: /cap needs a room");
   await screen.press(
     "\x15/config\r",
-    "the hall has no project config: attach a room",
+    "/config edits a room's project config: open a room first",
   );
   screen.child.stdin.write(LEAVE);
-  await screen.seen("left the chat");
+  await screen.seen("left the chat; rejoin with: kapelle chat attach @ann");
   assert.equal(await screen.exited, 0, screen.out());
-  const hall = await api<RoomReply>(d, "GET", "/rooms/hall");
-  assert.equal(hall.body.title, before.body.title);
-  // The refused /cap left the default cap below this raise.
-  const raised = await api<RoomReply>(d, "PATCH", "/rooms/hall", {
-    turnCap: 41,
-  });
-  assert.equal(raised.status, 200, JSON.stringify(raised.body));
+  assert.doesNotMatch(screen.out(), /zed|zzz/);
 });
 
 test("/chat in a room's view starts a chat and opens it; the menu has new chat, and a chat's menu no room rows (M11-1)", {
@@ -571,15 +572,16 @@ test("/chat in a room's view starts a chat and opens it; the menu has new chat, 
   );
   // The new chat is open: its @name is in the composer.
   await seen("@bob");
-  const hall = await api<RoomReply>(d, "GET", "/rooms/hall");
-  assert.deepEqual(
-    hall.body.participants.map((p) => p.name),
-    ["bob"],
-  );
+  const names = async () =>
+    (await api<ChatDto[]>(d, "GET", "/chats")).body.map((c) => c.agent.name);
+  assert.deepEqual(await names(), ["bob"]);
   await press("\x0f", "new chat …");
   const menu = [...screenRows(out()).values()].join("\n");
-  assert.doesNotMatch(menu, /add agent|rename room|dismiss room|delete room/);
-  // The menu form starts another hall chat, and opens it.
+  assert.doesNotMatch(
+    menu,
+    /add agent|rename room|dismiss room|delete room|role ·|config …/,
+  );
+  // The menu form starts another chat, and opens it.
   await press("new chat\r", "start");
   await press(`${DOWN}\r`, "> ");
   await press(`${REMEMBER}\r`, "Enter/Space");
@@ -589,16 +591,13 @@ test("/chat in a room's view starts a chat and opens it; the menu has new chat, 
   await press(`\x15${ownRepo}\r`, ownRepo);
   await press(`${DOWN}\r`, "started a chat with carol");
   await seen("@carol");
-  const both = await api<RoomReply>(d, "GET", "/rooms/hall");
-  assert.deepEqual(
-    both.body.participants.map((p) => p.name),
-    ["bob", "carol"],
-  );
-  const carol = both.body.participants.find((p) => p.name === "carol");
+  assert.deepEqual(await names(), ["bob", "carol"]);
+  const chats = await api<ChatDto[]>(d, "GET", "/chats");
+  const carol = chats.body.find((c) => c.agent.name === "carol");
   assert.ok(carol);
   assert.equal(
-    carol.worktree,
-    join(stateDirFor(ownRepo), "wt", "hall", carol.id),
+    carol.agent.worktree,
+    join(stateDirFor(ownRepo), "wt", carol.id, carol.agent.id),
     "the chat form sent its own folder",
   );
   await press(LEAVE, "left the chat");
@@ -1314,7 +1313,7 @@ test("the new-room form lists only the measured harnesses the daemon found ready
               { id: "lab-gone", measured: true, state: "not_installed" },
               { id: "lab-old", measured: true },
             ]
-          : req.url === "/rooms"
+          : req.url === "/rooms" || req.url === "/chats"
             ? []
             : undefined;
     res.writeHead(body ? 200 : 404, { "content-type": "application/json" });
@@ -1383,7 +1382,7 @@ test("the new-room form's model row lists the harness's saved models, or is a te
                   ],
                 },
               ]
-            : req.url === "/rooms"
+            : req.url === "/rooms" || req.url === "/chats"
               ? []
               : undefined;
       res.writeHead(body ? 200 : 404, { "content-type": "application/json" });
@@ -1495,6 +1494,11 @@ test("the add-agent form lists the harness's models, or uses a text box when it 
       if (req.url === "/version") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ apiVersion: API_VERSION }));
+        return;
+      }
+      if (req.url === "/chats") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end("[]");
         return;
       }
       if (req.url === "/harnesses") {
@@ -1808,6 +1812,7 @@ test("the status line shows a revived level before the first turn ends (#510)", 
       res.end(JSON.stringify(body));
     };
     if (req.url === "/version") return json({ apiVersion: API_VERSION });
+    if (req.url === "/chats") return json([]);
     if (req.url === "/rooms") {
       return json([
         {

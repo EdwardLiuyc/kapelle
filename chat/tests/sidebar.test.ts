@@ -7,11 +7,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import type { Diff, RoomDto, RoomEventLine } from "../../client/contract.ts";
+import type {
+  ChatEventLine,
+  Diff,
+  RoomDto,
+  RoomEventLine,
+} from "../../client/contract.ts";
 import type { FileChange } from "../../client/diff.ts";
 import {
   applyLine,
   applyStatus,
+  newChatState,
   newRoomState,
   type RoomState,
   seen,
@@ -58,6 +64,45 @@ const roomsOf = (state: RoomState, status = "active") =>
     ],
   ]);
 
+/** A chat whose one agent is `p-<name>`, with these lines applied
+ *  (M11-15). */
+const chatOf = (
+  id: string,
+  name: string,
+  ...updates: ChatEventLine["update"][]
+): [string, Followed] => {
+  const agent = `p-${name}`;
+  const state = newChatState(agent);
+  const all: ChatEventLine["update"][] = [
+    {
+      sessionUpdate: "_client_participant_added",
+      name,
+      harness: "pi",
+      mode: "auto",
+    } as ChatEventLine["update"],
+    ...updates,
+  ];
+  for (const [i, update] of all.entries()) {
+    applyLine(state, {
+      seq: i + 1,
+      at: "2026-10-11T09:00:00Z",
+      chatId: id,
+      update,
+    });
+  }
+  return [
+    id,
+    { chat: { id, agent: { id: agent, name } }, state } as unknown as Followed,
+  ];
+};
+
+const asks = (question: string): ChatEventLine["update"] => ({
+  sessionUpdate: "_client_permission_queued",
+  id: question,
+  kind: "edit",
+  title: "Write x",
+});
+
 /** The sidebar's rows without their SGR codes. */
 const rowsOf = (
   rooms: ReadonlyMap<string, Followed>,
@@ -73,55 +118,23 @@ const rowsOf = (
   return sidebar.render(32).map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""));
 };
 
-test("chats follow the rooms under their own title, with no hall row (M11-1)", () => {
+test("chats follow the rooms under their own title (M11-1, M11-15)", () => {
   const { state, add } = mk();
   add("p-ann", "ann", "claude");
-  const hall = newRoomState();
-  applyLine(hall, {
-    seq: 1,
-    at: "2026-10-11T09:00:00Z",
-    roomId: "hall",
-    participantId: "p-bob",
-    update: {
-      sessionUpdate: "_client_participant_added",
-      name: "bob",
-      harness: "pi",
-      mode: "auto",
-    } as RoomEventLine["update"],
-  });
-  const both = new Map([
-    ...roomsOf(state),
-    [
-      "hall",
-      {
-        entry: { id: "hall", cwd: "/state/hall", status: "active", hall: true },
-        state: hall,
-      } as unknown as Followed,
-    ],
-  ]);
+  const both = new Map([...roomsOf(state), chatOf("chat-b", "bob")]);
   const text = rowsOf(both).slice(0, 7).join("\n");
   assert.match(text, /^── rooms ─+ « │\n/);
   assert.match(text, /○ kapelle app/);
   assert.match(text, /○ ann +│\n {6}claude +│\n── chats ─+ │\n/);
   // A chat is a top-level row: its name starts where a room's does.
   assert.match(text, /\n {2}○ bob +│\n {4}pi +│/);
-  assert.doesNotMatch(text, /hall/);
   // With no room, the chats' title carries «.
-  const only = new Map([...both].filter(([id]) => id === "hall"));
+  const only = new Map([chatOf("chat-b", "bob")]);
   assert.match(rowsOf(only, { roomId: "" })[0] ?? "", /^── chats ─+ « │/);
 });
 
-test("an empty hall hides both empty sections (M11-1)", () => {
-  const hall = new Map([
-    [
-      "hall",
-      {
-        entry: { id: "hall", cwd: "/state/hall", status: "active", hall: true },
-        state: newRoomState(),
-      } as unknown as Followed,
-    ],
-  ]);
-  const text = rowsOf(hall, { roomId: "" }).join("\n");
+test("no room and no chat hides both empty sections (M11-1)", () => {
+  const text = rowsOf(new Map(), { roomId: "" }).join("\n");
   assert.doesNotMatch(text, /rooms|chats|«/);
 });
 
@@ -134,29 +147,11 @@ test("attention counts rooms and chats apart (M11-1)", () => {
     kind: "edit",
     title: "Write x",
   });
-  const hall = mk();
-  hall.add("p-one", "one");
-  hall.add("p-two", "two");
-  for (const [id, question] of [
-    ["p-one", "q-one"],
-    ["p-two", "q-two"],
-  ] as const) {
-    hall.line(id, {
-      sessionUpdate: "_client_permission_queued",
-      id: question,
-      kind: "edit",
-      title: "Write x",
-    });
-  }
   const all = new Map([
     ...roomsOf(normal.state),
-    [
-      "hall",
-      {
-        entry: { id: "hall", cwd: "/state/hall", status: "active", hall: true },
-        state: hall.state,
-      } as unknown as Followed,
-    ],
+    chatOf("chat-1", "one", asks("q-one")),
+    chatOf("chat-2", "two", asks("q-two")),
+    chatOf("chat-3", "three"),
   ]);
   assert.deepEqual(attentionCounts(all), { rooms: 1, chats: 2 });
 });
@@ -356,28 +351,14 @@ test("the strip shows the open room's mark", () => {
   assert.equal(stripAt("r1", paused.state), "»‖");
 });
 
-test("the strip shows the open chat's mark, not another hall chat's (M11-1)", () => {
-  const { state, line, add } = mk();
-  add("p-ann", "ann");
-  add("p-bob", "bob");
-  line("p-bob", {
-    sessionUpdate: "_client_permission_queued",
-    id: "q-bob",
-    kind: "edit",
-    title: "Write x",
-  });
-  const hall = new Map([
-    [
-      "hall",
-      {
-        entry: { id: "hall", cwd: "/state/hall", status: "active", hall: true },
-        state,
-      } as unknown as Followed,
-    ],
+test("the strip shows the open chat's mark, not another chat's (M11-1)", () => {
+  const chats = new Map([
+    chatOf("chat-a", "ann"),
+    chatOf("chat-b", "bob", asks("q-bob")),
   ]);
   const { strip } = sidebarParts({
-    rooms: hall,
-    view: () => ({ roomId: "hall", participantId: "p-ann" }),
+    rooms: chats,
+    view: () => ({ roomId: "chat-a", participantId: "p-ann" }),
     toggle() {},
     open() {},
   });

@@ -544,6 +544,24 @@ test("each menu row shows its slash command on the right (M7-5)", () => {
   }
 });
 
+test("a chat's menu says /remove removes the chat, and has no room rows (M11-15)", () => {
+  const ann = followed("chat-a", "", ["ann"]);
+  const chat = {
+    chat: { id: "chat-a", agent: { id: "p-ann", name: "ann" } },
+    state: ann.state,
+  } as unknown as Followed;
+  const box = makeBox(NO_DAEMON_YET, {
+    rooms: new Map([["chat-a", chat]]),
+    view: { roomId: "chat-a", participantId: "p-ann" },
+  });
+  box.menu();
+  const rows = shownOf(box);
+  assertCommandRight(rows, "remove chat", "/remove");
+  assert.doesNotMatch(rows, /remove ann|role ·|fast-forward/);
+  type(box, "config");
+  assert.doesNotMatch(shownOf(box), /config …/);
+});
+
 test("typed letters narrow the menu, Backspace widens it, and Enter runs the top row (M7-5)", () => {
   const box = makeBox(NO_DAEMON_YET, {
     rooms: twoRooms(),

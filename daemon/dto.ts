@@ -29,7 +29,6 @@ import type {
 } from "../client/contract.ts";
 import type { Chat, ChatRecord } from "../core/chat.ts";
 import type { projectConfigView } from "../core/config.ts";
-import { HALL_ID } from "../core/ids.ts";
 import type {
   PendingDecision as CorePendingDecision,
   SettledDecision as CoreSettledDecision,
@@ -398,7 +397,6 @@ export function toRoomDto(state: RoomState, room: Room): RoomDto {
     participants: room.participants.map(toParticipantDto),
   };
   if (state.title !== undefined) dto.title = state.title;
-  if (state.id === HALL_ID) dto.hall = true;
   return dto;
 }
 
@@ -434,7 +432,6 @@ function listEntry<P extends Pick<Participant, "id" | "name" | "role">>(
     })),
   };
   if (state.title !== undefined) entry.title = state.title;
-  if (state.id === HALL_ID) entry.hall = true;
   return entry;
 }
 

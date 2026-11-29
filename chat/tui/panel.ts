@@ -42,7 +42,7 @@ import {
 } from "@earendil-works/pi-tui";
 import {
   ADD_IN_CHAT,
-  HALL_NO_CONFIG,
+  CHAT_NO_CONFIG,
   HELP,
   levelLines,
   loopCommand,
@@ -72,7 +72,12 @@ import {
 } from "../../client/folder.ts";
 import { listRecipes, loopFolders } from "../../client/loop.ts";
 import { nameOf, printable, roster } from "../../client/room.ts";
-import type { Followed } from "../../client/roomset.ts";
+import {
+  type Followed,
+  isChat,
+  labelOf,
+  placeOf,
+} from "../../client/roomset.ts";
 import {
   findAgain,
   installAgents,
@@ -461,6 +466,12 @@ function panelParts({
     return input;
   };
 
+  /** Where the open view's agent commands go: its room, or its chat. */
+  const placeNow = () => {
+    const r = rooms.get(view().roomId);
+    return r ? placeOf(r) : { roomId: view().roomId };
+  };
+
   /** `@name /model` (M9-6): the live session's models, the cursor on the
    *  one in use, then `other model…` to type one; a text box when it lists
    *  none. The change goes through `run`, as `/mode` does. */
@@ -468,9 +479,9 @@ function panelParts({
     who: { id: string; name: string },
     back: () => void = hidePanel,
   ) => {
-    const roomId = view().roomId;
+    const place = placeNow();
     await fresh();
-    const r = await participantNow(d, roomId, who.id).catch(() => undefined);
+    const r = await participantNow(d, place, who.id).catch(() => undefined);
     if (!r?.ok) {
       say(`! ${r ? r.message : NO_DAEMON}`);
       setStatus();
@@ -510,9 +521,9 @@ function panelParts({
    *  typed command opens it, never the menu (decided 2026-11-18, #508), so
    *  no panel is open before it and Esc closes it. */
   const pickLevel = async (who: { id: string; name: string }) => {
-    const roomId = view().roomId;
+    const place = placeNow();
     await fresh();
-    const r = await participantNow(d, roomId, who.id).catch(() => undefined);
+    const r = await participantNow(d, place, who.id).catch(() => undefined);
     if (!r?.ok) {
       say(`! ${r ? r.message : NO_DAEMON}`);
       setStatus();
@@ -778,27 +789,34 @@ function panelParts({
         // The value is in the label: the right column holds the command.
         row("mode", `mode · ${p.mode}`, "/mode"),
         row("model", "model …", "/model"),
-        row("role", `role · ${p.role ?? "none"}`, "/role"),
+      );
+      // A chat has no roles (M11-15).
+      if (r && !isChat(r)) {
+        items.push(row("role", `role · ${p.role ?? "none"}`, "/role"));
+      }
+      items.push(
         row("rename", "rename …", "/rename"),
         row("diff", "view changes", "/diff"),
       );
       if (forwardable) {
         items.push(row("forward", "fast-forward from …", "/ff"));
       }
-      items.push(row("remove", `remove ${p.name}`, "/remove"));
+      // In a chat, `/remove` removes the whole chat.
+      const removes = r && isChat(r) ? "remove chat" : `remove ${p.name}`;
+      items.push(row("remove", removes, "/remove"));
     } else if (r && roster(r.state).length > 0) {
       items.push({ value: "agent", label: "agent …" });
     }
     // A chat is no room (M11-1): `/chat` adds an agent, from any view.
-    if (r && !r.entry.hall) {
+    if (r && !isChat(r)) {
       items.push(row("add", "add agent …", "/add"));
       items.push(row("title", "rename room …", "/title"));
     }
     items.push(row("new", "new room …", "/new"));
     items.push(row("chat", "new chat …", "/chat"));
     items.push(row("loop", "loop …", "/loop"));
-    // The daemon keeps the hall (M11-1): it refuses both.
-    if (r && !r.entry.hall) {
+    // A chat's `/remove` removes it (M11-15).
+    if (r && !isChat(r)) {
       items.push(row("dismiss", "dismiss room", "/dismiss"));
       items.push(row("delete", "delete room …", "/delete"));
     }
@@ -808,24 +826,25 @@ function panelParts({
     opens.forEach((v, i) => {
       const f = rooms.get(v.roomId);
       if (!f) return;
-      const room = f.entry.title ?? f.entry.id;
+      const room = labelOf(f);
       items.push(
         v.participantId
           ? {
               value: `>${i}`,
               label: `open @${nameOf(f.state, v.participantId)}`,
-              description: f.entry.hall ? "chat" : room,
+              description: isChat(f) ? "chat" : room,
             }
           : { value: `>${i}`, label: `open ${room}` },
       );
     });
     items.push(row("help", "help", "/help"));
-    // After help, so the rows above keep their place (M10-5).
-    items.push(row("config", "config …", "/config"));
+    // After help, so the rows above keep their place (M10-5). A chat
+    // refuses `/config`, so its menu has no row for it.
+    if (!r || !isChat(r)) items.push(row("config", "config …", "/config"));
     items.push(row("leave", "leave", "/leave"));
     let title = "menu";
     if (p) title = `${p.name} · ${p.harness}${p.role ? ` · ${p.role}` : ""}`;
-    else if (r) title = r.entry.title ?? r.entry.id;
+    else if (r) title = labelOf(r);
     const self = () => openMenu(pid, back);
     pickList(
       title,
@@ -864,7 +883,7 @@ function panelParts({
       deleteRoom();
       return;
     }
-    if (value === "title" && r) {
+    if (value === "title" && r && !isChat(r)) {
       const input = textBox(r.entry.title ?? "");
       // An empty title is the daemon's refusal, shown in the pop-up.
       input.onSubmit = (title) =>
@@ -1237,7 +1256,7 @@ function panelParts({
 
   const addForm = (back: () => void = hidePanel) => {
     const r = rooms.get(view().roomId);
-    if (!r || r.entry.hall) {
+    if (!r || isChat(r)) {
       say(`! ${r ? ADD_IN_CHAT : "no room: open one first"}`);
       return setStatus();
     }
@@ -1299,7 +1318,7 @@ function panelParts({
   const ownFolder = (typed: string | undefined) =>
     typed ? (folder(typed) ?? null) : undefined;
 
-  /** A new chat (M11-1): an agent in the hidden hall, from any view. */
+  /** A new chat (M11-1, M11-15): `POST /chats`, from any view. */
   const chatForm = (back: () => void = hidePanel) =>
     form(
       "new chat",
@@ -1483,14 +1502,14 @@ function panelParts({
 
   /**
    * `/config` (M10-5): the project config of the room on screen, or of the
-   * folder the chat started in when no room is open. A hall chat has no
-   * project (M11-1), so it refuses as the piped screen does. Each row is the
+   * folder the chat screen started in when no room is open. A chat refuses
+   * it, as `parseChatCommand` does. Each row is the
    * file's value, and Enter edits it; the save row sends only the changed
    * keys. A safe invalid file opens with its refusal above the rows and
    * saves through `PUT /config`, so the whole invalid file is replaced.
    */
   const configForm = async (back: () => void = hidePanel): Promise<void> => {
-    const open = rooms.get(view().roomId)?.entry;
+    const open = rooms.get(view().roomId);
     const opening = panelGeneration;
     const fail = (text: string) => {
       if (panel) {
@@ -1501,8 +1520,8 @@ function panelParts({
         setStatus();
       }
     };
-    if (open?.hall) return fail(HALL_NO_CONFIG);
-    const cwd = open?.cwd ?? folder();
+    if (open && isChat(open)) return fail(CHAT_NO_CONFIG);
+    const cwd = open ? open.entry.cwd : folder();
     if (!cwd) return fail(FOLDER_GONE);
     await fresh();
     if (panelGeneration !== opening) return;
