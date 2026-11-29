@@ -3095,7 +3095,7 @@ cancels the turn. Until #240 lands, the last tool title is often a plain label s
 the open room. A question or a stall gets a row from any room, and a click opens it, as
 the banner does today. At most four rows, then `+n more`.
 **The tick.** The spinner and timer redraw once a second while an activity row shows a
-busy agent, or while a harness-start note is working (#591). With neither, no tick.
+busy agent, or while a harness-start note shows (#591). With neither, no tick.
 **Reducer.** `client/room.ts` also keeps, per participant: the turn's start (the `at` of
 its `_client_user_message`), a `thinking` flag (set by `agent_thought_chunk`, with no
 text kept), and its last `usage_update`. The flag clears on an `agent_message_chunk`, a
@@ -3121,11 +3121,11 @@ limits on these numbers:
 reusing the first colour, and a colour kept after a remove; no colour code with
 `NO_COLOR`, and inverse kept; the activity rules (busy for the open room only, waits from
 any room, four rows then `+n more`); a tick while an agent is busy or a harness-start
-note is working; the footer at 60, 100 and 160 columns, with no `ctx` for `used: 0` and
-no cost for `0`; and the reducer's
-turn start, thinking flag (a `usage_update` does not clear it), usage and each entry's
-`at`. Thinking text is never drawn. The #242 layout test still passes. §M0-1 gets a
-dated note that claude and pi send `agent_thought_chunk`; its old measurement stays.
+note shows; the footer at 60, 100 and 160 columns, with no `ctx` for `used: 0` and no
+cost for `0`; and the reducer's turn start, thinking flag (a `usage_update` does not
+clear it), usage and each entry's `at`. Thinking text is never drawn. The #242 layout
+test still passes. §M0-1 gets a dated note that claude and pi send
+`agent_thought_chunk`; its old measurement stays.
 **Decided 2026-10-09:** colour by join order, not by a hash (two agents in a small room
 could share one) and not by harness (two claude agents would look the same). A busy row
 only for the open room, so many busy rooms do not fill the screen; a wait from anywhere,

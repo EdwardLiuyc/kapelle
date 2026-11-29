@@ -575,36 +575,43 @@ export function clock(ms: number) {
   return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
 }
 
-/** The name in a harness-start note: the typed one, else `agent` (D1). */
+/** The typed text a note draws, at the daemon's name limit (D1, #591). */
+const NOTE_TEXT_COLUMNS = 32;
+const shortText = (text: string) =>
+  truncateToWidth(printable(text), NOTE_TEXT_COLUMNS, "…");
 const noteName = (name: string | undefined) =>
-  printable(name?.trim() || "agent");
+  shortText(name?.trim() || "agent");
 
-/**
- * The status line while a command waits for a harness (#591), or undefined for
- * a command that starts none. The spinner and clock are the M7 helpers above.
- */
-export function workingText(c: RouteCommand, ms: number): string | undefined {
-  let text: string | undefined;
+/** The note's text for a command that waits for a harness (#591). */
+const noteText = (c: RouteCommand): string | undefined => {
   switch (c.verb) {
     case "add":
-      text = `adding ${noteName(c.agent.name)}: starting its harness…`;
-      break;
+      return `adding ${noteName(c.agent.name)}: starting its harness…`;
     case "chat":
-      text = `starting a chat with ${noteName(c.agent.name)}: starting its harness…`;
-      break;
+      return `starting a chat with ${noteName(c.agent.name)}: starting its harness…`;
     case "new": {
       const agent = c.body.agents?.[0];
-      if (!agent) return undefined;
-      text = `opening a room with ${noteName(agent.name)}: starting its harness…`;
-      break;
+      return agent
+        ? `opening a room with ${noteName(agent.name)}: starting its harness…`
+        : undefined;
     }
     case "loop":
-      text = `starting loop ${printable(c.recipe)}: starting ${noteName(c.body.agents?.[0]?.name)}'s harness…`;
-      break;
+      return `starting loop ${shortText(c.recipe)}: starting ${noteName(c.body.agents?.[0]?.name)}'s harness…`;
     default:
       return undefined;
   }
-  return `${spin(ms)} ${text} ${clock(ms)}`;
+};
+
+/** Whether a command starts a harness, and so gets the working note. */
+export const startsHarness = (c: RouteCommand) => noteText(c) !== undefined;
+
+/**
+ * The status line while a command waits for a harness (#591). The spinner and
+ * clock are the M7 helpers above.
+ */
+export function workingText(c: RouteCommand, ms: number): string | undefined {
+  const text = noteText(c);
+  return text ? `${spin(ms)} ${text} ${clock(ms)}` : undefined;
 }
 
 /**

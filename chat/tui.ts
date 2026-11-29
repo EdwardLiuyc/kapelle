@@ -158,6 +158,7 @@ import {
   renamed,
   seenIn,
   shows,
+  startsHarness,
   statusTarget,
   step,
   ticks,
@@ -476,7 +477,8 @@ function chatTui(
     },
     invalidate: () => statusText.invalidate(),
   };
-  /** The route that is waiting for a harness (#591), and when it was sent. */
+  /** The route that is waiting for a harness (#591), and when it was sent.
+   *  One slot: `run`'s busy guard lets one command through at a time. */
   let working: { command: RouteCommand; startedAt: number } | undefined;
   /** The once-a-second redraw (M7-1): an activity row with a busy agent,
    *  a busy agent's sidebar timer in any room while the sidebar is shown
@@ -1606,8 +1608,8 @@ function chatTui(
         setStatus();
       }
       if (c.verb === "delete" && roomId) set.retain(roomId);
-      const note = workingText(c, 0);
-      if (note) {
+      if (startsHarness(c)) {
+        flash = "";
         working = { command: c, startedAt: Date.now() };
         setStatus();
       }
@@ -1620,11 +1622,12 @@ function chatTui(
             : await runCommand(d, roomId || undefined, c);
       } catch {
         // A restart: the screen waits for the daemon (M6-7d).
+        working = undefined;
         flash = `! ${NO_DAEMON}`;
-        if (!note) setStatus();
+        setStatus();
         return false;
       } finally {
-        if (note) {
+        if (working) {
           working = undefined;
           setStatus();
         }

@@ -1,6 +1,6 @@
 /**
  * What the full-screen chat shows — `chat/view.ts`, story M4-10 (#210).
- * One test per rule the story names.
+ * One test per rule the story names, plus the harness-start note (#591).
  */
 
 import assert from "node:assert/strict";
@@ -49,6 +49,7 @@ import {
   runText,
   seenIn,
   shows,
+  startsHarness,
   statusTarget,
   step,
   ticks,
@@ -736,6 +737,7 @@ test("a harness-start note names the command, falling back to agent (#591)", () 
     verb: "add",
     agent: { agent: "claude", name: "ann" },
   } satisfies RouteCommand;
+  assert.equal(startsHarness(add), true);
   assert.equal(workingText(add, 0), "◐ adding ann: starting its harness… 0s");
   assert.equal(
     workingText(add, 1000),
@@ -787,13 +789,36 @@ test("a harness-start note names the command, falling back to agent (#591)", () 
     "◐ adding agent: starting its harness… 0s",
     "an unnamed command is agent, not the daemon's derived label",
   );
+  const long = workingText(
+    {
+      verb: "add",
+      agent: { agent: "claude", name: "a".repeat(200) },
+    } satisfies RouteCommand,
+    0,
+  );
+  assert.ok(long);
+  const shown = long.slice(
+    long.indexOf("adding ") + "adding ".length,
+    long.indexOf(": starting"),
+  );
+  assert.ok(
+    visibleWidth(shown) <= 32 && shown.includes("…"),
+    "a typed name is capped at the daemon's 32-column limit",
+  );
+  const empty = {
+    verb: "new",
+    body: { cwd: "/tmp", agents: [] },
+  } satisfies RouteCommand;
+  assert.equal(startsHarness(empty), false);
   assert.equal(
-    workingText({ verb: "new", body: { cwd: "/tmp", agents: [] } }, 0),
+    workingText(empty, 0),
     undefined,
     "an empty room starts no harness",
   );
+  const title = { verb: "title", title: "x" } satisfies RouteCommand;
+  assert.equal(startsHarness(title), false);
   assert.equal(
-    workingText({ verb: "title", title: "x" }, 0),
+    workingText(title, 0),
     undefined,
     "a command that starts no harness has no note",
   );

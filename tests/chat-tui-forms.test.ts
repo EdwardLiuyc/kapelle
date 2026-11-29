@@ -1,8 +1,8 @@
 /**
  * The full-screen chat's pop-ups on a real terminal through `script(1)`:
  * the menu, the forms, the typed room commands (M4-5), status-line refreshes,
- * a fast-forward's preview, a delete seen by a second screen (#511), and the
- * setup list (M9-3) with its install (M9-3b).
+ * the harness-start note (#591), a fast-forward's preview, a delete seen by a
+ * second screen (#511), and the setup list (M9-3) with its install (M9-3b).
  *
  * Each daemon gets its own `XDG_RUNTIME_DIR` **and `XDG_STATE_HOME`**, so no
  * test ever meets another test's `daemon.json` or `repos.json` — or the
