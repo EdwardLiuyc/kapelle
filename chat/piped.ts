@@ -588,8 +588,11 @@ async function showArchive(
   const state = newChatState(archived.id);
   const printer = makePrinter(state);
   let opened = false;
+  /** What cut the stream, for the error. */
+  let cause = "";
   const connect: Connect = async (_after, signal) => {
-    if (opened) throw new StreamClosed("the archive's stream was cut");
+    if (opened)
+      throw new StreamClosed(`the archive's stream was cut: ${cause}`);
     opened = true;
     try {
       return await request(
@@ -601,7 +604,10 @@ async function showArchive(
       throw new StreamClosed((err as Error).message);
     }
   };
-  for await (const line of followEvents<ChatEventLine>(connect)) {
+  const onRetry = (err: unknown) => {
+    cause ||= (err as Error).message;
+  };
+  for await (const line of followEvents<ChatEventLine>(connect, { onRetry })) {
     const e = applyLine(state, line);
     if (e) printer.show(e);
   }

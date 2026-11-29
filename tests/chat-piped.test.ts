@@ -417,19 +417,21 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
 
   const a = archive.body.find((x) => x.id === ann);
   assert.ok(a, JSON.stringify(archive.body));
-  const notice = a.notices[0];
-  assert.ok(notice, "the kept scratch folder left a notice");
+  assert.ok(a.notices.length > 0, "the kept scratch folder left a notice");
   const shown = await run("archive", "show", ann);
   assert.equal(shown.code, 0, shown.stderr);
+  // The header, each notice once, then the thread.
   assert.ok(
-    shown.stdout.startsWith(`ann (${a.harness}) · removed ${a.removedAt}\n`),
+    shown.stdout.startsWith(
+      [
+        `ann (${a.harness}) · removed ${a.removedAt}`,
+        ...a.notices.map((n) => `! ${n.text}`),
+        "you → ann: hi",
+        "ann: previous: (none)",
+      ].join("\n"),
+    ),
     shown.stdout,
   );
-  assert.match(shown.stdout, /you → ann: hi\nann: previous: \(none\)/);
-  const noticeAt = shown.stdout.indexOf(`! ${notice.text}\n`);
-  const threadAt = shown.stdout.indexOf("you → ann: hi\n");
-  assert.notEqual(noticeAt, -1, shown.stdout);
-  assert.ok(noticeAt < threadAt, shown.stdout);
 
   const unknown = "chat-20260101-000000-zzzz";
   for (const args of [["show", unknown], ["show"], ["list", "x"], []]) {
@@ -521,7 +523,8 @@ test("chat.ts archive show treats a cut stream as an error, not a reconnect (M11
     r.stdout,
     "ann (mock-agent) · removed 2026-11-29T00:01:00.000Z [2J\n",
   );
-  assert.equal(r.stderr.trim(), "error: the archive's stream was cut");
+  // The error names what cut the stream.
+  assert.match(r.stderr, /^error: the archive's stream was cut: \S/);
 });
 
 test("chat.ts archive show flushes every notice and a whole large answer (M11-16)", async (t) => {
@@ -614,11 +617,12 @@ test("chat.ts archive show flushes every notice and a whole large answer (M11-16
     r.stdout.includes(thread),
     `stdout had ${r.stdout.length} bytes; the answer alone is ${answer.length}`,
   );
-  const firstNotice = r.stdout.indexOf("! first notice\n");
-  const secondNotice = r.stdout.indexOf("! second notice\n");
-  const reply = r.stdout.indexOf("you → ann: hi\n");
+  // Each notice once, in order, before the thread.
   assert.ok(
-    firstNotice !== -1 && firstNotice < secondNotice && secondNotice < reply,
+    r.stdout.startsWith(
+      `ann (mock-agent) · removed ${archived.removedAt}\n` +
+        "! first notice\n! second notice\nyou → ann: hi\n",
+    ),
     r.stdout.slice(0, 200),
   );
 });

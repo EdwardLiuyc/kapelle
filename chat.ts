@@ -8,10 +8,8 @@
  *
  * **The entry only** (M4-7): the arguments, the `new`, `attach`, `list`,
  * `dismiss`, `scratch` and `archive` verbs, and which screen to open. The
- * screens are in
- * `chat/`:
- * `chat/tui.ts` on a terminal, `chat/piped.ts` on a pipe, and what both use
- * in `chat/common.ts`.
+ * screens are in `chat/`: `chat/tui.ts` on a terminal, `chat/piped.ts` on
+ * a pipe, and what both use in `chat/common.ts`.
  *
  * **A front end, not part of the daemon.** It speaks HTTP to `daemon.ts` and
  * nothing else, so anything it can do, a bridge to another chat app can do
