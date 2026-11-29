@@ -34,7 +34,6 @@ const ROOM_KEYS = new Set(
     updatedAt: 0,
     status: 0,
     seq: 0,
-    hall: 0,
     participants: 0,
   } satisfies Record<keyof RoomDto, 0>),
 );
@@ -67,7 +66,6 @@ const LIST_KEYS = new Set(
     title: 0,
     status: 0,
     updatedAt: 0,
-    hall: 0,
     participants: 0,
   } satisfies Record<keyof RoomListEntry, 0>),
 );
@@ -108,8 +106,6 @@ test("an empty room and a room with one agent round-trip through GET /rooms/:id"
   });
   assert.equal(starter.status, 201, JSON.stringify(starter.body));
   assert.equal(starter.body.title, undefined, "no title, no key");
-  assert.equal(empty.body.hall, undefined, "no hall key on another room");
-  assert.equal(starter.body.hall, undefined, "no hall key on another room");
   const [alice] = starter.body.participants;
   assert.ok(alice);
   assert.match(alice.id, /^p-[0-9a-z]{8}$/);
@@ -144,7 +140,6 @@ test("an empty room and a room with one agent round-trip through GET /rooms/:id"
   assert.equal(list.status, 200);
   for (const entry of list.body) {
     assertKeys(entry, LIST_KEYS, "list entry");
-    assert.equal(entry.hall, undefined);
   }
   assert.deepEqual(
     list.body.map((r) => [r.id, r.participants]),

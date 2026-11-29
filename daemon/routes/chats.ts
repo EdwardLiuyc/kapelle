@@ -2,7 +2,8 @@
  * The chat routes (M11-13): `/chats`, each chat, its messages, cancel, diff
  * and stream, the chats' scratch folders, and the archive, read only. It also
  * owns the daemon's one list of chats and the boot's restore of it. A chat
- * itself is `core/chat.ts`. The old hall stays a room until M11-15.
+ * itself is `core/chat.ts`. The screens use it since M11-15, when the old
+ * hall room went.
  *
  * **One list for the whole daemon.** There is no hall record until M11-11,
  * so every chat is in it, in boot order and then in the order they were
@@ -407,7 +408,7 @@ export function chatRoutes({
     await streamLog(log, req, res, gone.signal);
   }
 
-  /** `POST /chats/scratch/clean {"ids": [...]}` — as the hall's (M11-2):
+  /** `POST /chats/scratch/clean {"ids": [...]}` — as M11-2's for the hall:
    *  each named folder no chat owns is removed, each with its own result. */
   async function postScratchClean(req: IncomingMessage, res: ServerResponse) {
     const { ids } = await readBody(req, ["ids"]);

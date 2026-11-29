@@ -4608,6 +4608,12 @@ folder `<stateDir>/hall/`, its record and log in `<stateDir>/repos/hall-<hash>/`
 checkout `wt/hall/p-*` with `git worktree remove`, each branch `kapelle/hall/*` with
 `git branch -D`, and its scratch folders in `<stateDir>/scratch/hall/`.
 `AGENTS.md`'s rows for `client/` and `chat/` change.
+**Decided at pickup 2026-11-29 (#559), with the person:** one PR, in two commits: the
+screens first, then the hall's code and the major version. A chat keeps the commands a
+hall chat had, sent to `/chats`, and needs no `@name`. Chats made elsewhere join on the
+rooms' 5 s poll. `/config` in a chat stays refused. The pipe attaches a chat by `@name`.
+No boot notice names the old hall's folders: `CHANGELOG.md` does. `README.md` and
+`docs/CONFIG.md` change too.
 *Done when* tests cover a TUI start where a removed chat never shows, a new chat, a
 message, a question in a chat, `/add`, `/title` and `/cap` refused in a chat,
 `kapelle chat list`, the pipe by `@name`, `kapelle chat scratch`, each old `/rooms/hall`

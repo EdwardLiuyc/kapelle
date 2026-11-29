@@ -22,6 +22,20 @@ What changed in each version that a user can see. A release writes its section;
 
 ### Changed
 
+- **Breaking:** the hall room is gone, and the API is now 2.0. A chat is one agent with
+  its own record and log; `/chat`, "new chat …", `kapelle chat list`,
+  `kapelle chat attach @name` and `kapelle chat scratch` use chats. A removed chat no
+  longer shows at start. The daemon no longer opens the hall: its agents stop, and none
+  moves to a chat. `/rooms/hall`, the `hall` field, `hall_permanent` and
+  `/rooms/:id/scratch` are removed, with nothing kept for an old client (#559). Remove
+  the old hall by hand, in this order. `<stateDir>` is `~/.local/state/kapelle`, or
+  `$XDG_STATE_HOME/kapelle`:
+  - each checkout `<stateDir>/repos/<name>-<hash>/wt/hall/p-*`, with
+    `git worktree remove <path>` in its repository;
+  - each branch `kapelle/hall/*`, with `git branch -D <branch>` in that repository;
+  - the hall's record and log, `<stateDir>/repos/hall-<hash>/`;
+  - the hall's folder, `<stateDir>/hall/`;
+  - its scratch folders, `<stateDir>/scratch/hall/`.
 - Git 2.36 is now required. Older Git skips worktree cleanup rather than guessing at
   paths (#532).
 - `/config` opens a config file whose content is not valid. It shows the error, and a

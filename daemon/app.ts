@@ -250,7 +250,7 @@ export function createDaemonApp(deps: DaemonDeps) {
     server,
     /** Read every added repository's finished runs back (M2-6). */
     restoreRuns: () => runs.restore(repos),
-    /** The hall, then every added repository's rooms (M6-7a, M11-1). */
+    /** Every added repository's rooms (M6-7a). */
     restoreRooms: roomApp.restore,
     /** Every live chat (M11-13), after the boot sweep. */
     restoreChats: chatApp.restore,

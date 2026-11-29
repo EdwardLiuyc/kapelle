@@ -3912,12 +3912,19 @@ test("the old hall is gone: each /rooms/hall route is 404, and a boot keeps its 
     ["GET", "/rooms/hall/events"],
     ["POST", "/rooms/hall/messages", { text: "hi" }],
     ["POST", "/rooms/hall/agents", { cmd: REMEMBER, name: "ann" }],
+  ] as const) {
+    const r = await api<RoomReply>(d, method, path, body);
+    assert.equal(r.status, 404, `${method} ${path}: ${JSON.stringify(r.body)}`);
+    assert.equal(r.body.error?.code, "room_not_found", `${method} ${path}`);
+  }
+  // The hall's scratch routes went with it: no room has them.
+  for (const [method, path, body] of [
     ["GET", "/rooms/hall/scratch"],
     ["POST", "/rooms/hall/scratch/clean", { ids: ["p-hall0000"] }],
   ] as const) {
     const r = await api<RoomReply>(d, method, path, body);
     assert.equal(r.status, 404, `${method} ${path}: ${JSON.stringify(r.body)}`);
-    assert.equal(r.body.error?.code, "room_not_found", `${method} ${path}`);
+    assert.equal(r.body.error?.code, "no_route", `${method} ${path}`);
   }
   assert.equal(existsSync(kept), true, "no route touched it");
 });

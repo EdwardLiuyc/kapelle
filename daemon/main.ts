@@ -215,7 +215,8 @@ export async function main(): Promise<void> {
     // not, and a question nobody can answer would hang the boot. Without it
     // `sweepStranded` reports and keeps, which is the safe half (#129).
     ask: process.stdin.isTTY ? askBoot : undefined,
-    // A hall agent's checkout is in a repository; its record is in the hall's.
+    // The old hall's checkouts are in repositories; its record is in its own
+    // folder. The daemon no longer opens it (M11-15), but keeps them.
     roomRoots: [hallDir()],
   });
 

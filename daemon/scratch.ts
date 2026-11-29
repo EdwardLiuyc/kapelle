@@ -1,8 +1,8 @@
 /**
- * The kept scratch folders for the hall and chats: list what each holds,
+ * The kept scratch folders for chats: list what each holds,
  * and remove only the folders no live participant owns.
  *
- * The daemon serializes every hall or chat add and remove against a snapshot
+ * The daemon serializes every chat add and remove against a snapshot
  * (list or clean) with its scratch lock (`daemon/rooms.ts`). That is what
  * protects a folder an add has just made before its participant joins the
  * owner's live list. `cleanScratch` checks that list for each id before
