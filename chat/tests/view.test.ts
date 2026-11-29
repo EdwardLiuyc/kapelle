@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import type { RouteCommand } from "../../client/command.ts";
 import type {
   ParticipantDto,
   RoomDto,
@@ -57,6 +58,7 @@ import {
   viewable,
   waiting,
   where,
+  workingText,
 } from "../view.ts";
 
 /** A room whose roster is these names, each id `p-<name>`. `gone` names
@@ -727,6 +729,69 @@ test("a timer's text", () => {
   assert.equal(clock(187_000), "3m 07s");
   assert.equal(clock(3_720_000), "1h 02m");
   assert.equal(clock(-5), "0s");
+});
+
+test("a harness-start note names the command, falling back to agent (#591)", () => {
+  const add = {
+    verb: "add",
+    agent: { agent: "claude", name: "ann" },
+  } satisfies RouteCommand;
+  assert.equal(workingText(add, 0), "◐ adding ann: starting its harness… 0s");
+  assert.equal(
+    workingText(
+      {
+        verb: "loop",
+        recipe: "starter",
+        task: "fix",
+        body: {
+          cwd: "/tmp",
+          agents: [
+            { agent: "claude", name: "po", role: "orchestrator", mode: "auto" },
+          ],
+        },
+      },
+      0,
+    ),
+    "◐ starting loop starter: starting po's harness… 0s",
+  );
+  assert.equal(
+    workingText(
+      {
+        verb: "new",
+        body: {
+          cwd: "/tmp",
+          agents: [{ agent: "claude", name: "ann" }],
+        },
+      },
+      0,
+    ),
+    "◐ opening a room with ann: starting its harness… 0s",
+  );
+  assert.equal(
+    workingText({ verb: "chat", agent: { agent: "claude", name: "ann" } }, 0),
+    "◐ starting a chat with ann: starting its harness… 0s",
+  );
+  assert.equal(
+    workingText(
+      {
+        verb: "add",
+        agent: { cmd: "node mock-agent.mjs" },
+      } satisfies RouteCommand,
+      0,
+    ),
+    "◐ adding agent: starting its harness… 0s",
+    "an unnamed command is agent, not the daemon's derived label",
+  );
+  assert.equal(
+    workingText({ verb: "new", body: { cwd: "/tmp", agents: [] } }, 0),
+    undefined,
+    "an empty room starts no harness",
+  );
+  assert.equal(
+    workingText({ verb: "title", title: "x" }, 0),
+    undefined,
+    "a command that starts no harness has no note",
+  );
 });
 
 test("the footer's numbers: no ctx for used 0, no cost for 0, and ~ on both", () => {

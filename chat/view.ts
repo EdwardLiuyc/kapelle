@@ -23,6 +23,7 @@
  * - The look (M7-1): each agent's colour, the activity rows under the
  *   timeline (the banner's waits and the open room's busy agents), when
  *   the screen ticks, and how the status line fits its width.
+ * - The harness-start note (#591): which commands get one, and its text.
  * - Tool runs (M7-2): which tool calls fold into one line, and when.
  * - The question box's keys (M7-4): where a typed key moves its cursor.
  * - The history list (#362): which messages it lists, and a row's text.
@@ -40,6 +41,7 @@
  */
 
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import type { RouteCommand } from "../client/command.ts";
 import type { ParticipantDto } from "../client/contract.ts";
 import {
   type Entry,
@@ -571,6 +573,38 @@ export function clock(ms: number) {
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
   return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
+}
+
+/** The name in a harness-start note: the typed one, else `agent` (D1). */
+const noteName = (name: string | undefined) =>
+  printable(name?.trim() || "agent");
+
+/**
+ * The status line while a command waits for a harness (#591), or undefined for
+ * a command that starts none. The spinner and clock are the M7 helpers above.
+ */
+export function workingText(c: RouteCommand, ms: number): string | undefined {
+  let text: string | undefined;
+  switch (c.verb) {
+    case "add":
+      text = `adding ${noteName(c.agent.name)}: starting its harness…`;
+      break;
+    case "chat":
+      text = `starting a chat with ${noteName(c.agent.name)}: starting its harness…`;
+      break;
+    case "new": {
+      const agent = c.body.agents?.[0];
+      if (!agent) return undefined;
+      text = `opening a room with ${noteName(agent.name)}: starting its harness…`;
+      break;
+    }
+    case "loop":
+      text = `starting loop ${printable(c.recipe)}: starting ${noteName(c.body.agents?.[0]?.name)}'s harness…`;
+      break;
+    default:
+      return undefined;
+  }
+  return `${spin(ms)} ${text} ${clock(ms)}`;
 }
 
 /**
