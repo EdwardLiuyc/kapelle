@@ -381,22 +381,20 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
-  const ids: string[] = [];
-  const chats: ChatDto[] = [];
-  for (const name of ["ann", "bob"]) {
+  const open = async (name: string) => {
     const r = await api<ChatDto>(first, "POST", "/chats", {
       cmd: REMEMBER,
       name,
     });
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    ids.push(r.body.id);
-    chats.push(r.body);
-  }
-  const [ann = "", bob = ""] = ids;
+    return r.body;
+  };
+  const annChat = await open("ann");
+  const { id: ann } = annChat;
+  const { id: bob } = await open("bob");
   await api(first, "POST", `/chats/${ann}/messages`, { text: "hi" });
   await chatIdle(first, ann);
-  const annChat = chats[0];
-  assert.ok(annChat);
+  // Work in its scratch folder keeps it, and the remove names it in a notice.
   await writeFile(join(annChat.agent.worktree, "kept.txt"), "kept\n");
   // A live chat is in no archive.
   assert.equal((await api(first, "DELETE", `/chats/${bob}`)).status, 200);
