@@ -1216,5 +1216,7 @@ export async function runChatCommand(
       chat: r.body,
     };
   }
-  return refused(NOT_IN_CHAT[c.verb] ?? "a chat is no room", "invalid_request");
+  // `NOT_IN_CHAT` is keyed by the typed verb: `/ff` builds `forward`.
+  const typed = c.verb === "forward" ? "ff" : c.verb;
+  return refused(NOT_IN_CHAT[typed] ?? "a chat is no room", "invalid_request");
 }

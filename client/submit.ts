@@ -19,7 +19,13 @@
  */
 
 import { type Command, parseChatCommand, parseCommand } from "./command.ts";
-import { type Named, resolveTarget, type Target } from "./mention.ts";
+import {
+  fold,
+  MENTION,
+  type Named,
+  resolveTarget,
+  type Target,
+} from "./mention.ts";
 
 /** A typed line: a command, a command refused before any request, or a
  *  message with its target (or the reason it has none). */
@@ -48,5 +54,14 @@ export function parseChatLine(
 ): Line {
   const command = parseChatCommand(text, agent, remote);
   if (command) return command;
+  // A chat has no participants to name: a mention that is not its agent
+  // says whose chat this is.
+  const m = MENTION.exec(text.trimStart());
+  if (m && fold(m[1] ?? "") !== fold(agent.name)) {
+    return {
+      verb: "message",
+      target: { error: `this chat is with @${agent.name}` },
+    };
+  }
   return { verb: "message", target: resolveTarget(text, [agent]) };
 }

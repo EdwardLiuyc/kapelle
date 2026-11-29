@@ -801,7 +801,9 @@ function panelParts({
       if (forwardable) {
         items.push(row("forward", "fast-forward from …", "/ff"));
       }
-      items.push(row("remove", `remove ${p.name}`, "/remove"));
+      // In a chat, `/remove` removes the whole chat.
+      const removes = r && isChat(r) ? "remove chat" : `remove ${p.name}`;
+      items.push(row("remove", removes, "/remove"));
     } else if (r && roster(r.state).length > 0) {
       items.push({ value: "agent", label: "agent …" });
     }

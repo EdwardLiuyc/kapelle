@@ -1613,7 +1613,8 @@ function chatTui(
         if (c.verb === "delete" && roomId) {
           if (dropMissingRoom(roomId, out.code)) return true;
           const status =
-            out.room?.status ?? (here && !isChat(here) && here.entry.status);
+            out.room?.status ??
+            (here && !isChat(here) ? here.entry.status : undefined);
           set.retain(roomId, status === "dismissed");
         }
         const text =

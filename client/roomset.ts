@@ -694,7 +694,10 @@ export function roomSet(
     if (rooms.has(chat.id)) return;
     const r: FollowedChat = { chat, state: newChatState(chat.agent.id) };
     rooms.set(chat.id, r);
-    // A restart's `paused` or `killed` is in the list's reply already.
+    // A restart's `paused` or `killed` is in the list's reply already, so
+    // no first read starts, and `loaded` waits for a later one. A screen
+    // that dates its replay by that read (a turn cap's) needs none: a chat
+    // has no turn cap.
     applyStatus(r.state, chatStatus(chat));
     const why = () => reconcileChat(current, chat.id);
     readChat(

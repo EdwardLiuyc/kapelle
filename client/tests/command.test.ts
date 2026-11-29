@@ -259,6 +259,21 @@ test("runChatCommand refuses /config before it can save in a chat (M11-15)", asy
     }),
     { ok: false, code: "invalid_request", message: CHAT_NO_CONFIG },
   );
+  // `/ff` builds `forward`; the refusal keeps the typed verb's words.
+  assert.deepEqual(
+    await runChatCommand(d, "chat-20260101-000000-aaaa", {
+      verb: "forward",
+      id: "p-b",
+      name: "bob",
+      fromId: "p-a",
+      fromName: "ann",
+    }),
+    {
+      ok: false,
+      code: "invalid_request",
+      message: "a chat has one agent: /ff needs a room",
+    },
+  );
 });
 
 test("a chat's cancel, live agent read, diff and remove use /chats routes (M11-15)", async (t) => {

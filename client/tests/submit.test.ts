@@ -76,7 +76,7 @@ test("a chat sends a bare message and agent command to its one agent (M11-15)", 
   });
   assert.deepEqual(parseChatLine("@alice hi", bob), {
     verb: "message",
-    target: { error: "no participant named @alice" },
+    target: { error: "this chat is with @Bob" },
   });
   assert.deepEqual(parseChatLine("/add pi", bob), {
     error: "a chat is no room: use /chat for a new agent",

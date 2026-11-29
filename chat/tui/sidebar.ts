@@ -288,7 +288,9 @@ function sidebarParts({
         opens.push(undefined);
       }
       const cursor = same(row, view()) ? "▸" : " ";
-      if (!row.participantId && !isChat(r)) {
+      if (!row.participantId) {
+        // A chat's row is always its agent's thread (`rows`).
+        if (isChat(r)) continue;
         const m = roomMark(r.state);
         const label = r.entry.title ?? r.entry.id;
         const lost = r.lost ? yellow(" lost") : "";
@@ -301,9 +303,7 @@ function sidebarParts({
         opens.push(row);
         continue;
       }
-      const p = row.participantId
-        ? r.state.participants.get(row.participantId)
-        : undefined;
+      const p = r.state.participants.get(row.participantId);
       if (!p) continue;
       for (const l of agentLines(r.state, p, cursor, inner, two, isChat(r))) {
         lines.push(fit(l));

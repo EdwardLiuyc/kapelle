@@ -642,7 +642,7 @@ test("piped chat.ts opens a chat by @name, with the chat's own commands (M11-1, 
   assert.doesNotMatch(r.stdout, /bob only/);
   assert.match(r.stdout, /you → ann: hi\nann: previous: \(none\)/);
   assert.match(r.stdout, /ann is now in auto mode/);
-  assert.match(r.stderr, /no participant named @bob/);
+  assert.match(r.stderr, /this chat is with @ann/);
   assert.match(r.stderr, /a chat is no room: use \/chat for a new agent/);
   assert.match(r.stderr, /a chat is no room: \/title needs a room/);
   assert.match(r.stderr, /a chat is no room: \/cap needs a room/);
