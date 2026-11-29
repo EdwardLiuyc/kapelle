@@ -249,7 +249,7 @@ test("a chat's own commands: no @name, and no room verb (M11-15)", () => {
   assert.equal(parseChatCommand("hello", bob), undefined);
 });
 
-test("runChatCommand refuses /config before it can save in a chat (M11-15)", async () => {
+test("runChatCommand refuses /config and /ff before any request in a chat (M11-15)", async () => {
   const d: DaemonAddress = { port: 1, token: "t", fromClient: false };
   assert.deepEqual(
     await runChatCommand(d, "chat-20260101-000000-aaaa", {
