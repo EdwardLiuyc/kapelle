@@ -2418,7 +2418,7 @@ file with that name; a start uses only the winning file. A folder named `<name>.
 not a recipe. A link counts as the file it points to.
 
 **Refusals:** `400` `invalid_request` when `cwd` is missing, empty, does not exist, or is
-not a folder; `500` `internal` when a recipe folder exists but cannot be read.
+not a folder; `500` `internal` when a recipe folder or file cannot be read.
 
 ### `POST /loops/message`
 

@@ -144,10 +144,11 @@ async function readRecipe(
   const folders = loopFolders(cwd, env);
   for (const folder of folders) {
     const path = join(folder, `${name}.md`);
-    if (!(await isFile(path))) continue;
     try {
+      if (!(await isFile(path))) continue;
       return { text: await readFile(path, "utf8") };
     } catch (err) {
+      if (isAbsent(err)) continue;
       return {
         kind: "read_failed",
         error: `cannot read ${path}: ${(err as Error).message}`,

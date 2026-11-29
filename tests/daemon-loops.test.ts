@@ -131,25 +131,32 @@ test("a recipe name with a slash is invalid_request, not no_recipe (M11-6)", asy
   assert.ok(invalid.body.error.message.includes('no "/"'));
 });
 
-test("an unreadable recipe is internal, not no_recipe (M11-6)", {
+test("an unreadable recipe or its folder is internal, not no_recipe (M11-6)", {
   skip: process.getuid?.() === 0 && "root reads any mode",
 }, async (t) => {
   const { d, repo } = await fixture(t);
-  const recipe = join(repo, ".kapelle", "loops", "fix.md");
-  await chmod(recipe, 0o000);
-  try {
-    const unreadable = await api<ErrorReply>(d, "POST", "/loops/message", {
-      cwd: repo,
-      recipe: "fix",
-      task: "480",
-    });
-    assert.equal(unreadable.status, 500);
-    assert.equal(unreadable.body.error.code, "internal");
-    assert.ok(
-      unreadable.body.error.message.startsWith(`cannot read ${recipe}: `),
-    );
-  } finally {
-    await chmod(recipe, 0o600);
+  const loops = join(repo, ".kapelle", "loops");
+  const recipe = join(loops, "fix.md");
+  for (const [path, mode] of [
+    [recipe, 0o000],
+    [loops, 0o000],
+  ] as const) {
+    await chmod(path, mode);
+    try {
+      const unreadable = await api<ErrorReply>(d, "POST", "/loops/message", {
+        cwd: repo,
+        recipe: "fix",
+        task: "480",
+      });
+      assert.equal(unreadable.status, 500, path);
+      assert.equal(unreadable.body.error.code, "internal", path);
+      assert.ok(
+        unreadable.body.error.message.startsWith(`cannot read ${recipe}: `),
+        unreadable.body.error.message,
+      );
+    } finally {
+      await chmod(path, path === loops ? 0o755 : 0o644);
+    }
   }
 });
 
