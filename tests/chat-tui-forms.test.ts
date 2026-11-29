@@ -825,6 +825,17 @@ test("a held add shows the working note, then its refusal, success and NO_DAEMON
     ),
   );
 
+  // The ctrl+c tip is visible while the note waits, then the note returns.
+  await press("\x03", "press ctrl+c again to leave");
+  rows = [...screenRows(out()).values()].join("\n");
+  assert.match(rows, /press ctrl\+c again to leave/);
+  assert.doesNotMatch(rows, /adding ann: starting its harness…/);
+  await until("the note after the ctrl+c tip", () =>
+    [...screenRows(out()).values()].some((row) =>
+      row.includes("adding ann: starting its harness…"),
+    ),
+  );
+
   // A refusal clears the working note and stays in the open form.
   const refused = held.shift();
   assert.ok(refused);

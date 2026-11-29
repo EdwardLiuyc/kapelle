@@ -575,8 +575,9 @@ export function clock(ms: number) {
   return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
 }
 
-/** The typed text a note draws, at the daemon's name limit (D1, #591). */
+/** The note's typed-text width: 32 columns, the daemon's name limit (D1). */
 const NOTE_TEXT_COLUMNS = 32;
+/** Shorten a typed name or recipe so it cannot overrun the status line. */
 const shortText = (text: string) =>
   truncateToWidth(printable(text), NOTE_TEXT_COLUMNS, "…");
 const noteName = (name: string | undefined) =>

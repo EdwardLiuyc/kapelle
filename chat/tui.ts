@@ -935,7 +935,11 @@ function chatTui(
         magenta(`? ${asked} question${asked > 1 ? "s" : ""} · ctrl+o`),
       );
     }
-    if (working) {
+    // The tip on screen is the arm: keep it visible even while a command
+    // waits, or a second ctrl+c leaves with no warning.
+    if (flash === AGAIN) {
+      parts.push(flash);
+    } else if (working) {
       const note = workingText(working.command, Date.now() - working.startedAt);
       if (note) parts.push(note);
     } else if (flash) {
