@@ -7,12 +7,12 @@ What changed in each version that a user can see. A release writes its section;
 
 ### Added
 
-- Chats: one agent outside every room, with its own record and log. `/chat` starts
-  one from any view, and `kapelle chat list` prints each as `@name (chat)` (#558,
-  #559).
-- `kapelle chat attach @name` opens a chat on a pipe or a terminal (#559).
-- `kapelle chat scratch [clean [--yes]]` lists the kept chat scratch folders, and
-  removes the stale ones (#559).
+- The hall: a room the daemon always keeps, with no orchestrator. Its agents show as
+  chats under `── chats ──` in the sidebar. `/chat` starts one from any view, and
+  `kapelle chat list` prints each as `@name (hall)` (#519).
+- `kapelle chat attach @name` on a pipe opens one hall chat (#525).
+- `kapelle chat scratch [clean [--yes]]` lists the kept hall scratch folders, and
+  removes the stale ones (#528).
 - `/chat` and `/add` take `--cwd`, and their forms have a folder field. Each agent can
   work in its own repository, or in a folder with no git (#523).
 - Pick an agent's thinking level: `@name /level` lists the model's levels, and
@@ -22,10 +22,10 @@ What changed in each version that a user can see. A release writes its section;
 
 ### Changed
 
-- **Breaking:** the hall room is gone, and the API is now 2.0. A chat is one agent with
-  its own record and log; `/chat`, "new chat …", `kapelle chat list`,
-  `kapelle chat attach @name` and `kapelle chat scratch` use chats. A removed chat no
-  longer shows at start. The daemon no longer opens the hall: its agents stop, and none
+- **Breaking, after 0.3.0, not released yet:** the hall room is gone, and the API is
+  now 2.0. A chat is one agent with its own record and log; `/chat`, "new chat …",
+  `kapelle chat list`, `kapelle chat attach @name` and `kapelle chat scratch` use
+  chats. A removed chat no longer shows at start. The daemon no longer opens the hall: its agents stop, and none
   moves to a chat. `/rooms/hall`, the `hall` field, `hall_permanent` and
   `/rooms/:id/scratch` are removed, with nothing kept for an old client (#559). Remove
   the old hall by hand, in this order. `<stateDir>` is `~/.local/state/kapelle`, or
