@@ -114,6 +114,8 @@ kapelle chat attach <roomId>        # rejoin a room; its history replays
 kapelle chat attach @<name>         # rejoin a chat by its agent's name
 kapelle chat dismiss <roomId>       # stop the room's agents
 kapelle chat scratch [clean [--yes]] # list kept chat scratch folders; clean previews, --yes removes stale ones
+kapelle chat archive list           # every removed chat, until retention deletes it
+kapelle chat archive show <chatId>  # a removed chat's messages, read only
 ```
 
 `kapelle chat new` does not add a repository for you. Add it first: `/new` in the chat, or `kapelle daemon add .`.

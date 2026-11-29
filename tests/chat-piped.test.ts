@@ -1,6 +1,7 @@
 /**
  * `chat.ts` with no terminal: one room or one chat as plain lines
- * (`chat/piped.ts`), the `list` and `dismiss` verbs, and `kapelle chat`
+ * (`chat/piped.ts`), the `list`, `dismiss`, `scratch` and `archive` verbs,
+ * and `kapelle chat`
  * handing over to `chat.ts`. Most tests drive a real `daemon.ts`; a few stand
  * up a fake one to send a reply the real one never sends.
  *
@@ -21,6 +22,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   API_VERSION,
+  type ArchivedChat,
   type ChatDto,
   type HarnessesReply,
   type MessageAccepted,
@@ -373,6 +375,80 @@ test("chat.ts scratch lists, previews, then removes only stale chat folders (#52
   assert.match(removed.stdout, /notes\.md[\s\S]*removed /);
   assert.equal(existsSync(join(scratch, bob.body.id)), false);
   assert.ok(existsSync(join(scratch, ann.body.id)), "the live folder stays");
+});
+
+test("chat.ts archive lists and shows a removed chat, until retention reaps it (M11-16)", async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const first = await boot(t, runtime, [], state);
+  const ids: string[] = [];
+  for (const name of ["ann", "bob"]) {
+    const r = await api<ChatDto>(first, "POST", "/chats", {
+      cmd: REMEMBER,
+      name,
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    ids.push(r.body.id);
+  }
+  const [ann = "", bob = ""] = ids;
+  await api(first, "POST", `/chats/${ann}/messages`, { text: "hi" });
+  await chatIdle(first, ann);
+  // A live chat is in no archive.
+  assert.equal((await api(first, "DELETE", `/chats/${bob}`)).status, 200);
+  assert.equal((await api(first, "DELETE", `/chats/${ann}`)).status, 200);
+  const archive = await api<ArchivedChat[]>(first, "GET", "/chats/archive");
+  assert.equal(archive.body.length, 2, JSON.stringify(archive.body));
+
+  const env = { XDG_RUNTIME_DIR: runtime, XDG_STATE_HOME: state };
+  const run = (...args: string[]) => spawnCli(t, args, "chat.ts", env).done;
+
+  const listed = await run("archive", "list");
+  assert.equal(listed.code, 0, listed.stderr);
+  assert.deepEqual(
+    listed.stdout.trimEnd().split("\n"),
+    archive.body.map(
+      (a) => `${a.id}  ${a.name}  ${a.harness}  ${a.removedAt}  ${a.folder}`,
+    ),
+  );
+
+  const a = archive.body.find((x) => x.id === ann);
+  assert.ok(a);
+  const shown = await run("archive", "show", ann);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.ok(
+    shown.stdout.startsWith(`ann (${a.harness}) · removed ${a.removedAt}\n`),
+    shown.stdout,
+  );
+  assert.match(shown.stdout, /you → ann: hi\nann: previous: \(none\)/);
+
+  const unknown = "chat-20260101-000000-zzzz";
+  for (const args of [["show", unknown], ["show"], ["list", "x"], []]) {
+    const r = await run("archive", ...args);
+    assert.equal(r.code, 1, r.stdout);
+    assert.equal(r.stdout, "");
+    if (args[1] === unknown) {
+      assert.equal(
+        r.stderr.trim(),
+        `error: no archived chat ${unknown}; run kapelle chat archive list`,
+      );
+    } else {
+      assert.match(r.stderr, /node chat\.ts archive show <chatId>/);
+    }
+  }
+
+  // A boot with no retention window reaps both: neither lists nor shows.
+  process.kill(first.pid, "SIGTERM");
+  assert.equal((await first.done).code, 0);
+  await boot(t, runtime, [], state, { KAPELLE_RETENTION_MS: "0" });
+  const empty = await run("archive", "list");
+  assert.equal(empty.code, 0, empty.stderr);
+  assert.equal(empty.stdout, "");
+  const reaped = await run("archive", "show", ann);
+  assert.equal(reaped.code, 1);
+  assert.equal(
+    reaped.stderr.trim(),
+    `error: no archived chat ${ann}; run kapelle chat archive list`,
+  );
 });
 
 test("chat.ts scratch clean treats a protected folder as success (#524)", async (t) => {

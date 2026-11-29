@@ -7,7 +7,8 @@
  * runs this file (S7a).
  *
  * **The entry only** (M4-7): the arguments, the `new`, `attach`, `list`,
- * `dismiss` and `scratch` verbs, and which screen to open. The screens are in
+ * `dismiss`, `scratch` and `archive` verbs, and which screen to open. The
+ * screens are in
  * `chat/`:
  * `chat/tui.ts` on a terminal, `chat/piped.ts` on a pipe, and what both use
  * in `chat/common.ts`.
@@ -37,7 +38,8 @@
  *
  * **Rooms and chats** (M11-15). A chat is one agent outside every room,
  * from `/chats`; `list`, `attach @name` and `scratch` read it there. Only
- * live chats are listed, so a removed one never opens.
+ * live chats are listed, so a removed one never opens. `archive` reads a
+ * removed one, read only (M11-16).
  *
  * **Two screens.** On a TTY it is a full-screen `pi-tui` app over every
  * room and chat the daemon holds (M4-2, M11-1). Piped, it is one room or
@@ -46,10 +48,11 @@
 
 import { parseArgs } from "node:util";
 import { address } from "./chat/common.ts";
-import { chatPiped } from "./chat/piped.ts";
+import { chatPiped, showArchive } from "./chat/piped.ts";
 import { chatTui } from "./chat/tui.ts";
 import { HELP } from "./client/command.ts";
 import type {
+  ArchivedChat,
   ChatDto,
   RoomDto,
   RoomListEntry,
@@ -75,6 +78,8 @@ const USAGE = `usage:
   node chat.ts dismiss <roomId>                             stop a room's harness
   node chat.ts scratch [clean [--yes]]                      kept chat scratch folders;
                                                              clean previews, --yes removes
+  node chat.ts archive list                                 every removed chat, read only
+  node chat.ts archive show <chatId>                        a removed chat's messages
 
 --no-setup keeps the setup list closed at start; kapelle demo uses it.
 
@@ -241,6 +246,36 @@ async function runScratch(
   return failed > 0 ? 1 : 0;
 }
 
+/** `kapelle chat archive list`, or `show <id>` when `id` is given (M11-16).
+ *  The daemon keeps nothing of an archive retention reaped, so it is as
+ *  unknown as an id that never was. */
+async function runArchive(d: DaemonAddress, id?: string): Promise<number> {
+  const r = await call<ArchivedChat[]>(d, "/chats/archive");
+  if (!r.ok) {
+    console.error(`error: ${r.error.message}`);
+    return 1;
+  }
+  if (id === undefined) {
+    for (const a of r.body) {
+      console.log(
+        printable(
+          `${a.id}  ${a.name}  ${a.harness}  ${a.removedAt}  ${a.folder}`,
+        ),
+      );
+    }
+    return 0;
+  }
+  const found = r.body.find((a) => a.id === id);
+  if (!found) {
+    console.error(
+      `error: no archived chat ${printable(id)}; run kapelle chat archive list`,
+    );
+    return 1;
+  }
+  await showArchive(d, found);
+  return 0;
+}
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -321,6 +356,16 @@ async function main(): Promise<number> {
       return 1;
     }
     return runScratch(d, arg === "clean", values.yes === true);
+  }
+
+  if (verb === "archive") {
+    const id = positionals[2];
+    const list = arg === "list" && positionals.length === 2;
+    if (!list && !(arg === "show" && id && positionals.length === 3)) {
+      console.error(USAGE);
+      return 1;
+    }
+    return runArchive(d, id);
   }
 
   if (verb === "list") {
