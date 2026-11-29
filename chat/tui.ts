@@ -30,6 +30,8 @@
  * level on the left, its `ctx` and cost on the right, and the key hints
  * between, which drop from the right as the screen narrows. While the sidebar
  * is hidden, the left also counts waiting rooms and chats apart (M11-1).
+ * A harness-start command puts a spinner and timer there until its route
+ * answers (#591).
  *
  * **The layout is flat** (#242): no `HStack` below another. Read
  * `screenLayout` before you move a part.
@@ -156,6 +158,7 @@ import {
   renamed,
   seenIn,
   shows,
+  startsHarness,
   statusTarget,
   step,
   ticks,
@@ -164,6 +167,7 @@ import {
   viewable,
   waiting,
   where,
+  workingText,
 } from "./view.ts";
 
 /**
@@ -473,10 +477,14 @@ function chatTui(
     },
     invalidate: () => statusText.invalidate(),
   };
+  /** The route that is waiting for a harness (#591), and when it was sent.
+   *  One slot: `run`'s busy guard lets one command through at a time. */
+  let working: { command: RouteCommand; startedAt: number } | undefined;
   /** The once-a-second redraw (M7-1): an activity row with a busy agent,
-   *  or a busy agent's sidebar timer in any room while the sidebar is
-   *  shown (M7-3). */
+   *  a busy agent's sidebar timer in any room while the sidebar is shown
+   *  (M7-3), or a harness-start note. */
   const moving = () =>
+    working !== undefined ||
     ticks(activity(rooms, view).rows) ||
     busyIn(rooms, view.roomId) ||
     (shown && anyBusy(rooms));
@@ -487,8 +495,12 @@ function chatTui(
       if (!moving()) {
         clearInterval(timer);
         timer = undefined;
+        tui.requestRender();
+      } else if (working) {
+        setStatus();
+      } else {
+        tui.requestRender();
       }
-      tui.requestRender();
     }, 1000);
   };
 
@@ -923,7 +935,16 @@ function chatTui(
         magenta(`? ${asked} question${asked > 1 ? "s" : ""} · ctrl+o`),
       );
     }
-    if (flash) parts.push(flash.startsWith("!") ? yellow(flash) : flash);
+    // The tip on screen is the arm: keep it visible even while a command
+    // waits, or a second ctrl+c leaves with no warning.
+    if (flash === AGAIN) {
+      parts.push(flash);
+    } else if (working) {
+      const note = workingText(working.command, Date.now() - working.startedAt);
+      if (note) parts.push(note);
+    } else if (flash) {
+      parts.push(flash.startsWith("!") ? yellow(flash) : flash);
+    }
     if (!shown) {
       const marked = attentionCounts(rooms);
       if (marked.rooms) {
@@ -1591,18 +1612,29 @@ function chatTui(
         setStatus();
       }
       if (c.verb === "delete" && roomId) set.retain(roomId);
+      if (startsHarness(c)) {
+        flash = "";
+        working = { command: c, startedAt: Date.now() };
+        setStatus();
+      }
       let out: Awaited<ReturnType<typeof runCommand>>;
-      await set.fresh();
       try {
+        await set.fresh();
         out =
           here && isChat(here)
             ? await runChatCommand(d, roomId, c)
             : await runCommand(d, roomId || undefined, c);
       } catch {
         // A restart: the screen waits for the daemon (M6-7d).
+        working = undefined;
         flash = `! ${NO_DAEMON}`;
         setStatus();
         return false;
+      } finally {
+        if (working) {
+          working = undefined;
+          setStatus();
+        }
       }
       if (!out.ok) {
         const folder = commandFolder(c);

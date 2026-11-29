@@ -23,6 +23,7 @@
  * - The look (M7-1): each agent's colour, the activity rows under the
  *   timeline (the banner's waits and the open room's busy agents), when
  *   the screen ticks, and how the status line fits its width.
+ * - The harness-start note (#591): which commands get one, and its text.
  * - Tool runs (M7-2): which tool calls fold into one line, and when.
  * - The question box's keys (M7-4): where a typed key moves its cursor.
  * - The history list (#362): which messages it lists, and a row's text.
@@ -40,6 +41,7 @@
  */
 
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import type { RouteCommand } from "../client/command.ts";
 import type { ParticipantDto } from "../client/contract.ts";
 import {
   type Entry,
@@ -571,6 +573,46 @@ export function clock(ms: number) {
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
   return `${Math.floor(s / 3600)}h ${pad(Math.floor(s / 60) % 60)}m`;
+}
+
+/** The note's typed-text width: 32 columns, the daemon's name limit (D1). */
+const NOTE_TEXT_COLUMNS = 32;
+/** Shorten a typed name or recipe so it cannot overrun the status line. */
+const shortText = (text: string) =>
+  truncateToWidth(printable(text), NOTE_TEXT_COLUMNS, "…");
+const noteName = (name: string | undefined) =>
+  shortText(name?.trim() || "agent");
+
+/** The note's text for a command that waits for a harness (#591). */
+const noteText = (c: RouteCommand): string | undefined => {
+  switch (c.verb) {
+    case "add":
+      return `adding ${noteName(c.agent.name)}: starting its harness…`;
+    case "chat":
+      return `starting a chat with ${noteName(c.agent.name)}: starting its harness…`;
+    case "new": {
+      const agent = c.body.agents?.[0];
+      return agent
+        ? `opening a room with ${noteName(agent.name)}: starting its harness…`
+        : undefined;
+    }
+    case "loop":
+      return `starting loop ${shortText(c.recipe)}: starting ${noteName(c.body.agents?.[0]?.name)}'s harness…`;
+    default:
+      return undefined;
+  }
+};
+
+/** Whether a command starts a harness, and so gets the working note. */
+export const startsHarness = (c: RouteCommand) => noteText(c) !== undefined;
+
+/**
+ * The status line while a command waits for a harness (#591). The spinner and
+ * clock are the M7 helpers above.
+ */
+export function workingText(c: RouteCommand, ms: number): string | undefined {
+  const text = noteText(c);
+  return text ? `${spin(ms)} ${text} ${clock(ms)}` : undefined;
 }
 
 /**

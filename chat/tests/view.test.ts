@@ -1,11 +1,12 @@
 /**
  * What the full-screen chat shows — `chat/view.ts`, story M4-10 (#210).
- * One test per rule the story names.
+ * One test per rule the story names, plus the harness-start note (#591).
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import type { RouteCommand } from "../../client/command.ts";
 import type {
   ParticipantDto,
   RoomDto,
@@ -48,6 +49,7 @@ import {
   runText,
   seenIn,
   shows,
+  startsHarness,
   statusTarget,
   step,
   ticks,
@@ -57,6 +59,7 @@ import {
   viewable,
   waiting,
   where,
+  workingText,
 } from "../view.ts";
 
 /** A room whose roster is these names, each id `p-<name>`. `gone` names
@@ -727,6 +730,98 @@ test("a timer's text", () => {
   assert.equal(clock(187_000), "3m 07s");
   assert.equal(clock(3_720_000), "1h 02m");
   assert.equal(clock(-5), "0s");
+});
+
+test("a harness-start note names the command, falling back to agent (#591)", () => {
+  const add = {
+    verb: "add",
+    agent: { agent: "claude", name: "ann" },
+  } satisfies RouteCommand;
+  assert.equal(startsHarness(add), true);
+  assert.equal(workingText(add, 0), "◐ adding ann: starting its harness… 0s");
+  assert.equal(
+    workingText(add, 1000),
+    "◓ adding ann: starting its harness… 1s",
+    "the spinner and clock advance",
+  );
+  assert.equal(
+    workingText(
+      {
+        verb: "loop",
+        recipe: "starter",
+        task: "fix",
+        body: {
+          cwd: "/tmp",
+          agents: [
+            { agent: "claude", name: "po", role: "orchestrator", mode: "auto" },
+          ],
+        },
+      },
+      0,
+    ),
+    "◐ starting loop starter: starting po's harness… 0s",
+  );
+  assert.equal(
+    workingText(
+      {
+        verb: "new",
+        body: {
+          cwd: "/tmp",
+          agents: [{ agent: "claude", name: "ann" }],
+        },
+      },
+      0,
+    ),
+    "◐ opening a room with ann: starting its harness… 0s",
+  );
+  assert.equal(
+    workingText({ verb: "chat", agent: { agent: "claude", name: "ann" } }, 0),
+    "◐ starting a chat with ann: starting its harness… 0s",
+  );
+  assert.equal(
+    workingText(
+      {
+        verb: "add",
+        agent: { cmd: "node mock-agent.mjs" },
+      } satisfies RouteCommand,
+      0,
+    ),
+    "◐ adding agent: starting its harness… 0s",
+    "an unnamed command is agent, not the daemon's derived label",
+  );
+  const long = workingText(
+    {
+      verb: "add",
+      agent: { agent: "claude", name: "a".repeat(200) },
+    } satisfies RouteCommand,
+    0,
+  );
+  assert.ok(long);
+  const shown = long.slice(
+    long.indexOf("adding ") + "adding ".length,
+    long.indexOf(": starting"),
+  );
+  assert.ok(
+    visibleWidth(shown) <= 32 && shown.includes("…"),
+    "a typed name is capped at the daemon's 32-column limit",
+  );
+  const empty = {
+    verb: "new",
+    body: { cwd: "/tmp", agents: [] },
+  } satisfies RouteCommand;
+  assert.equal(startsHarness(empty), false);
+  assert.equal(
+    workingText(empty, 0),
+    undefined,
+    "an empty room starts no harness",
+  );
+  const title = { verb: "title", title: "x" } satisfies RouteCommand;
+  assert.equal(startsHarness(title), false);
+  assert.equal(
+    workingText(title, 0),
+    undefined,
+    "a command that starts no harness has no note",
+  );
 });
 
 test("the footer's numbers: no ctx for used 0, no cost for 0, and ~ on both", () => {

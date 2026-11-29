@@ -1,8 +1,8 @@
 /**
  * The full-screen chat's pop-ups on a real terminal through `script(1)`:
  * the menu, the forms, the typed room commands (M4-5), status-line refreshes,
- * a fast-forward's preview, a delete seen by a second screen (#511), and the
- * setup list (M9-3) with its install (M9-3b).
+ * the harness-start note (#591), a fast-forward's preview, a delete seen by a
+ * second screen (#511), and the setup list (M9-3) with its install (M9-3b).
  *
  * Each daemon gets its own `XDG_RUNTIME_DIR` **and `XDG_STATE_HOME`**, so no
  * test ever meets another test's `daemon.json` or `repos.json` — or the
@@ -689,6 +689,219 @@ test("/add alone opens its form; a refusal stays in the form, and a fix adds the
     ["mock-agent", "bob"],
   );
   await press(LEAVE, "rejoin with");
+  assert.equal(await exited, 0, out());
+});
+
+test("a held add shows the working note, then its refusal, success and NO_DAEMON (#591)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  await mkdir(join(runtime, "kapelle"), { mode: 0o700 });
+  const roomId = "room-held-add";
+  const cwd = process.cwd();
+  const room = {
+    id: roomId,
+    cwd,
+    title: "held add",
+    status: "active",
+    createdAt: "",
+    updatedAt: "",
+    seq: 1,
+    participants: [
+      {
+        id: "p-alice",
+        name: "alice",
+        harness: "lab-bare",
+        mode: "auto",
+        settings: { allowReadOutsideRoot: false },
+        worktree: cwd,
+        sessionId: "s1",
+        status: "idle",
+        notices: [],
+      },
+    ],
+  };
+  const held: ServerResponse[] = [];
+  const posted: Record<string, unknown>[] = [];
+  const fake = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+    });
+    req.on("end", () => {
+      if (req.method === "POST" && req.url === `/rooms/${roomId}/agents`) {
+        posted.push(JSON.parse(raw));
+        held.push(res);
+        return;
+      }
+      if (req.url === "/version") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ apiVersion: API_VERSION }));
+        return;
+      }
+      if (req.url === "/chats") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end("[]");
+        return;
+      }
+      if (req.url === "/rooms") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([
+            {
+              id: roomId,
+              cwd,
+              title: room.title,
+              status: room.status,
+              updatedAt: room.updatedAt,
+              participants: [{ id: "p-alice", name: "alice", status: "idle" }],
+            },
+          ]),
+        );
+        return;
+      }
+      if (req.url === `/rooms/${roomId}`) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(room));
+        return;
+      }
+      if (req.url === `/rooms/${roomId}/events`) {
+        res.writeHead(200, {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+        });
+        const line = {
+          seq: 1,
+          at: "",
+          roomId,
+          participantId: "p-alice",
+          update: {
+            sessionUpdate: "_client_participant_added",
+            name: "alice",
+            harness: "lab-bare",
+            mode: "auto",
+          },
+        };
+        res.write(`id: 1\ndata: ${JSON.stringify(line)}\n\n`);
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          error: { code: "no_route", message: `no ${req.url}` },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((ok) => fake.listen(0, "127.0.0.1", ok));
+  t.after(() => fake.close());
+  const { port } = fake.address() as AddressInfo;
+  await writeFile(
+    join(runtime, "kapelle", "daemon.json"),
+    JSON.stringify({ pid: process.pid, port, token: "t" }),
+    { mode: 0o600 },
+  );
+  const { press, seen, exited, out } = await ptyScreen(
+    t,
+    `stty cols 120 rows 40; node chat.ts attach --no-setup ${roomId}`,
+    { XDG_RUNTIME_DIR: runtime },
+  );
+  await seen("○ alice");
+
+  // The harness list has no answer, so its form row is a text box.
+  await press("/add\r", "add agent");
+  await press("\r", "> ");
+  await press("lab-bare\r", "lab-bare");
+  await press(`${DOWN}${DOWN}\r`, "> ");
+  await press("ann\r", "ann");
+  await press(`${DOWN.repeat(6)}\r`, "adding ann: starting its harness…");
+  await until("the held add request", () => held.length === 1);
+  let rows = [...screenRows(out()).values()].join("\n");
+  assert.match(rows, /add agent/);
+  assert.match(rows, /adding ann: starting its harness…/);
+  await until("the working note's timer", () =>
+    [...screenRows(out()).values()].some((row) =>
+      /[◐◓◑◒] adding ann: starting its harness… [1-9]\d*s/.test(row),
+    ),
+  );
+
+  // The ctrl+c tip is visible while the note waits, then the note returns.
+  await press("\x03", "press ctrl+c again to leave");
+  rows = [...screenRows(out()).values()].join("\n");
+  assert.match(rows, /press ctrl\+c again to leave/);
+  assert.doesNotMatch(rows, /adding ann: starting its harness…/);
+  await until("the note after the ctrl+c tip", () =>
+    [...screenRows(out()).values()].some((row) =>
+      row.includes("adding ann: starting its harness…"),
+    ),
+  );
+
+  // A refusal clears the working note and stays in the open form.
+  const refused = held.shift();
+  assert.ok(refused);
+  refused.writeHead(409, { "content-type": "application/json" });
+  refused.end(
+    JSON.stringify({
+      error: { code: "name_taken", message: "ann is taken" },
+    }),
+  );
+  await seen("ann is taken");
+  rows = [...screenRows(out()).values()].join("\n");
+  assert.match(rows, /add agent/);
+  assert.doesNotMatch(rows, /adding ann: starting its harness…/);
+
+  // The form kept its values: Enter on `add` sends it again.
+  await press("\r", "adding ann: starting its harness…");
+  await until("the second held add request", () => held.length === 1);
+  const added = held.shift();
+  assert.ok(added);
+  added.writeHead(201, { "content-type": "application/json" });
+  added.end(
+    JSON.stringify({
+      id: "p-ann",
+      name: "ann",
+      harness: "lab-bare",
+      mode: "auto",
+      settings: { allowReadOutsideRoot: false },
+      worktree: cwd,
+      sessionId: "s2",
+      status: "idle",
+      notices: [],
+    }),
+  );
+  await seen("added ann (lab-bare, auto)");
+  await until("the success line on the status row", () =>
+    [...screenRows(out()).values()].some((row) =>
+      row.includes("added ann (lab-bare, auto)"),
+    ),
+  );
+  rows = [...screenRows(out()).values()].join("\n");
+  assert.doesNotMatch(rows, /adding ann: starting its harness…/);
+
+  // A typed add is held too; cutting its request leaves NO_DAEMON.
+  await press(
+    "/add lab-bare --name lost\r",
+    "adding lost: starting its harness…",
+  );
+  await until("the typed held add request", () => held.length === 1);
+  const lost = held.shift();
+  assert.ok(lost);
+  lost.destroy();
+  await seen("the daemon did not answer; it may be restarting");
+  await until("NO_DAEMON on the status row", () =>
+    [...screenRows(out()).values()].some((row) =>
+      row.includes("the daemon did not answer; it may be restarting"),
+    ),
+  );
+  rows = [...screenRows(out()).values()].join("\n");
+  assert.doesNotMatch(rows, /adding lost: starting its harness…/);
+  assert.deepEqual(posted, [
+    { agent: "lab-bare", name: "ann", mode: "auto" },
+    { agent: "lab-bare", name: "ann", mode: "auto" },
+    { agent: "lab-bare", name: "lost" },
+  ]);
+
+  await press(LEAVE, "left room");
   assert.equal(await exited, 0, out());
 });
 
