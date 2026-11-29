@@ -169,11 +169,15 @@ test("a malformed people file warns at boot without stopping the daemon", async 
   });
   await Promise.race([started.waitFor("listening on "), died]);
   died.catch(() => {});
+  assert.match(
+    started.output().stderr,
+    /warning: .*people\.json/,
+    "the warning is printed before the daemon listens",
+  );
   assert.ok(started.child.pid !== undefined);
   process.kill(started.child.pid, "SIGTERM");
   const finished = await started.done;
   assert.equal(finished.code, 0);
-  assert.match(finished.stderr, /warning: .*people\.json/);
 });
 
 test("the local key verbs refuse malformed shapes without writing", async (t) => {

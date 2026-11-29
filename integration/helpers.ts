@@ -397,7 +397,10 @@ export function spawnCli(
       check();
     });
 
-  return { child, done, waitFor };
+  /** What the child has printed so far. */
+  const output = () => ({ stdout, stderr });
+
+  return { child, done, waitFor, output };
 }
 
 export function runCli(
