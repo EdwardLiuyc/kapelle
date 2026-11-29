@@ -237,6 +237,9 @@ Run state is outside the repository, in `$XDG_STATE_HOME/kapelle/repos/<name>-<h
   unknown event is dropped.
 - **A missing `measured` half means "not verified". Never add a second flag for it.**
   See the top of `protocol/registry.ts`.
+- **Only a release changes `CHANGELOG.md`.** Do not add or edit entries for an ordinary
+  change or pull request, even when it changes behaviour. The release branch named
+  `release-<version>` writes the section. See `docs/RELEASING.md`.
 - **Do not rename the package to `agent-team`.** That npm name and `bin` belong to an
   unrelated live package.
 
