@@ -6,7 +6,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { constants as osConstants } from "node:os";
 import { join } from "node:path";
@@ -78,6 +78,7 @@ test("createDaemonApp loads cleanly and serves both routes", async (t) => {
   const app = createDaemonApp({
     repos: [],
     expected: digest(token),
+    peopleFile: join(state, "people.json"),
     daemonFile: join(state, "daemon.json"),
     childrenFile,
     permissionTimeoutMs: 120_000,
@@ -109,6 +110,11 @@ test("createDaemonApp loads cleanly and serves both routes", async (t) => {
 
   const unauthorised = await api(d, "GET", "/runs", undefined, null);
   assert.equal(unauthorised.status, 401);
+
+  // A bad people file makes person keys unavailable; the operator token still
+  // authenticates without reading that file.
+  writeFileSync(join(state, "people.json"), "not JSON\n", { mode: 0o600 });
+  assert.equal((await api(d, "GET", "/version")).status, 200);
 
   const cwd = await addRepo(d, await tempDir(t));
 

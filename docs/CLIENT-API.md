@@ -7,9 +7,12 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.1** (M11-6, #480). The daemon now lists loop recipes and builds
-the orchestrator's whole first message; the client sends only the folder, recipe, task
-and note. See [Loops](#loops).
+Contract version: **2.2** (M11-8, #482). The daemon accepts named person and bridge
+keys beside the local operator token. See [Bridges](#bridges).
+
+Before it, 2.1: M11-6, #480. The daemon lists loop recipes and builds the orchestrator's
+whole first message; the client sends only the folder, recipe, task and note. See
+[Loops](#loops).
 
 Before it, 2.0: M11-15, #559. The hall room went, with its `hall` field, its
 `hall_permanent` refusal and the `/rooms/:id/scratch` routes. [Chats](#chats) take its
@@ -130,7 +133,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | Part | Note |
 | --- | --- |
 | Finding the daemon (`daemon.json`) | |
-| Host check and token | |
+| Host check and token | Person and bridge keys are accepted beside the local operator token since 2.2 (M11-8). |
 | `GET /version` | |
 | `POST /repos`, `GET /repos` | |
 | `POST /runs` request body | |
@@ -205,7 +208,7 @@ daemon API. See [`docs/CONFIG.md`](CONFIG.md#client-file--xdg_config_homekapelle
 | --- | --- |
 | `pid` | The daemon's process id. |
 | `port` | The port on `127.0.0.1`. |
-| `token` | The secret for the `Authorization` header. 64 hex characters. |
+| `token` | The local operator token for the `Authorization` header. 64 hex characters. |
 
 **Rules:**
 
@@ -222,10 +225,11 @@ daemon API. See [`docs/CONFIG.md`](CONFIG.md#client-file--xdg_config_homekapelle
   manual stop command.
 - If the daemon crashed, the file can stay. The port then refuses your connection. Restart
   the daemon first.
-- A new daemon makes a new token. Read the file again after a restart to retrieve the new
-  token.
+- A new daemon makes a new operator token. Read the file again after a restart to
+  retrieve it. Person and bridge keys stay the same across a restart.
 - The file and its folder are private to your user. Keep the token secret. Never write it
-  into a log or a URL.
+  into a log or a URL. The daemon also accepts person keys issued with `kapelle daemon
+  key add` (M11-8); this file carries only the operator token.
 - The file has no version in it. Ask `GET /version` for that.
 
 ## Rules for every request
@@ -248,7 +252,8 @@ like `GET http://127.0.0.1:4719/runs`. Then the daemon checks that address and i
 Authorization: Bearer <token>
 ```
 
-A missing or wrong token gets `401`.
+The token is the local operator token from `daemon.json`, or a person key issued with
+`kapelle daemon key add` (M11-8). A missing, wrong or cancelled token gets `401`.
 
 **Bodies.** Every reply that has a body is JSON, except the event stream. A request body
 must follow these rules:
@@ -305,7 +310,7 @@ request that is not valid HTTP gets `400`.
 | Code | Status | What happened | What to do |
 | --- | --- | --- | --- |
 | `host_not_allowed` | `403` | The `Host` is not a loopback name. | Connect to `127.0.0.1`. |
-| `unauthorized` | `401` | Token missing or wrong. | Read `daemon.json` again. The daemon may have restarted. |
+| `unauthorized` | `401` | Token missing, wrong, or cancelled. | Read `daemon.json` again for the operator token, or check that the person key is current. |
 | `no_route` | `404` | No route has this method and path. | Fix the client. |
 | `unsupported_media_type` | `415` | The body is not `application/json`. | Set the header. |
 | `body_too_large` | `413` | The body is larger than 4 MiB. | Send less. |
@@ -357,7 +362,7 @@ request that is not valid HTTP gets `400`.
 | `201` | Created (a room, a participant or a chat). |
 | `202` | Accepted. The work goes on after the reply. |
 | `400` | Your request is wrong. The message says what is wrong. |
-| `401` | Token missing or wrong. |
+| `401` | Token missing, wrong, or cancelled. |
 | `403` | The `Host` is not allowed, or the folder is not in an added repository. |
 | `404` | No such route, run, room, chat, permission or recipe. |
 | `408` | The request was not fully sent within 30 seconds. Empty body. |
@@ -448,7 +453,7 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 1 },
+  "apiVersion": { "major": 2, "minor": 2 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"]
 }
 ```
@@ -1048,8 +1053,9 @@ This is the rule `kapelle attach` follows. A client can follow the same rule.
 - Connect again with `Last-Event-ID`. Wait 250 ms before the first try. Double the wait
   after each failed try, up to 5 s. Go back to 250 ms once a connection gets data, not
   when it only connects: a stream can be accepted and then cut at once.
-- Read `daemon.json` again before each try. A daemon that restarts has a new token, and
-  it can have a new port.
+- Read the current daemon address and key again before each try. A local daemon restart
+  has a new operator token and can have a new port; a configured client uses its
+  `client.json` key instead.
 - Stop when `daemon.json` is gone. The daemon removes it only when it stops cleanly, so no
   new daemon is coming. After a crash the file stays, so keep trying.
 - Stop on any refusal: a status that is not 2xx, such as `404`, `400` or `500`. A new
@@ -1833,8 +1839,9 @@ One message to one participant. The daemon never reads the text. A client turns 
 
 - No `from` means the person sent it.
 - `from` must be the id of the participant whose `role` is `orchestrator`, and not the
-  target. There is one operator and one token, so the daemon trusts `from` as it trusts
-  the rest of the body. It is information, not a control.
+  target. Every accepted operator or person key is trusted the same way for now, so the
+  daemon trusts `from` as it trusts the rest of the body. It is information, not a
+  control; M11-9 adds the person's name from the key.
 - With `from`, the harness gets one extra first line, `[from <name>]`, with the sender's
   name at that time. The log's `text` does not have that line, and `from` is on its
   `_client_message_queued` and `_client_user_message`.
@@ -2459,11 +2466,16 @@ A bridge connects a chat app, such as Slack or Matrix, to a room. It is a client
 daemon.** The bridge holds the chat app's library and its login.
 
 **Where it runs.** On the same machine and as the same user as the daemon. It finds the
-daemon and its token as in [Find the daemon](#find-the-daemon). There is one token, the
-operator's, so a bridge can do everything a person at the terminal can do. Keep the token
-out of the chat app. Anyone who can write where the bridge listens can answer a question
-in the operator's name, `execute` included. So the bridge decides who may answer, and the
-chat channel stays closed to everyone else. A token per bridge is not built (#255).
+daemon as in [Find the daemon](#find-the-daemon), but uses its own person key. The
+operator first adds the person with `kapelle daemon person add <person>`, then issues the
+key with `kapelle daemon key add <person> --label bridge`. That key is the bearer token.
+The clear key is shown once; keep it in the bridge's own secret store, out of the chat
+app. A key has
+no scopes: the bridge can do everything the named person can do. Anyone who can write
+where the bridge listens can answer a question as that person, `execute` included. So
+the bridge decides who may answer, and the chat channel stays closed to everyone else.
+Cancel the bridge key with `kapelle daemon key cancel <key-id>`; the daemon re-reads keys,
+so no restart is needed (M11-8).
 
 **What it does:**
 

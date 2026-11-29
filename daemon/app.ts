@@ -7,9 +7,9 @@
  * **One daemon for all of the operator's repositories** (decided 2026-09-11,
  * #31). A repository is added once (`POST /repos`), and a run names the folder
  * it runs in (`POST /runs {cwd, run}`); a folder outside every added
- * repository is refused. One port, one token, and one place — M4's dashboard
- * — to watch every run. Run state lives in each repository's own workspace
- * under `stateDirFor(root)`, outside the repository.
+ * repository is refused. One port, one operator token, and one place —
+ * M4's dashboard — to watch every run. Run state lives in each repository's
+ * own workspace under `stateDirFor(root)`, outside the repository.
  *
  * **Transport over `core/`, and nothing more.** It calls `stateDirRoot`,
  * `stateDirFor`, `validateRun`, `runRun`, the permission queue, `findAgents`
@@ -33,10 +33,12 @@
  * room routes), and the chats (made by `daemon/routes/chats.ts`). A
  * daemon-wide cap on live harnesses, if one is ever wanted (R40), goes here.
  *
- * **The token is not optional, even on 127.0.0.1.** Every account on the
- * machine can reach the loopback address, and a run file is a command line —
- * `cmd`, or any harness under `auto`. `daemon/main.ts` makes it and publishes
- * it; this file only checks its digest.
+ * **Authentication is not optional, even on 127.0.0.1.** Every account on
+ * the machine can reach the loopback address, and a run file is a command
+ * line — `cmd`, or any harness under `auto`. `daemon/main.ts` makes the
+ * operator token and publishes it; this file checks its digest first, then
+ * reads person-key digests from `core/people.ts`, so a cancelled key stops
+ * working without a restart.
  *
  * **A `Host` outside loopback is refused before the token is read** (M2-8,
  * #38), which closes DNS rebinding — an attacker page gaining same-origin
@@ -57,6 +59,7 @@ import {
   type ErrorReply,
   type VersionReply,
 } from "../client/contract.ts";
+import { personKeyDigests } from "../core/people.ts";
 import { createPermissionQueue } from "../core/permissions.ts";
 import { createChildren } from "./children.ts";
 import {
@@ -88,8 +91,10 @@ export interface DaemonDeps {
    *  Not re-checked here: a repository that has since moved is refused by
    *  `POST /runs`, which checks membership on use. */
   repos: Iterable<string>;
-  /** The token's digest (`digest` in `daemon/http.ts`). */
+  /** The local operator token's digest (`digest` in `daemon/http.ts`). */
   expected: Buffer;
+  /** The people file; person keys are read when the operator token misses. */
+  peopleFile: string;
   /** `daemon.json`, read before `children.json` is rewritten. */
   daemonFile: string;
   /** Where the live harness pids are recorded for the next boot's sweep. */
@@ -149,13 +154,20 @@ export function createDaemonApp(deps: DaemonDeps) {
   ];
 
   async function route(req: IncomingMessage, res: ServerResponse) {
-    // Before the token and every route: a forged, duplicated or missing Host is
-    // refused here. requireHostHeader: false lets this guard handle the last.
+    // Before the bearer-key check and every route: a forged, duplicated or
+    // missing Host is refused here. requireHostHeader: false handles the last.
     if (!hostAllowed(req)) {
       throw refusal(403, "host_not_allowed", "host not allowed");
     }
-    if (!authorised(req, deps.expected)) {
-      throw refusal(401, "unauthorized", "missing or wrong token");
+    // The local operator takes the fast path and never reads the key file.
+    if (!authorised(req, [deps.expected])) {
+      // ponytail: every non-operator request re-reads and re-parses the file.
+      // A few local keys keep that cheap; cache on (ino, mtimeMs, size) if the
+      // key count or request rate grows.
+      const personKeys = personKeyDigests(deps.peopleFile);
+      if (!authorised(req, personKeys)) {
+        throw refusal(401, "unauthorized", "missing, wrong or cancelled token");
+      }
     }
     const { pathname, searchParams } = new URL(
       req.url ?? "/",
@@ -164,12 +176,13 @@ export function createDaemonApp(deps: DaemonDeps) {
     for (const { method, pattern, handler } of routes) {
       const match = req.method === method && pattern.exec(pathname);
       if (match) {
-        return handler({
+        await handler({
           req,
           res,
           params: match.slice(1),
           query: searchParams,
         });
+        return;
       }
     }
     throw refusal(404, "no_route", `no route for ${req.method} ${pathname}`);

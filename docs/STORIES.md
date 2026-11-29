@@ -2959,6 +2959,7 @@ and answers permissions; no chat SDK enters the daemon.
 **Decided 2026-10-10 (#153):** K5 (a), one operator token and a bridge on the same
 machine. A token per bridge is deferred to #255. The bridge pattern is the "Bridges"
 section of `CLIENT-API.md`.
+**Amended 2026-11-29 (#482):** M11-8 implements K5 (b); see M11-8 below.
 Decisions: S7, K5, R19.
 
 **M6-10 · Room reducer · M · needs M6-4, M5-10a**
@@ -4718,9 +4719,16 @@ On the daemon's machine, verbs add a person, add a key with a label, list them, 
 cancel one key. A new key is shown once; the daemon keeps only its hash. Keys are
 read at start and again after a change, so a cancel needs no restart. This story takes
 over #255 (K5 option b): a bridge gets its own key.
-**Gap:** what `daemon.json`'s token is once people exist. It authenticates the operator
-today; the pickup decides whether it stays the operator's local token or becomes a person
-key.
+**Decided at pickup 2026-11-29 (#482):** Option A. `daemon.json`'s token stays the
+operator's separate local credential, made at each daemon start and accepted beside the
+durable person and bridge keys. The local verbs are `kapelle daemon person add <name>`,
+`kapelle daemon key add <person> --label <label>`, `kapelle daemon key list` and
+`kapelle daemon key cancel <key-id>`. Keys live in `<stateDir>/people.json`, mode `0600`;
+a new key is 32 random bytes, shown once, and only its id, person, label and SHA-256
+digest are stored. The operator token is not in this file and these verbs cannot list
+or cancel it. The daemon re-reads the file for authentication, so a cancel applies to
+the next request. The auth change takes the contract to 2.2. There are no per-key
+scopes; M11-9 adds person attribution and M11-10 adds room access.
 *Done when* tests cover a key added, used, listed and cancelled with no restart; a
 cancelled key refused with `401`; a key that works after a restart; and no key added by
 this story in clear text on disk; and `SECURITY.md`'s "Scope" states the safety note.
@@ -4732,12 +4740,12 @@ After M11-8 a key names a person, but a request records only the participant sen
 person's name from the key and records it beside the participant sender. A body
 cannot claim a person's name, and `from` keeps its M8-1 meaning and checks. Both screens
 show who sent each message. This re-opens K6 (`docs/CONTRACT-PLAN.md`), and changes
-`docs/CLIENT-API.md`'s sentence that the daemon trusts `from` because there is one
-operator and one token. The contract gets a minor version.
+`docs/CLIENT-API.md`'s sentence that the daemon trusts `from` because every accepted
+key is trusted. The contract gets a minor version.
 *Done when* tests cover two keys of two people sending to one room, each line with the
 right person and participant sender, a forged person name that changes nothing, M8-1's
 `from` checks unchanged, and both screens' labels; and `docs/CLIENT-API.md` no longer says
-the daemon trusts `from` because there is one operator and one token.
+the daemon trusts `from` because every accepted key is trusted.
 
 ### Part 4 — Sharing
 
@@ -5264,6 +5272,10 @@ Each carries its trigger, so none of these is waiting to become a blocker by acc
   than `127.0.0.1`, or accepting a caller who is not the local operator. The token stops
   being enough at the same moment, so that day needs TLS as much as it needs a sandbox.
   Rooms add a surface: each participant runs a harness and the default room mode is `auto`, so the same trigger — a bind beyond `127.0.0.1`, or a caller who is not the operator — applies to the room API.
+  **Amended 2026-11-29 (M11-8, #482):** person and bridge keys now let a caller who is
+  not the local operator dispatch, so this trigger has fired. D8 accepts trusted teammates
+  on that one system user, and sandboxing stays deferred. The trigger is now a caller who
+  must not share that user or see another person's work.
 - **Per-harness price table.** *Trigger:* M0-5 reporting that any harness names the model it
   selected. **Trigger fired 2026-08-22 — all three name it**, in `configOptions` on the
   `session/new` response with the reserved `category: "model"`. Still unscheduled, and M0-5

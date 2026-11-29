@@ -24,7 +24,8 @@
  * detached when none answers (`client/lifecycle.ts`), then hands over to
  * `chat.ts`. `kapelle --help` is the way to the help. On a pipe there is no
  * screen, so it does what `kapelle chat` does there: the chat usage, no
- * daemon. `kapelle daemon stop` is the other new verb.
+ * daemon. `kapelle daemon stop` is the other new verb. `kapelle daemon person`
+ * and `key` edit the daemon machine's hashed `people.json` file (M11-8).
  *
  * **`kapelle room`** (M8-3) is an orchestrator's hands in its room. It finds
  * the room and the sender from the checkout it runs in (`roomAndSender`).
@@ -90,6 +91,12 @@ import { createEventBus } from "./core/events.ts";
 import { newRunId } from "./core/ids.ts";
 import { mergeRun } from "./core/merge.ts";
 import { makeNotifier } from "./core/notify.ts";
+import {
+  addPerson,
+  addPersonKey,
+  cancelPersonKey,
+  listPeople,
+} from "./core/people.ts";
 import {
   makeAskPolicy,
   negotiateSafeMode,
@@ -242,6 +249,8 @@ const OPTION_SETS = {
   daemon: { ...COMMON_OPTIONS },
   "daemon-stop": { ...COMMON_OPTIONS },
   "daemon-add": { ...COMMON_OPTIONS },
+  "daemon-person": { ...COMMON_OPTIONS },
+  "daemon-key": { ...COMMON_OPTIONS, label: stringOption },
 } satisfies Record<string, ParseArgsOptionsConfig>;
 type Leaf = keyof typeof OPTION_SETS;
 
@@ -274,7 +283,9 @@ const WORKSPACE_USAGE =
   "kapelle workspace [--cwd <dir>] | kapelle workspace move <from> <to>";
 const DAEMON_USAGE =
   "usage: kapelle daemon start [--port n] | kapelle daemon add <path> | " +
-  "kapelle daemon stop";
+  "kapelle daemon stop | kapelle daemon person add <name> | " +
+  "kapelle daemon key add <person> --label <label> | kapelle daemon key list | " +
+  "kapelle daemon key cancel <key-id>";
 const LOOP_USAGE = [
   'usage: kapelle loop <recipe> <task> ["<note>"] [--agent <id>] [--cmd "<cmd>"] [--model <id>] [--cwd dir]',
   "       kapelle loop list [--cwd dir]",
@@ -345,6 +356,8 @@ const ROOM_LEAVES = new Map<string, Leaf>([
 function daemonLeaf(verb: string | undefined): Leaf {
   if (verb === "stop") return "daemon-stop";
   if (verb === "add") return "daemon-add";
+  if (verb === "person") return "daemon-person";
+  if (verb === "key") return "daemon-key";
   return "daemon";
 }
 
@@ -384,6 +397,8 @@ const USAGE = {
   daemon: DAEMON_USAGE,
   "daemon-stop": DAEMON_USAGE,
   "daemon-add": DAEMON_USAGE,
+  "daemon-person": DAEMON_USAGE,
+  "daemon-key": DAEMON_USAGE,
 } satisfies Record<Leaf, string>;
 
 const { tokens } = parseArgs({
@@ -515,6 +530,11 @@ kapelle — a minimal Agent Client Protocol client
                                      runs in this terminal until ^C or SIGTERM
   kapelle daemon stop                stops the daemon named in daemon.json
   kapelle daemon add <path>          adds a repository to the running daemon
+  kapelle daemon person add <name>   adds a person on the daemon's machine
+  kapelle daemon key add <person> --label <label>
+                                     adds a key; the clear key prints once
+  kapelle daemon key list            lists people and key labels
+  kapelle daemon key cancel <key-id> cancels one key without a restart
   kapelle chat [new | attach | list | dismiss | scratch]
                                      the chat rooms; kapelle chat --help
 
@@ -1690,10 +1710,79 @@ async function attachRun(): Promise<number> {
  * `kapelle daemon add <path>`: `POST /repos` to the configured client daemon,
  * else the one named in `daemon.json` (M2-4, #34).
  *
- * `kapelle daemon stop` is the other verb (M9-2): SIGTERM to the pid in
+ * `kapelle daemon stop` is the other old verb (M9-2): SIGTERM to the pid in
  * `daemon.json`, then wait. It deliberately skips `findDaemon`, because the
  * very daemon whose version this client refuses is the one that has to stop.
+ *
+ * `person` and `key` edit `<stateDir>/people.json` on the daemon's machine
+ * (M11-8). They never contact the daemon, and the daemon re-reads the file on
+ * each authenticated request, so a cancellation needs no restart.
  */
+function runPersonCommand(rest: string[]): number {
+  const [action, name] = rest;
+  if (action !== "add" || name === undefined || rest.length !== 2) {
+    console.error(DAEMON_USAGE);
+    return 1;
+  }
+  const person = addPerson(name);
+  console.log(`added person ${person.name}`);
+  return 0;
+}
+
+function runKeyList(): number {
+  if (flag("label") !== undefined) {
+    console.error(DAEMON_USAGE);
+    return 1;
+  }
+  const people = listPeople();
+  if (people.length === 0) {
+    console.log("no people");
+    return 0;
+  }
+  for (const person of people) {
+    console.log(person.name);
+    if (person.keys.length === 0) console.log("  (no keys)");
+    for (const key of person.keys) console.log(`  ${key.id}  ${key.label}`);
+  }
+  return 0;
+}
+
+function runKeyAdd(person: string | undefined, label: string | undefined) {
+  if (person === undefined || label === undefined) {
+    console.error(DAEMON_USAGE);
+    return 1;
+  }
+  const added = addPersonKey(person, label);
+  console.log(`added ${added.key.id} for ${added.person} (${added.key.label})`);
+  console.log(`key: ${added.clearKey}`);
+  console.log("Copy it now; it is shown only once.");
+  return 0;
+}
+
+function runKeyCancel(id: string | undefined): number {
+  if (id === undefined || flag("label") !== undefined) {
+    console.error(DAEMON_USAGE);
+    return 1;
+  }
+  const cancelled = cancelPersonKey(id);
+  console.log(
+    `cancelled ${cancelled.key.id} for ${cancelled.person} ` +
+      `(${cancelled.key.label})`,
+  );
+  return 0;
+}
+
+function runKeyCommand(rest: string[]): number {
+  const [action, value] = rest;
+  if (action === "list" && rest.length === 1) return runKeyList();
+  if (action === "add" && rest.length === 2) {
+    return runKeyAdd(value, flag("label"));
+  }
+  if (action === "cancel" && rest.length === 2) return runKeyCancel(value);
+  console.error(DAEMON_USAGE);
+  return 1;
+}
+
 async function runDaemonCommand(): Promise<number> {
   const [, verb, ...rest] = positional;
   if (verb === "stop" && rest.length === 0) {
@@ -1705,6 +1794,8 @@ async function runDaemonCommand(): Promise<number> {
     );
     return 0;
   }
+  if (verb === "person") return runPersonCommand(rest);
+  if (verb === "key") return runKeyCommand(rest);
   if (verb !== "add" || rest.length !== 1) {
     console.error(DAEMON_USAGE);
     return 1;

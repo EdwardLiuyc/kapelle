@@ -92,18 +92,38 @@ test("hostAllowed reads an absolute-form target over the Host line", () => {
   assert.equal(hostAllowed(loop), true);
 });
 
-test("authorised accepts only the exact bearer token", () => {
-  const expected = digest("s3cret");
+test("authorised accepts any exact bearer token in the current set", () => {
+  const expected = [digest("s3cret"), digest("second-key")];
   const with_ = (auth?: string) =>
     authorised(
       fakeReq("/", auth === undefined ? [] : [["Authorization", auth]]),
       expected,
     );
   assert.equal(with_("Bearer s3cret"), true);
+  assert.equal(with_("Bearer second-key"), true);
   assert.equal(with_("Bearer s3cre"), false);
   assert.equal(with_("bearer s3cret"), false);
   assert.equal(with_("s3cret"), false);
   assert.equal(with_(), false);
+
+  // A hand-edited people file could hold the digest of the empty string. A
+  // missing or empty bearer token still must not become a valid key.
+  const empty = [digest("")];
+  assert.equal(
+    authorised(fakeReq("/"), empty),
+    false,
+    "no Authorization header",
+  );
+  assert.equal(
+    authorised(fakeReq("/", [["Authorization", "Bearer"]]), empty),
+    false,
+    "a bearer scheme with no space",
+  );
+  assert.equal(
+    authorised(fakeReq("/", [["Authorization", "Bearer "]]), empty),
+    false,
+    "an empty bearer token",
+  );
 });
 
 /** A body as a stream, with the headers `readBody` reads. */

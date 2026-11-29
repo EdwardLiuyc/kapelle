@@ -4,13 +4,14 @@
  * Everything a request reaches is `createDaemonApp` in `daemon/app.ts`.
  * Importing this file starts nothing; `main()` does, and `daemon.ts` calls it.
  *
- * **The token is not optional, even on 127.0.0.1.** Every account on the
- * machine can reach the loopback address, and a run file is a command line —
- * `cmd`, or any harness under `auto`. It lives in
+ * **Authentication is not optional, even on 127.0.0.1.** Every account on
+ * the machine can reach the loopback address, and a run file is a command
+ * line — `cmd`, or any harness under `auto`. The operator token lives in
  * `$XDG_RUNTIME_DIR/kapelle/daemon.json`: outside every repository, so git
  * never sees it, in a `0700` directory only the operator can enter, and wiped
- * at logout. It stops being enough the moment the daemon binds anywhere else,
- * which is also the trigger that re-opens sandboxing.
+ * at logout. Person keys are hashes in the state directory's `people.json`
+ * (M11-8). A token stops being enough the moment the daemon binds anywhere
+ * else, which is also the trigger that re-opens sandboxing.
  */
 
 import { execFile } from "node:child_process";
@@ -25,8 +26,10 @@ import {
   readUserConfig,
   warnUnknownConfigEnv,
 } from "../core/config.ts";
+import { peopleFile, readPeople } from "../core/people.ts";
 import { readRepos, runtimeDir } from "../core/runtime.ts";
 import { processIdentity, sweepBoot } from "../core/sweep.ts";
+import { oneLine } from "../core/text.ts";
 import { createDaemonApp } from "./app.ts";
 import { digest } from "./http.ts";
 import {
@@ -88,6 +91,16 @@ async function unrecordedDaemon(
     }
   }
   return {};
+}
+
+/** A bad people file locks out person keys, so leave a sanitized clue without
+ *  refusing the boot; the operator token still needs to reach the daemon. */
+function warnBadPeopleFile(file: string): void {
+  try {
+    readPeople(file);
+  } catch (err) {
+    console.error(`warning: ${oneLine(messageOf(err))}`);
+  }
 }
 
 /** A startup refusal is one line and exit 1, never a stack trace. */
@@ -183,6 +196,8 @@ export async function main(): Promise<void> {
   // line rather than a stack, and stops it before `daemon.json` exists, so a
   // start that refused leaves nothing behind for the next one to clear.
   const addedRepos = orExit(readRepos);
+  const peoplePath = orExit(peopleFile);
+  warnBadPeopleFile(peoplePath);
   // Read before the claim: the sidecar is how a client tells this process from
   // a later one that reuses the pid.
   const daemonStartedAt = await processIdentity(process.pid);
@@ -226,6 +241,7 @@ export async function main(): Promise<void> {
   const app = createDaemonApp({
     repos: addedRepos,
     expected: digest(token),
+    peopleFile: peoplePath,
     daemonFile: file,
     childrenFile,
     permissionTimeoutMs,
