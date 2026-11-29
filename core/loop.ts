@@ -136,7 +136,7 @@ export async function scanRecipes(
   return { folders, recipes };
 }
 
-/** Just the recipes, for a caller that does not need the folders. */
+/** Just the recipes; retained for the core and packed-package tests. */
 export async function listRecipes(
   cwd: string,
   env: NodeJS.ProcessEnv = process.env,
