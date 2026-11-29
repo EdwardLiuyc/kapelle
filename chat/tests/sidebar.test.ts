@@ -122,10 +122,14 @@ test("chats follow the rooms under their own title (M11-1, M11-15)", () => {
   const { state, add } = mk();
   add("p-ann", "ann", "claude");
   const both = new Map([...roomsOf(state), chatOf("chat-b", "bob")]);
-  const text = rowsOf(both).slice(0, 7).join("\n");
+  const text = rowsOf(both).slice(0, 8).join("\n");
   assert.match(text, /^── rooms ─+ « │\n/);
   assert.match(text, /○ kapelle app/);
-  assert.match(text, /○ ann +│\n {6}claude +│\n── chats ─+ │\n/);
+  assert.match(
+    text,
+    /○ ann +│\n {6}claude +│\n {30} │\n── chats ─+ │\n/,
+    "an empty row separates the rooms and chats",
+  );
   // A chat is a top-level row: its name starts where a room's does.
   assert.match(text, /\n {2}○ bob +│\n {4}pi +│/);
   // With no room, the chats' title carries «.
@@ -482,6 +486,37 @@ test("an agent takes two rows only while they stay under 2/3 of the height", () 
   assert.doesNotMatch(one, /orchestrator/);
 });
 
+test("the gap above the chats counts toward the two-row limit", () => {
+  const { state, add } = mk();
+  add("p-ann", "ann", "claude", "orchestrator");
+  const rooms = new Map([...roomsOf(state), chatOf("chat-b", "bob")]);
+  const rowsAt = (height: number) => {
+    const { sidebar } = sidebarParts({
+      rooms,
+      view: () => ({ roomId: "r1" }),
+      toggle() {},
+      open() {},
+      height: () => height,
+    });
+    return (
+      sidebar
+        .render(32)
+        // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR codes
+        .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
+        .slice(0, height)
+        .join("\n")
+    );
+  };
+  // Two titles, the gap, room, ann and bob: 8 rows, 2/3 of 12.
+  const one = rowsAt(12);
+  assert.match(one, /^ {4}○ ann ★ claude +│$/m);
+  assert.match(one, /^ {2}○ bob pi +│$/m);
+  // One more row and the two titles and gap fit, so every agent takes two.
+  const two = rowsAt(13);
+  assert.match(two, /^ {4}○ ann ★ +│\n {6}claude · orchestrator +│$/m);
+  assert.match(two, /^ {2}○ bob +│\n {4}pi +│$/m);
+});
+
 test("a long changed path keeps its basename, and a no-hunk file has no counts", () => {
   const lines = [
     "diff --git a/core/very/long/path/notes.md b/core/very/long/path/notes.md",
@@ -544,4 +579,23 @@ test("a click on either of an agent's rows opens its thread", () => {
     opened.map((v) => (v as { participantId?: string }).participantId),
     [undefined, "p-ann", "p-ann", "p-bob", "p-bob"],
   );
+});
+
+test("a click below the chats gap opens the chat row", () => {
+  const { state, add } = mk();
+  add("p-ann", "ann");
+  const opened: unknown[] = [];
+  const { sidebar } = sidebarParts({
+    rooms: new Map([...roomsOf(state), chatOf("chat-b", "bob")]),
+    view: () => ({ roomId: "r1" }),
+    toggle() {},
+    open: (v) => opened.push(v),
+    height: () => 24,
+  });
+  const click = (y: number) =>
+    sidebar.handleMouse?.({ type: "click", button: "left", x: 4, y } as never);
+  // Rows: 0 rooms title, 1 room, 2-3 ann, 4 gap, 5 chats title, 6-7 bob.
+  click(4);
+  click(6);
+  assert.deepEqual(opened, [{ roomId: "chat-b", participantId: "p-bob" }]);
 });
