@@ -14,9 +14,9 @@
  * cyan in a dim line: `── rooms ───── «`, `── chats ─────`,
  * `── changed files ─────`.
  *
- * **Chats follow the rooms** (M11-1, M11-15) under `── chats ──`, one
- * top-level row each, as a person in a chat app. An empty section has no
- * title; `«` is on the first one.
+ * **Chats follow the rooms** (M11-1, M11-15) under `── chats ──`, after
+ * an empty row, one top-level row each, as a person in a chat app. An empty
+ * section has no title; `«` is on the first one.
  *
  * A room row takes its most urgent participant's mark, `?` > `!` > `✕` >
  * `‖` > `◌` > `●` > `◐` > `○` (decided 2026-10-11). The strip shows the
@@ -275,15 +275,19 @@ function sidebarParts({
       : [];
     // An agent can take two rows, so a click finds its view here by row.
     const opens: (View | undefined)[] = lines.length ? [undefined] : [];
-    // Two rows per agent only while the titles, the rooms and those rows
-    // stay under 2/3 of the height; the rest is the changed files' (#332).
+    // Two rows per agent only while the titles, the gap before the chats
+    // and the rows stay under 2/3 of the height; the rest is the changed
+    // files' (#332).
     const agents = all.filter((row) => row.participantId).length;
     const titles = all.length === 0 ? 0 : chats > 0 ? 2 : 1;
-    const two = 3 * (titles + all.length + agents) < 2 * height();
+    const gap = chats > 0 ? 1 : 0;
+    const two = 3 * (titles + gap + all.length + agents) < 2 * height();
     for (const [i, row] of all.entries()) {
       const r = rooms.get(row.roomId);
       if (!r) continue;
       if (i === chats && i > 0) {
+        lines.push(fit(""));
+        opens.push(undefined);
         lines.push(titled("chats"));
         opens.push(undefined);
       }

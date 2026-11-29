@@ -122,10 +122,14 @@ test("chats follow the rooms under their own title (M11-1, M11-15)", () => {
   const { state, add } = mk();
   add("p-ann", "ann", "claude");
   const both = new Map([...roomsOf(state), chatOf("chat-b", "bob")]);
-  const text = rowsOf(both).slice(0, 7).join("\n");
+  const text = rowsOf(both).slice(0, 8).join("\n");
   assert.match(text, /^── rooms ─+ « │\n/);
   assert.match(text, /○ kapelle app/);
-  assert.match(text, /○ ann +│\n {6}claude +│\n── chats ─+ │\n/);
+  assert.match(
+    text,
+    /○ ann +│\n {6}claude +│\n {30} │\n── chats ─+ │\n/,
+    "an empty row separates the rooms and chats",
+  );
   // A chat is a top-level row: its name starts where a room's does.
   assert.match(text, /\n {2}○ bob +│\n {4}pi +│/);
   // With no room, the chats' title carries «.
