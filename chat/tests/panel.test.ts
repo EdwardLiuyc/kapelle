@@ -1220,6 +1220,46 @@ test("the loop form has the decided rows, refuses a blank task, and matches type
   assert.equal(cleared.note, undefined, "a cleared note is not sent");
 });
 
+test("the loop form lists recipes on a remote daemon's disk (M11-6)", async (t) => {
+  await isolatedRecipeConfig(t);
+  // A folder the client does not have: only the fake daemon can answer for it.
+  const daemonOnly = join(await tempDir(t), "only-on-the-daemon");
+  const fake = await fakeDaemon(t, {
+    loops: (cwd) => ({
+      folders: [
+        join(cwd, ".kapelle", "loops"),
+        "/srv/config/kapelle/loops",
+        SHIPPED_LOOPS,
+      ],
+      recipes: [
+        {
+          name: "remote",
+          path: join(cwd, ".kapelle", "loops", "remote.md"),
+          wins: true,
+        },
+        {
+          name: "starter",
+          path: join(SHIPPED_LOOPS, "starter.md"),
+          wins: true,
+        },
+      ],
+    }),
+  });
+  const box = makeBox({ ...fake.d, fromClient: true });
+  box.loopForm();
+
+  pressKey(box, "\r");
+  type(box, `\x15${daemonOnly}\r`);
+  down(box, 1);
+  pressKey(box, "\r");
+  await until("a recipe from the daemon's disk", () =>
+    /remote/.test(shownOf(box)),
+  );
+
+  assert.deepEqual(fake.loopPaths, [daemonOnly]);
+  assert.doesNotMatch(shownOf(box), /no recipes/);
+});
+
 test("the loop form's harness and model rows use the ready agents' saved lists (#458)", async (t) => {
   await isolatedRecipeConfig(t);
   const cwd = await recipeRepo(t, "saved-models", ["fix"]);

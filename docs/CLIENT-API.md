@@ -359,7 +359,7 @@ request that is not valid HTTP gets `400`.
 | `400` | Your request is wrong. The message says what is wrong. |
 | `401` | Token missing or wrong. |
 | `403` | The `Host` is not allowed, or the folder is not in an added repository. |
-| `404` | No such route, run, room, chat or permission. |
+| `404` | No such route, run, room, chat, permission or recipe. |
 | `408` | The request was not fully sent within 30 seconds. Empty body. |
 | `409` | The request is fine, but the thing is not in a state to accept it. |
 | `410` | The room was deleted since the daemon started, or the chat was removed. |
