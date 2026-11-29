@@ -467,7 +467,8 @@ test("chat.ts archive show treats a cut stream as an error, not a reconnect (M11
     name: "ann",
     harness: "mock-agent",
     createdAt: "2026-11-29T00:00:00.000Z",
-    removedAt: "2026-11-29T00:01:00.000Z",
+    // A record an agent edited: a control byte must not reach the terminal.
+    removedAt: "2026-11-29T00:01:00.000Z\x1b[2J",
     folder: "/tmp/chat-archive",
     notices: [],
   };
@@ -516,6 +517,10 @@ test("chat.ts archive show treats a cut stream as an error, not a reconnect (M11
   }).done;
   assert.equal(opened, 1, "the archive stream was read once");
   assert.equal(r.code, 1, r.stderr);
+  assert.equal(
+    r.stdout,
+    "ann (mock-agent) · removed 2026-11-29T00:01:00.000Z [2J\n",
+  );
   assert.equal(r.stderr.trim(), "error: the archive's stream was cut");
 });
 

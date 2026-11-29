@@ -577,9 +577,11 @@ async function showArchive(
   d: DaemonAddress,
   archived: ArchivedChat,
 ): Promise<void> {
+  // Any string passes `readChatRecord`, and an agent's shell can edit it.
   console.log(
-    `${printable(archived.name)} (${printable(archived.harness)}) · ` +
-      `removed ${archived.removedAt}`,
+    printable(
+      `${archived.name} (${archived.harness}) · removed ${archived.removedAt}`,
+    ),
   );
   for (const { text } of archived.notices) console.log(`! ${printable(text)}`);
   // A chat line names no participant, so any id keys its one agent.
