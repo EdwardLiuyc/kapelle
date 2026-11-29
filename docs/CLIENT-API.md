@@ -1376,7 +1376,15 @@ Until 2.0 the daemon kept one room by itself, the hall (M11-1), with the id `hal
 `/rooms/hall` route answers `404` `room_not_found`, no room carries a `hall` key, and the
 `/rooms/:id/scratch` routes answer `404` `no_route`; the [chats'](#chats) own take their
 place. The daemon still reads the old hall's record at boot, so the boot cleanup never
-calls its checkouts orphans. The person removes them by hand, as `CHANGELOG.md` says.
+calls its checkouts orphans. The person removes them by hand, in this order.
+`<stateDir>` is `~/.local/state/kapelle`, or `$XDG_STATE_HOME/kapelle`:
+
+1. Each checkout `<stateDir>/repos/<name>-<hash>/wt/hall/p-*`, with
+   `git worktree remove <path>` in its repository.
+2. Each branch `kapelle/hall/*`, with `git branch -D <branch>` in that repository.
+3. The hall's record and log, `<stateDir>/repos/hall-<hash>/`.
+4. The hall's folder, `<stateDir>/hall/`.
+5. Its scratch folders, `<stateDir>/scratch/hall/`.
 
 ### `POST /rooms`
 

@@ -552,7 +552,7 @@ test("the sidebar shows rooms, then live chats; a removed chat never shows; a ch
   await screen.press("\x15/cap 41\r", "a chat is no room: /cap needs a room");
   await screen.press(
     "\x15/config\r",
-    "a chat has no project config: attach a room",
+    "/config edits a room's project config: open a room first",
   );
   screen.child.stdin.write(LEAVE);
   await screen.seen("left the chat; rejoin with: kapelle chat attach @ann");
@@ -579,7 +579,7 @@ test("/chat in a room's view starts a chat and opens it; the menu has new chat, 
   const menu = [...screenRows(out()).values()].join("\n");
   assert.doesNotMatch(
     menu,
-    /add agent|rename room|dismiss room|delete room|role ·/,
+    /add agent|rename room|dismiss room|delete room|role ·|config …/,
   );
   // The menu form starts another chat, and opens it.
   await press("new chat\r", "start");

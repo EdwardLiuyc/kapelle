@@ -646,7 +646,7 @@ test("piped chat.ts opens a chat by @name, with the chat's own commands (M11-1, 
   assert.match(r.stderr, /a chat is no room: use \/chat for a new agent/);
   assert.match(r.stderr, /a chat is no room: \/title needs a room/);
   assert.match(r.stderr, /a chat is no room: \/cap needs a room/);
-  assert.match(r.stderr, /a chat has no project config/);
+  assert.match(r.stderr, /\/config edits a room's project config/);
   assert.equal(
     r.stderr.split("a chat is no room: /remove removes the chat").length,
     3,

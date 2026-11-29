@@ -239,7 +239,7 @@ test("a chat's own commands: no @name, and no room verb (M11-15)", () => {
     /one agent/,
   );
   assert.deepEqual(parseChatCommand("/config", bob), {
-    error: "a chat has no project config: attach a room",
+    error: "/config edits a room's project config: open a room first",
   });
   // What works from any view still works in a chat.
   assert.deepEqual(parseChatCommand("/chat", bob), {

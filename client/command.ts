@@ -369,8 +369,10 @@ function options(
 /** `/add` in a chat: a chat has one agent (M11-1). */
 export const ADD_IN_CHAT = "a chat is no room: use /chat for a new agent";
 
-/** `/config` in a chat: it opens a room's project config (M11-1). */
-export const CHAT_NO_CONFIG = "a chat has no project config: attach a room";
+/** `/config` in a chat: it edits a room's project config (M11-1). A chat
+ *  in a repository has one too; opening it from a chat is its own issue. */
+export const CHAT_NO_CONFIG =
+  "/config edits a room's project config: open a room first";
 
 /** What a chat refuses before any request, by verb (M11-15). */
 const NOT_IN_CHAT: Readonly<Record<string, string>> = {

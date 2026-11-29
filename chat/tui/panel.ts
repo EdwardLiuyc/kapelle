@@ -836,8 +836,9 @@ function panelParts({
       );
     });
     items.push(row("help", "help", "/help"));
-    // After help, so the rows above keep their place (M10-5).
-    items.push(row("config", "config …", "/config"));
+    // After help, so the rows above keep their place (M10-5). A chat
+    // refuses `/config`, so its menu has no row for it.
+    if (!r || !isChat(r)) items.push(row("config", "config …", "/config"));
     items.push(row("leave", "leave", "/leave"));
     let title = "menu";
     if (p) title = `${p.name} · ${p.harness}${p.role ? ` · ${p.role}` : ""}`;
@@ -1499,8 +1500,8 @@ function panelParts({
 
   /**
    * `/config` (M10-5): the project config of the room on screen, or of the
-   * folder the chat screen started in when no room is open. A chat has no
-   * project (M11-1), so it refuses as `parseChatCommand` does. Each row is the
+   * folder the chat screen started in when no room is open. A chat refuses
+   * it, as `parseChatCommand` does. Each row is the
    * file's value, and Enter edits it; the save row sends only the changed
    * keys. A safe invalid file opens with its refusal above the rows and
    * saves through `PUT /config`, so the whole invalid file is replaced.
