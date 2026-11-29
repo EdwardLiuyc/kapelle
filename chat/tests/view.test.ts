@@ -738,6 +738,11 @@ test("a harness-start note names the command, falling back to agent (#591)", () 
   } satisfies RouteCommand;
   assert.equal(workingText(add, 0), "◐ adding ann: starting its harness… 0s");
   assert.equal(
+    workingText(add, 1000),
+    "◓ adding ann: starting its harness… 1s",
+    "the spinner and clock advance",
+  );
+  assert.equal(
     workingText(
       {
         verb: "loop",

@@ -820,7 +820,9 @@ test("a held add shows the working note, then its refusal, success and NO_DAEMON
   assert.match(rows, /add agent/);
   assert.match(rows, /adding ann: starting its harness…/);
   await until("the working note's timer", () =>
-    /[◐◓◑◒] adding ann: starting its harness… 1s/.test(out()),
+    [...screenRows(out()).values()].some((row) =>
+      /[◐◓◑◒] adding ann: starting its harness… [1-9]\d*s/.test(row),
+    ),
   );
 
   // A refusal clears the working note and stays in the open form.
