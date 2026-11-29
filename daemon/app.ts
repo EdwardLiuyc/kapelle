@@ -161,6 +161,9 @@ export function createDaemonApp(deps: DaemonDeps) {
     }
     // The local operator takes the fast path and never reads the key file.
     if (!authorised(req, [deps.expected])) {
+      // ponytail: every non-operator request re-reads and re-parses the file.
+      // A few local keys keep that cheap; cache on (ino, mtimeMs, size) if the
+      // key count or request rate grows.
       const personKeys = personKeyDigests(deps.peopleFile);
       if (!authorised(req, personKeys)) {
         throw refusal(401, "unauthorized", "missing, wrong or cancelled token");

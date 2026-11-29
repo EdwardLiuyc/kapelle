@@ -164,15 +164,16 @@ test("a malformed people file warns at boot without stopping the daemon", async 
   writeFileSync(join(dir, "people.json"), "not JSON\n", { mode: 0o600 });
 
   const started = startDaemon(t, runtime, [], state);
-  let stderr = "";
-  started.child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-    stderr += chunk;
+  const died = started.done.then((r) => {
+    throw new Error(`daemon exited ${r.code}: ${r.stderr}`);
   });
-  await started.waitFor("listening on ");
-  assert.match(stderr, /warning: .*people\.json/);
+  await Promise.race([started.waitFor("listening on "), died]);
+  died.catch(() => {});
   assert.ok(started.child.pid !== undefined);
   process.kill(started.child.pid, "SIGTERM");
-  assert.equal((await started.done).code, 0);
+  const finished = await started.done;
+  assert.equal(finished.code, 0);
+  assert.match(finished.stderr, /warning: .*people\.json/);
 });
 
 test("the local key verbs refuse malformed shapes without writing", async (t) => {

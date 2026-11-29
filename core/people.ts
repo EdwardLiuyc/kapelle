@@ -175,6 +175,8 @@ function parsePeople(text: string, file: string): PeopleFile {
 export function readPeople(file = peopleFile()): PeopleFile {
   let text: string;
   try {
+    // ponytail: lstat/read leaves a same-user swap window. D8 accepts that
+    // boundary; openSync + fstatSync would close it if the rule changes.
     const st = lstatSync(file);
     if (
       !st.isFile() ||
