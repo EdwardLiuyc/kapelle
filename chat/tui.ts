@@ -935,21 +935,21 @@ function chatTui(
     }
     // A pop-up takes the row keys and turns ctrl+o into close: name the
     // keys that work there instead.
-    const hints = box.panel
-      ? ["esc back", "ctrl+o close"]
-      : shellShown()
-        ? ["ctrl+] keys back"]
-        : side.focused
-          ? ["esc keys back", "ctrl+] type", "ctrl+x hide"]
-          : side.shown
-            ? ["enter to send", "ctrl+] view", "ctrl+x hide", "ctrl+o menu"]
-            : [
-                "enter to send",
-                "ctrl+o menu",
-                "alt+↑↓ rows",
-                "ctrl+t rooms",
-                "ctrl+x view",
-              ];
+    let hints: string[];
+    if (box.panel) hints = ["esc back", "ctrl+o close"];
+    else if (shellShown()) hints = ["ctrl+] keys back"];
+    else if (side.focused)
+      hints = ["esc keys back", "ctrl+] type", "ctrl+x hide"];
+    else if (side.shown)
+      hints = ["enter to send", "ctrl+] view", "ctrl+x hide", "ctrl+o menu"];
+    else
+      hints = [
+        "enter to send",
+        "ctrl+o menu",
+        "alt+↑↓ rows",
+        "ctrl+t rooms",
+        "ctrl+x view",
+      ];
     statusParts = {
       left: parts.join(dim(" · ")),
       hints,
@@ -971,7 +971,8 @@ function chatTui(
   /** The shell has the keys: shown, focused and still running. */
   const shellShown = () => {
     const c = side.content;
-    return side.focused && !!c && "shell" in c && c.shell.ended === undefined;
+    if (!side.focused || !c || !("shell" in c)) return false;
+    return c.shell.ended === undefined;
   };
   /** Shows the shell in the side pane, and starts it in the open room's
    *  `cwd` first when there is none, or the last one exited. */
@@ -1351,11 +1352,9 @@ function chatTui(
       // keeps 4 lines, as pi-tui's did; the side view's keeps 1, as it did
       // since #204. `scrollBy` stops following above the end and follows
       // again at it, as pi-tui's page keys did.
-      const page = matchesKey(data, Key.pageUp)
-        ? -1
-        : matchesKey(data, Key.pageDown)
-          ? 1
-          : 0;
+      let page = 0;
+      if (matchesKey(data, Key.pageUp)) page = -1;
+      else if (matchesKey(data, Key.pageDown)) page = 1;
       if (page) {
         closeRail();
         // A shell that does not have the keys scrolls its history: the key

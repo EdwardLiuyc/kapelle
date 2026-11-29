@@ -794,6 +794,9 @@ export function roomSet(
     stop() {
       clearInterval(poll);
     },
+    // Keep and release are exact inverses over the same retained set and
+    // held flags; splitting them would duplicate that state.
+    // pi-lens-ignore: no-flag-argument
     retain(id, keep = true) {
       if (keep) retained.add(id);
       else retained.delete(id);
