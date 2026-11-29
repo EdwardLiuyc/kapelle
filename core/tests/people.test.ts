@@ -98,7 +98,10 @@ test("names and labels are bounded, visible text", (t) => {
   ]) {
     assert.throws(
       () => addPerson(name, file),
-      /1-64 visible characters/,
+      (err: unknown) =>
+        err instanceof Error &&
+        /1-64 visible characters/.test(err.message) &&
+        !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(err.message),
       JSON.stringify(name),
     );
   }
@@ -120,7 +123,10 @@ test("names and labels are bounded, visible text", (t) => {
   ]) {
     assert.throws(
       () => addPersonKey(longName, bad, file),
-      /1-64 visible characters/,
+      (err: unknown) =>
+        err instanceof Error &&
+        /1-64 visible characters/.test(err.message) &&
+        !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(err.message),
       JSON.stringify(bad),
     );
   }

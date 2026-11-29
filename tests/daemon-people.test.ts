@@ -60,6 +60,7 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
     "the clear key is shown once",
   );
   assert.match(added.stdout, /shown only once/);
+  assert.equal(added.stderr.includes(clearKey), false);
 
   const file = join(state, "kapelle", "people.json");
   const text = readFileSync(file, "utf8");

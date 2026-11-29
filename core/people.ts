@@ -65,9 +65,8 @@ function badText(value: unknown, field: string): string {
   // terminal's one-line rule would change, including format and separator
   // characters that do not appear in a normal terminal.
   if (text.length === 0 || text.length > 64 || oneLine(text) !== text) {
-    throw new Error(
-      `${field} must be 1-64 visible characters; got ${JSON.stringify(value)}.`,
-    );
+    const shown = oneLine(JSON.stringify(value) ?? String(value));
+    throw new Error(`${field} must be 1-64 visible characters; got ${shown}.`);
   }
   return text;
 }
