@@ -6,7 +6,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ import { parseCommand, type RouteCommand } from "../../client/command.ts";
 import type {
   ConfigView,
   HarnessesReply,
+  LoopListReply,
   ParticipantDto,
   RoomDto,
 } from "../../client/contract.ts";
@@ -124,6 +125,7 @@ async function fakeDaemon(
     found = reply(),
     installed = installedReply(),
     config = configReply,
+    loops = () => ({ folders: [], recipes: [] }),
     room,
   }: {
     holdGet?: boolean;
@@ -138,6 +140,8 @@ async function fakeDaemon(
     installed?: HarnessesReply;
     /** What `GET /config` answers. */
     config?: ConfigView;
+    /** What `GET /loops` answers for a `cwd`. */
+    loops?: (cwd: string) => LoopListReply | Promise<LoopListReply>;
     /** Whose `GET /rooms/r/agents/:id` answers, for `@name /model`
      *  (M9-6). */
     room?: RoomDto;
@@ -155,6 +159,7 @@ async function fakeDaemon(
   let installBody: unknown;
   let posts = 0;
   const folderPaths: string[] = [];
+  const loopPaths: string[] = [];
   const server = createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? "/", "http://x");
@@ -168,6 +173,13 @@ async function fakeDaemon(
             folders: [".git", "alpha", "alps", "beta"],
           }),
         );
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/loops") {
+        const cwd = url.searchParams.get("cwd") ?? "";
+        loopPaths.push(cwd);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(await loops(cwd)));
         return;
       }
       const agent = room?.participants.find(
@@ -250,6 +262,7 @@ async function fakeDaemon(
     installBody: () => installBody,
     posts: () => posts,
     folderPaths,
+    loopPaths,
   };
 }
 
@@ -1105,11 +1118,48 @@ const recipeRepo = async (t: TestContext, name: string, recipes: string[]) => {
   return repo;
 };
 
+const SHIPPED_LOOPS = join(import.meta.dirname, "..", "..", "assets", "loops");
+
+/** What the fake daemon lists for a test repository. It reads the fixture
+ *  folder itself, as the real daemon would, so a later recipe appears. */
+async function loopList(cwd: string): Promise<LoopListReply> {
+  let names: string[] = [];
+  try {
+    names = (await readdir(join(cwd, ".kapelle", "loops")))
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => name.slice(0, -3))
+      .sort();
+  } catch {
+    // No repository recipe folder.
+  }
+  const recipes = names.map((name) => ({
+    name,
+    path: join(cwd, ".kapelle", "loops", `${name}.md`),
+    wins: true,
+  }));
+  if (!names.includes("starter")) {
+    recipes.push({
+      name: "starter",
+      path: join(SHIPPED_LOOPS, "starter.md"),
+      wins: true,
+    });
+  }
+  return {
+    folders: [
+      join(cwd, ".kapelle", "loops"),
+      "/test/config/kapelle/loops",
+      SHIPPED_LOOPS,
+    ],
+    recipes,
+  };
+}
+
 test("the loop form has the decided rows, refuses a blank task, and matches typed /loop (M9-5d, #458)", async (t) => {
   await isolatedRecipeConfig(t);
   const cwd = await recipeRepo(t, "command", ["fix"]);
   const ran: RouteCommand[] = [];
-  const box = makeBox(NO_DAEMON_YET, {
+  const fake = await fakeDaemon(t, { loops: loopList });
+  const box = makeBox(fake.d, {
     run: async (c) => {
       ran.push(c);
       return true;
@@ -1170,10 +1220,51 @@ test("the loop form has the decided rows, refuses a blank task, and matches type
   assert.equal(cleared.note, undefined, "a cleared note is not sent");
 });
 
+test("the loop form lists recipes on a remote daemon's disk (M11-6)", async (t) => {
+  await isolatedRecipeConfig(t);
+  // A folder the client does not have: only the fake daemon can answer for it.
+  const daemonOnly = join(await tempDir(t), "only-on-the-daemon");
+  const fake = await fakeDaemon(t, {
+    loops: (cwd) => ({
+      folders: [
+        join(cwd, ".kapelle", "loops"),
+        "/srv/config/kapelle/loops",
+        SHIPPED_LOOPS,
+      ],
+      recipes: [
+        {
+          name: "remote",
+          path: join(cwd, ".kapelle", "loops", "remote.md"),
+          wins: true,
+        },
+        {
+          name: "starter",
+          path: join(SHIPPED_LOOPS, "starter.md"),
+          wins: true,
+        },
+      ],
+    }),
+  });
+  const box = makeBox({ ...fake.d, fromClient: true });
+  box.loopForm();
+
+  pressKey(box, "\r");
+  type(box, `\x15${daemonOnly}\r`);
+  down(box, 1);
+  pressKey(box, "\r");
+  await until("a recipe from the daemon's disk", () =>
+    /remote/.test(shownOf(box)),
+  );
+
+  assert.deepEqual(fake.loopPaths, [daemonOnly]);
+  assert.doesNotMatch(shownOf(box), /no recipes/);
+});
+
 test("the loop form's harness and model rows use the ready agents' saved lists (#458)", async (t) => {
   await isolatedRecipeConfig(t);
   const cwd = await recipeRepo(t, "saved-models", ["fix"]);
   const fake = await fakeDaemon(t, {
+    loops: loopList,
     got: {
       checkedAt: "now",
       done: true,
@@ -1240,7 +1331,8 @@ test("the loop recipe row follows its folder, and a folder with no recipe of its
   const second = await recipeRepo(t, "second", ["two"]);
   const empty = await recipeRepo(t, "empty", []);
   const ran: RouteCommand[] = [];
-  const box = makeBox(NO_DAEMON_YET, {
+  const fake = await fakeDaemon(t, { loops: loopList });
+  const box = makeBox(fake.d, {
     run: async (c) => {
       ran.push(c);
       return true;
@@ -1290,7 +1382,8 @@ test("the loop recipe row reports a removed current folder, and accepts a full p
   t.mock.method(process, "cwd", () => {
     throw new Error("gone");
   });
-  const box = makeBox(NO_DAEMON_YET);
+  const fake = await fakeDaemon(t, { loops: loopList });
+  const box = makeBox(fake.d);
   box.loopForm();
   down(box, 1);
   pressKey(box, "\r");
@@ -1328,7 +1421,8 @@ test("a recipe load failure does not write into a replacement pop-up (#468)", as
 test("a recipe load lands when askToAdd puts the same form back (#468 review)", async (t) => {
   await isolatedRecipeConfig(t);
   const cwd = await recipeRepo(t, "restored", ["fix"]);
-  const box = makeBox(NO_DAEMON_YET);
+  const fake = await fakeDaemon(t, { loops: loopList });
+  const box = makeBox(fake.d);
   box.loopForm();
 
   pressKey(box, "\r");
@@ -1353,7 +1447,8 @@ test("a recipe load lands when askToAdd puts the same form back (#468 review)", 
 test("the loop recipe row reads the same folder again when it opens again (#458)", async (t) => {
   await isolatedRecipeConfig(t);
   const cwd = await recipeRepo(t, "same-folder", ["one"]);
-  const box = makeBox(NO_DAEMON_YET);
+  const fake = await fakeDaemon(t, { loops: loopList });
+  const box = makeBox(fake.d);
   box.loopForm();
 
   pressKey(box, "\r");
@@ -1375,7 +1470,8 @@ test("the loop form refuses a recipe from a previous folder until the row is ope
   const first = await recipeRepo(t, "first-folder", ["fix"]);
   const second = await recipeRepo(t, "second-folder", ["fix"]);
   const ran: RouteCommand[] = [];
-  const box = makeBox(NO_DAEMON_YET, {
+  const fake = await fakeDaemon(t, { loops: loopList });
+  const box = makeBox(fake.d, {
     run: async (c) => {
       ran.push(c);
       return true;
@@ -1450,7 +1546,8 @@ test("the loop form keeps recipe, task, note and command values that look like f
       recipe,
     ]);
     const ran: RouteCommand[] = [];
-    const box = makeBox(NO_DAEMON_YET, {
+    const fake = await fakeDaemon(t, { loops: loopList });
+    const box = makeBox(fake.d, {
       run: async (c) => {
         ran.push(c);
         return true;

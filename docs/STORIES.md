@@ -4821,8 +4821,10 @@ that a program reads uses `-z`. `git worktree list` is the one that does not tod
 `core/sweep.ts`'s `listWorktrees` splits it on newlines, so a worktree path with a
 newline reads as two (seen on 2026-11-24 with git 2.43). The sweep deletes, so it must
 not guess. Two calls stay as they are: `cli.ts`'s one `git` call is synchronous
-(`execFileSync`), and `client/loop.ts`'s `gitTop` is in `client/`, which may not import
-`core/`. `AGENTS.md`'s table gets a row for `core/git.ts`.
+(`execFileSync`), and `core/loop.ts`'s `gitTop` starts no git at all. `AGENTS.md`'s
+table gets a row for `core/git.ts`. **Amended 2026-11-29 (M11-6, #480):** `gitTop`
+moved from `client/loop.ts` to `core/loop.ts`; it still starts no git, so the client
+layer exception is gone.
 **Decided 2026-11-24:** Git 2.36 is the oldest supported version, and the README
 names it. Below 2.36 the sweep refuses to reap and says why.
 *Done when* tests cover a worktree path with a newline, a path with spaces and non-ASCII

@@ -70,7 +70,7 @@ import {
   FOLDER_GONE,
   folderToSend,
 } from "../../client/folder.ts";
-import { listRecipes, loopFolders } from "../../client/loop.ts";
+import { listRecipes } from "../../client/loop.ts";
 import { nameOf, printable, roster } from "../../client/room.ts";
 import {
   type Followed,
@@ -1401,6 +1401,7 @@ function panelParts({
    *  to the folder at the moment the row opens, not to the form's first cwd. */
   const loopForm = (back: () => void = hidePanel) => {
     let listedFolder: string | undefined;
+    let listedFolders: string[] = [];
     let recipeNames: string[] = [];
     form(
       "loop",
@@ -1421,12 +1422,16 @@ function panelParts({
           pick: async (v) => {
             const cwd = folder(v.cwd);
             if (!cwd) throw new Error(FOLDER_GONE);
-            const found = (await listRecipes(cwd)).filter((r) => r.wins);
-            const names = found.map((r) => r.name);
+            const found = await listRecipes(d, cwd);
+            if (!found.ok) throw new Error(found.error.message);
+            const names = found.body.recipes
+              .filter((r) => r.wins)
+              .map((r) => r.name);
             // A late read for a folder the person already left must not
             // validate a submission for the folder now in the form.
             if (folder(v.cwd) === cwd) {
               listedFolder = cwd;
+              listedFolders = found.body.folders;
               recipeNames = names;
             }
             return names;
@@ -1452,7 +1457,7 @@ function panelParts({
         // this refusal are empty only when an install lost `assets/loops/`.
         if (!recipeNames.length) {
           return {
-            error: `no recipes: looked in ${loopFolders(cwd).join(" and ")}`,
+            error: `no recipes: looked in ${listedFolders.join(" and ")}`,
           };
         }
         if (!recipeNames.includes(v.recipe)) {

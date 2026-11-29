@@ -119,8 +119,9 @@ start; `kapelle daemon add`; or a chat form) is sent as typed and resolved on
 the daemon machine: `~` and a relative path start from the daemon user's home,
 and no `--cwd` means that home (M11-5). Quote a `~` on the command line, as in
 `--cwd '~/app'`, or the local shell expands it to the local home. Folder
-completion in the chat asks the daemon too. `kapelle loop list` and `kapelle
-room …` still read the local folder (M11-6 and M11 D7). The rule is in
+completion in the chat asks the daemon too. `kapelle loop` and `kapelle loop
+list` ask the daemon for recipes and read its own recipe folders (M11-6).
+`kapelle room …` still reads the local folder (M11 D7). The rule is in
 [`docs/CLIENT-API.md`](CLIENT-API.md#rules-for-every-request).
 
 | Case | Result |

@@ -107,7 +107,7 @@ node cli.ts demo                               # a room with the offline demo-ag
 node cli.ts merge <runId> [--squash] [--cwd dir]
 node cli.ts room info | send | add | ff | diff | remove [--room id] [--as name]   # from a participant's checkout; add takes --model id and --level id
 node cli.ts loop <recipe> <task> ["<note>"] [--agent id] [--cmd "<cmd>"] [--model id] [--cwd dir]   # a room whose orchestrator drives the recipe
-node cli.ts loop list [--cwd dir]              # every recipe, its folder, and which one wins a name
+node cli.ts loop list [--cwd dir]              # every recipe on the daemon's machine, its folder, and which wins
 node cli.ts workspace [--cwd dir]              # where this repo's worktrees and records live
 node cli.ts workspace move <old-repo> <new-repo>
 node cli.ts daemon start [--port n] [--permission-timeout s]   # same as: node daemon.ts
@@ -163,6 +163,7 @@ and the person's shell (`chat/tui/term.ts`).
 | `core/eventlog.ts` | `events.jsonl` and its `events.idx` cache: write, replay and follow. |
 | `core/sweep.ts` | The daemon's boot sweep. |
 | `core/config.ts` | The config files and `KAPELLE_*` variables. |
+| `core/loop.ts` | Loop recipes on the daemon's disk (M11-6): the lookup order, the list, and the orchestrator's first message. |
 | `core/runtime.ts` | The user-level directories, `stateDir()` and `stateDirFor(root)`. |
 | `core/harnesses.ts` | Which agents are installed, in `harnesses.json` (M9-3), and their npm install (M9-3b). |
 | `core/check.ts` | The login check and the saved models, in `checks.json` (M9-4). |
@@ -188,7 +189,7 @@ and the person's shell (`chat/tui/term.ts`).
 | `client/folder.ts` | Tab completion for a folder path (M4-5). |
 | `client/command.ts` | Room, roster and chat commands (M4-5, M11-15): the typed line parsed, and the one route each calls. |
 | `client/diff.ts` | A diff text read for a screen (M4-6). |
-| `client/loop.ts` | Loop recipes (M8-5): where one is found, the list, and the orchestrator's first message. |
+| `client/loop.ts` | The loop routes as the client sees them (M11-6): the daemon's recipe list and first message. No disk access. |
 | `client/config.ts` | The project config (M10-5): `GET /config` as lines, and the form's values as a `PATCH` or `PUT /config` body. |
 | `client/setup.ts` | The setup list (M9-3), and the install request (M9-3b). |
 | `client/submit.ts` | What a typed line is, in a room or a chat: a command, or a message and its target (M4-8). No I/O. |
@@ -336,7 +337,7 @@ only with a comment saying why.
 If every changed file is a `.md` file, this is the only check to run, with three
 exceptions: `assets/orchestrator.md`, the recipes in `assets/loops/`, and `CHANGELOG.md`.
 The first two ship in the package, and `kapelle loop` pastes them, so
-`tests/package.test.ts`, `tests/loop-cli.test.ts` and `client/tests/loop.test.ts` read
+`tests/package.test.ts`, `tests/loop-cli.test.ts` and `core/tests/loop.test.ts` read
 them. A change to them runs the full gate. `CHANGELOG.md` must also run
 `npm run check:changelog`, so a changelog-only edit cannot skip the version guard. No test
 reads any other tracked `.md` file.

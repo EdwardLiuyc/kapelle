@@ -4,7 +4,7 @@
  * message, `--agent`, `--model` (M9-5c), a missing recipe, `list`, and the
  * package's `starter` (M10-4). The
  * lookup order and the message's exact text are in
- * `client/tests/loop.test.ts`; `/loop` in the screens is in
+ * `core/tests/loop.test.ts`; `/loop` in the screens is in
  * `tests/chat-piped.test.ts` and `tests/chat-tui-forms.test.ts`.
  *
  * Each test gets its own `XDG_CONFIG_HOME`, so the developer's own recipes
@@ -36,7 +36,12 @@ const SHIPPED = join(import.meta.dirname, "..", "assets", "loops");
 /** A daemon, a repository with the `fix` recipe, and an empty config home. */
 async function fixture(t: TestContext) {
   const runtime = await tempDir(t);
-  const d = await bootDaemon(t, runtime);
+  const config = await realpath(await tempDir(t));
+  // The daemon owns the recipe folders (M11-6), so its environment and the
+  // client's XDG_CONFIG_HOME point at the same test folder for local mode.
+  const d = await bootDaemon(t, runtime, [], undefined, {
+    XDG_CONFIG_HOME: config,
+  });
   const repo = await addRepo(
     d,
     // The real path: the lookup walks it (macOS links /var to /private/var).
@@ -46,7 +51,6 @@ async function fixture(t: TestContext) {
       }),
     ),
   );
-  const config = await realpath(await tempDir(t));
   const loop = (args: string[]) =>
     spawnCli(t, ["loop", ...args, "--cwd", repo], "cli.ts", {
       XDG_RUNTIME_DIR: runtime,
@@ -211,6 +215,93 @@ test("with a daemon address set, kapelle loop starts in the daemon user's home, 
     none.stderr,
     /^add the repository first: kapelle daemon add '~'$/m,
   );
+});
+
+test("kapelle loop list and start read the daemon's folders, with no repository on the client (M11-6)", async (t) => {
+  const daemonHome = await realpath(await tempDir(t));
+  const daemonConfig = await realpath(await tempDir(t));
+  const repo = await realpath(
+    await gitRepo(t, {
+      files: {
+        ".kapelle/loops/remote.md": "# daemon recipe\n",
+      },
+    }),
+  );
+  const userLoops = join(daemonConfig, "kapelle", "loops");
+  await mkdir(userLoops, { recursive: true });
+  await writeFile(join(userLoops, "only.md"), "# only\n");
+  await writeFile(join(userLoops, "remote.md"), "# user remote\n");
+  await symlink(repo, join(daemonHome, "app"));
+  const d = await bootDaemon(t, await tempDir(t), [], undefined, {
+    HOME: daemonHome,
+    XDG_CONFIG_HOME: daemonConfig,
+  });
+  await addRepo(d, repo);
+
+  // The client has another home and config folder, and its current folder
+  // is not a repository. Its own recipe must never appear.
+  const clientConfig = await realpath(await tempDir(t));
+  const clientHome = await realpath(await tempDir(t));
+  const elsewhere = await tempDir(t);
+  await mkdir(join(clientConfig, "kapelle", "loops"), {
+    recursive: true,
+    mode: 0o700,
+  });
+  await writeFile(
+    join(clientConfig, "kapelle", "loops", "remote.md"),
+    "# client recipe\n",
+  );
+  await writeFile(
+    join(clientConfig, "kapelle", "client.json"),
+    JSON.stringify({ daemonAddress: d.url, accessKey: d.token }),
+    { mode: 0o600 },
+  );
+  const env = {
+    HOME: clientHome,
+    XDG_CONFIG_HOME: clientConfig,
+    XDG_RUNTIME_DIR: await tempDir(t),
+  };
+
+  const listed = await spawnCli(
+    t,
+    ["loop", "list", "--cwd", "app"],
+    "cli.ts",
+    env,
+    elsewhere,
+  ).done;
+  assert.equal(listed.code, 0, listed.stderr);
+  assert.deepEqual(listed.stdout.trim().split("\n"), [
+    `only  ${join(userLoops, "only.md")}`,
+    `remote  ${join(repo, ".kapelle", "loops", "remote.md")}`,
+    `remote  ${join(userLoops, "remote.md")}  (hidden: the one above wins)`,
+    `starter  ${join(SHIPPED, "starter.md")}`,
+  ]);
+  assert.ok(!listed.stdout.includes(clientConfig), listed.stdout);
+
+  const started = await spawnCli(
+    t,
+    ["loop", "remote", "remote task", "--cmd", REMEMBER, "--cwd", "app"],
+    "cli.ts",
+    env,
+    elsewhere,
+  ).done;
+  assert.equal(started.code, 0, started.stderr);
+  const id = /attach with: kapelle chat attach (\S+)/.exec(started.stdout)?.[1];
+  assert.ok(id, started.stdout);
+  await until("the daemon recipe's first message", async () =>
+    (await roomLog(repo, id)).some(
+      (line) =>
+        line.update.sessionUpdate === "_client_user_message" &&
+        String(line.update.text).includes(
+          "[the recipe: remote]\n# daemon recipe",
+        ),
+    ),
+  );
+  const first = (await roomLog(repo, id)).find(
+    (line) => line.update.sessionUpdate === "_client_user_message",
+  );
+  assert.ok(first);
+  assert.ok(!String(first.update.text).includes("client recipe"));
 });
 
 test("kapelle loop starts a recipe named list when a task follows", async (t) => {

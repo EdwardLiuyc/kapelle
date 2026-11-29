@@ -18,12 +18,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
 import {
   assertAbsent,
+  bootDaemon,
   type CliResult,
   childEnv,
   gitRepo,
@@ -47,7 +48,6 @@ const MERGE_USAGE = /^merge needs one run id/m;
 const SETUP_USAGE = /^usage: kapelle setup$/m;
 const DEMO_USAGE = /^usage: kapelle demo$/m;
 const NOT_A_REPO = /not a git repository, so it has no workspace to move to/;
-const STARTER = /starter\s+.*assets\/loops\/starter\.md/;
 
 type Expectation = {
   name: string;
@@ -131,6 +131,30 @@ async function invoke(
   await assertAbsent(f.daemonRecord, "a daemon record was written");
   return result;
 }
+
+test("loop list keeps the parsed --cwd before the verb, repeated, and after --", async (t) => {
+  const f = await fixture(t);
+  const repo = await realpath(f.repo1);
+  const recipe = join(repo, ".kapelle", "loops", "flags.md");
+  await mkdir(join(repo, ".kapelle", "loops"), { recursive: true });
+  await writeFile(recipe, "# flags\n");
+  const beforeState = process.env.XDG_STATE_HOME;
+  t.after(() => {
+    if (beforeState === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = beforeState;
+  });
+  await bootDaemon(t, f.env.XDG_RUNTIME_DIR, [], join(f.root, "state"), f.env);
+
+  for (const args of [
+    ["--cwd", repo, "loop", "list"],
+    ["loop", "list", "--cwd", join(f.root, "not-created"), "--cwd", repo],
+    ["loop", "list", "--cwd", repo, "--"],
+  ]) {
+    const r = await spawnCli(t, args, "cli.ts", f.env, f.root).done;
+    assert.equal(r.code, 0, `${args.join(" ")}: ${r.stderr}`);
+    assert.ok(r.stdout.includes(recipe), r.stdout);
+  }
+});
 
 function check(result: CliResult, expected: Expected): void {
   const { name } = expected;
@@ -248,8 +272,8 @@ test("a flag before the verb still selects the verb", {
     {
       name: "loop list",
       args: ["--cwd", f.repo1, "loop", "list"],
-      code: 0,
-      stdout: STARTER,
+      code: 1,
+      stderr: NO_DAEMON,
     },
     {
       name: "room info",
@@ -596,8 +620,8 @@ test("a repeated value flag records today's outcome", {
     {
       name: "loop list",
       args: ["loop", "list", "--cwd", f.repo1, "--cwd", f.repo2],
-      code: 0,
-      stdout: STARTER,
+      code: 1,
+      stderr: NO_DAEMON,
     },
     {
       name: "room info",
@@ -891,8 +915,8 @@ test("`--` records today's outcome", {
     {
       name: "loop list",
       args: ["loop", "list", "--"],
-      code: 0,
-      stdout: STARTER,
+      code: 1,
+      stderr: NO_DAEMON,
     },
     {
       name: "room info",
