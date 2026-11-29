@@ -21,6 +21,7 @@ import {
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { stateDir } from "./runtime.ts";
+import { oneLine } from "./text.ts";
 
 export interface PersonKey {
   id: string;
@@ -60,11 +61,10 @@ function badText(value: unknown, field: string): string {
     throw new Error(`${field} must be a string; got ${JSON.stringify(value)}.`);
   }
   const text = value.trim();
-  const hasControl = [...text].some((char) => {
-    const code = char.codePointAt(0) ?? 0;
-    return code < 0x20 || code === 0x7f;
-  });
-  if (text.length === 0 || text.length > 64 || hasControl) {
+  // A stored name or label is printed as one line. Refuse anything the
+  // terminal's one-line rule would change, including format and separator
+  // characters that do not appear in a normal terminal.
+  if (text.length === 0 || text.length > 64 || oneLine(text) !== text) {
     throw new Error(
       `${field} must be 1-64 visible characters; got ${JSON.stringify(value)}.`,
     );

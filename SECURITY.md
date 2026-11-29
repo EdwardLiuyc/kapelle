@@ -26,6 +26,6 @@ Since M11-8, a daemon can have several people and hashed access keys. Every agen
 runs as the daemon's one system user. An agent's own shell can read and write any file
 that user can, including another room's checkout and the key file. It can replace a
 stored key hash with one it knows and so act as any person. The daemon never sees those
-file operations and cannot refuse them. Room ownership and membership keep rooms out of
-sight in the API, but they do not keep files or agents apart. This is not a sandbox; D8
-in `docs/STORIES.md` is the trust boundary.
+file operations and cannot refuse them. Room ownership and membership are planned for
+M11-10. They will keep rooms out of sight in the API, but they will not keep files or
+agents apart. This is not a sandbox; D8 in `docs/STORIES.md` is the trust boundary.

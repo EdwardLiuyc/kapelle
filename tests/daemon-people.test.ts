@@ -54,6 +54,11 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
   const clearKey = /^key: ([0-9a-f]{64})$/m.exec(added.stdout)?.[1];
   assert.ok(keyId, added.stdout);
   assert.ok(clearKey, added.stdout);
+  assert.equal(
+    added.stdout.split(clearKey).length - 1,
+    1,
+    "the clear key is shown once",
+  );
   assert.match(added.stdout, /shown only once/);
 
   const file = join(state, "kapelle", "people.json");
@@ -69,7 +74,7 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
   assert.equal(operator.status, 200);
 
   const listed = await cli(t, env, ["daemon", "key", "list"]);
-  assert.match(listed.stdout, new RegExp(`Alice\\n  ${keyId}  laptop`));
+  assert.ok(listed.stdout.includes(`Alice\n  ${keyId}  laptop`), listed.stdout);
   assert.equal(listed.stdout.includes(clearKey), false);
   assert.equal(listed.stdout.includes(d.token), false);
 
@@ -85,7 +90,16 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
     ).done;
     assert.equal(refused.code, 1, name);
     assert.match(refused.stderr, /key id must be/);
-    assert.equal(refused.stderr.includes(value), false, name);
+    assert.equal(
+      refused.stdout.includes(value),
+      false,
+      `${name} is absent from stdout`,
+    );
+    assert.equal(
+      refused.stderr.includes(value),
+      false,
+      `${name} is absent from stderr`,
+    );
   }
   assert.equal(
     (await daemonApi(d, "GET", "/version", undefined, clearKey)).status,
@@ -112,7 +126,10 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
   );
 
   const cancelled = await cli(t, env, ["daemon", "key", "cancel", keyId]);
-  assert.match(cancelled.stdout, new RegExp(`cancelled ${keyId} for Alice`));
+  assert.ok(
+    cancelled.stdout.includes(`cancelled ${keyId} for Alice`),
+    cancelled.stdout,
+  );
   const refused = await daemonApi<{ error: { code: string } }>(
     d,
     "GET",

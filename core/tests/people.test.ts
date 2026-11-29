@@ -91,6 +91,10 @@ test("names and labels are bounded, visible text", (t) => {
     "bad\nname",
     "bad\u0000name",
     "bad\u007fname",
+    "bad\u0085name",
+    "bad\u200bname",
+    "bad\u202ename",
+    "bad\u2028name",
   ]) {
     assert.throws(
       () => addPerson(name, file),
@@ -108,7 +112,11 @@ test("names and labels are bounded, visible text", (t) => {
     "y".repeat(65),
     "bad\nlabel",
     "bad\u0000label",
-    "bad\u007fname",
+    "bad\u007flabel",
+    "bad\u0085label",
+    "bad\u200blabel",
+    "bad\u202elabel",
+    "bad\u2028label",
   ]) {
     assert.throws(
       () => addPersonKey(longName, bad, file),
@@ -140,6 +148,24 @@ test("a cancelled key disappears immediately and leaves the other key alone", (t
     createHash("sha256").update(first.clearKey).digest(),
   ]);
   assert.throws(() => cancelPersonKey(second.key.id, file), /does not exist/);
+});
+
+test("a key on a later person is cancelled without changing an earlier person", (t) => {
+  const file = fixture(t);
+  addPerson("Alice", file);
+  addPerson("Bob", file);
+  const alice = addPersonKey("Alice", "laptop", file);
+  const bob = addPersonKey("Bob", "bridge", file);
+
+  const cancelled = cancelPersonKey(bob.key.id, file);
+  assert.deepEqual(cancelled, { person: "Bob", key: bob.key });
+  assert.deepEqual(listPeople(file), [
+    { name: "Alice", keys: [alice.key] },
+    { name: "Bob", keys: [] },
+  ]);
+  assert.deepEqual(personKeyDigests(file), [
+    createHash("sha256").update(alice.clearKey).digest(),
+  ]);
 });
 
 test("a bad or unsafe file contributes no accepted keys", (t) => {
