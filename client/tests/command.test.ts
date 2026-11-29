@@ -22,12 +22,19 @@ import {
   modelLines,
   parseChatCommand,
   parseCommand,
+  participantNow,
   runChatCommand,
   runCommand,
   USAGE,
 } from "../command.ts";
-import type { ParticipantDto } from "../contract.ts";
+import type {
+  ArchivedChat,
+  ChatDto,
+  Diff,
+  ParticipantDto,
+} from "../contract.ts";
 import type { DaemonAddress } from "../daemon.ts";
+import { agentDiff } from "../diff.ts";
 import { FOLDER_GONE } from "../folder.ts";
 
 const roster = [
@@ -252,6 +259,90 @@ test("runChatCommand refuses /config before it can save in a chat (M11-15)", asy
     }),
     { ok: false, code: "invalid_request", message: CHAT_NO_CONFIG },
   );
+});
+
+test("a chat's cancel, live agent read, diff and remove use /chats routes (M11-15)", async (t) => {
+  const chat: ChatDto = {
+    id: "chat-20260101-000000-aaaa",
+    createdAt: "",
+    updatedAt: "",
+    seq: 0,
+    agent: {
+      id: "p-bob00000",
+      name: "bob",
+      harness: "mock",
+      mode: "auto",
+      settings: { allowReadOutsideRoot: false },
+      worktree: "/tmp/bob",
+      sessionId: "s1",
+      status: "idle",
+      notices: [],
+    },
+  };
+  const diff: Diff = {
+    text: "diff --git a/a b/a",
+    files: 1,
+    added: 1,
+    removed: 0,
+  };
+  const archived: ArchivedChat = {
+    id: chat.id,
+    name: "bob",
+    harness: "mock",
+    createdAt: "",
+    removedAt: "",
+    folder: "/tmp/archive/chat",
+    notices: [],
+  };
+  const calls: string[] = [];
+  const server = createServer((req, res) => {
+    const key = `${req.method} ${req.url}`;
+    calls.push(key);
+    if (key === `POST /chats/${chat.id}/turns/current/cancel`) {
+      return sendJson(res, 202, chat);
+    }
+    if (key === `GET /chats/${chat.id}`) return sendJson(res, 200, chat);
+    if (key === `GET /chats/${chat.id}/diff?against=head`) {
+      return sendJson(res, 200, diff);
+    }
+    if (key === `DELETE /chats/${chat.id}`) {
+      return sendJson(res, 200, archived);
+    }
+    sendJson(res, 500, { error: { code: "unexpected", message: key } });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  t.after(
+    () =>
+      new Promise<void>((ok) => {
+        server.close(() => ok());
+        server.closeAllConnections();
+      }),
+  );
+  const d: DaemonAddress = {
+    port: (server.address() as AddressInfo).port,
+    token: "tok",
+    fromClient: false,
+  };
+  const who = { id: chat.agent.id, name: chat.agent.name };
+
+  assert.deepEqual(
+    await runChatCommand(d, chat.id, { verb: "cancel", ...who }),
+    { ok: true, line: "cancelling bob's turn" },
+  );
+  const now = await participantNow(d, { chatId: chat.id }, who.id);
+  assert.equal(now.ok && now.p.id, chat.agent.id);
+  const changes = await agentDiff(d, { chatId: chat.id }, who.id, "head");
+  assert.equal(changes.ok && changes.body.files, 1);
+  assert.deepEqual(
+    await runChatCommand(d, chat.id, { verb: "remove", ...who }),
+    { ok: true, line: "removed bob" },
+  );
+  assert.deepEqual(calls, [
+    `POST /chats/${chat.id}/turns/current/cancel`,
+    `GET /chats/${chat.id}`,
+    `GET /chats/${chat.id}/diff?against=head`,
+    `DELETE /chats/${chat.id}`,
+  ]);
 });
 
 test("/new makes its harness a developer, and resolves --cwd", () => {

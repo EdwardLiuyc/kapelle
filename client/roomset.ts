@@ -720,8 +720,13 @@ export function roomSet(
   const pollChats = (ask: number, chats: readonly ChatDto[]) => {
     for (const chat of chats) {
       const r = rooms.get(chat.id);
-      if (r && isChat(r)) r.chat = chat;
-      else if (!r) {
+      if (r && isChat(r)) {
+        r.chat = chat;
+        // A poll can carry a `paused` or `killed` the stream does not say,
+        // as a restart leaves it (M6-7a). The reducer holds that status, so
+        // apply it and redraw the header when it moved.
+        if (applyStatus(r.state, chatStatus(chat))) on.loaded(chat.id);
+      } else if (!r) {
         const droppedAt = droppedAfter.get(chat.id);
         if (droppedAt === undefined || ask > droppedAt) addChat(chat);
       }

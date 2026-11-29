@@ -1122,3 +1122,35 @@ test("a chat made elsewhere joins on the next poll; a removed one is never read 
   assert.equal(daemon.streams.has("chat-gone"), false);
   assert.equal(daemon.chatReads.includes("chat-gone"), false);
 });
+
+test("a poll applies a followed chat's paused status and redraws it (M11-15)", async (t) => {
+  const daemon = await fake(t);
+  daemon.chats = [chatDto("chat-a", "ann")];
+  daemon.lines.set("chat-a", [
+    {
+      seq: 1,
+      at: "",
+      chatId: "chat-a",
+      update: {
+        sessionUpdate: "_client_participant_added",
+        name: "ann",
+        harness: "mock",
+        mode: "auto",
+      },
+    },
+  ]);
+  const { set, said } = follow(t, daemon.d);
+  set.start([], daemon.chats);
+  await until(
+    () =>
+      set.rooms.get("chat-a")?.state.participants.get("p-ann")?.name === "ann",
+  );
+  const idle = chatDto("chat-a", "ann");
+  daemon.chats = [{ ...idle, agent: { ...idle.agent, status: "paused" } }];
+  await until(
+    () =>
+      set.rooms.get("chat-a")?.state.participants.get("p-ann")?.status ===
+      "paused",
+  );
+  assert.ok(said.loaded.includes("chat-a"), "the header is redrawn");
+});
