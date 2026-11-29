@@ -382,6 +382,7 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
   const ids: string[] = [];
+  const chats: ChatDto[] = [];
   for (const name of ["ann", "bob"]) {
     const r = await api<ChatDto>(first, "POST", "/chats", {
       cmd: REMEMBER,
@@ -389,10 +390,14 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
     });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     ids.push(r.body.id);
+    chats.push(r.body);
   }
   const [ann = "", bob = ""] = ids;
   await api(first, "POST", `/chats/${ann}/messages`, { text: "hi" });
   await chatIdle(first, ann);
+  const annChat = chats[0];
+  assert.ok(annChat);
+  await writeFile(join(annChat.agent.worktree, "kept.txt"), "kept\n");
   // A live chat is in no archive.
   assert.equal((await api(first, "DELETE", `/chats/${bob}`)).status, 200);
   assert.equal((await api(first, "DELETE", `/chats/${ann}`)).status, 200);
@@ -412,7 +417,9 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
   );
 
   const a = archive.body.find((x) => x.id === ann);
-  assert.ok(a);
+  assert.ok(a, JSON.stringify(archive.body));
+  const notice = a.notices[0];
+  assert.ok(notice, "the kept scratch folder left a notice");
   const shown = await run("archive", "show", ann);
   assert.equal(shown.code, 0, shown.stderr);
   assert.ok(
@@ -420,6 +427,10 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
     shown.stdout,
   );
   assert.match(shown.stdout, /you → ann: hi\nann: previous: \(none\)/);
+  const noticeAt = shown.stdout.indexOf(`! ${notice.text}\n`);
+  const threadAt = shown.stdout.indexOf("you → ann: hi\n");
+  assert.notEqual(noticeAt, -1, shown.stdout);
+  assert.ok(noticeAt < threadAt, shown.stdout);
 
   const unknown = "chat-20260101-000000-zzzz";
   for (const args of [["show", unknown], ["show"], ["list", "x"], []]) {
@@ -449,6 +460,64 @@ test("chat.ts archive lists and shows a removed chat, until retention reaps it (
     reaped.stderr.trim(),
     `error: no archived chat ${ann}; run kapelle chat archive list`,
   );
+});
+
+test("chat.ts archive show treats a cut stream as an error, not a reconnect (M11-16)", async (t) => {
+  const archived: ArchivedChat = {
+    id: "chat-20261129-000000-abcd",
+    name: "ann",
+    harness: "mock-agent",
+    createdAt: "2026-11-29T00:00:00.000Z",
+    removedAt: "2026-11-29T00:01:00.000Z",
+    folder: "/tmp/chat-archive",
+    notices: [],
+  };
+  let opened = 0;
+  const fake = createServer((req, res) => {
+    const json = { "content-type": "application/json" };
+    if (req.url === "/version") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify({ apiVersion: API_VERSION, capabilities: [] }));
+      return;
+    }
+    if (req.url === "/chats/archive") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify([archived] satisfies ArchivedChat[]));
+      return;
+    }
+    if (req.url === `/chats/archive/${archived.id}/events`) {
+      opened += 1;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (opened === 1) {
+        res.write(": ping\n\n");
+        setImmediate(() => res.socket?.destroy());
+      } else {
+        res.end();
+      }
+      return;
+    }
+    res.writeHead(404, json);
+    res.end(
+      JSON.stringify({ error: { code: "not_found", message: "missing" } }),
+    );
+  });
+  await new Promise<void>((ok) => fake.listen(0, "127.0.0.1", ok));
+  t.after(() => fake.close());
+  const runtime = await tempDir(t);
+  await mkdir(join(runtime, "kapelle"), { mode: 0o700 });
+  const { port } = fake.address() as AddressInfo;
+  await writeFile(
+    join(runtime, "kapelle", "daemon.json"),
+    JSON.stringify({ pid: process.pid, port, token: "t" }),
+    { mode: 0o600 },
+  );
+
+  const r = await spawnCli(t, ["archive", "show", archived.id], "chat.ts", {
+    XDG_RUNTIME_DIR: runtime,
+  }).done;
+  assert.equal(opened, 1, "the archive stream was read once");
+  assert.equal(r.code, 1, r.stderr);
+  assert.equal(r.stderr.trim(), "error: the archive's stream was cut");
 });
 
 test("chat.ts scratch clean treats a protected folder as success (#524)", async (t) => {
