@@ -9,6 +9,7 @@
  * confirm. A dismissed room stays read-only so a `409` can be fixed and
  * retried (#352). A chat reads its lines through `parseChatLine` and sends
  * its commands with `runChatCommand`, so its one agent needs no `@name`.
+ * An archived chat prints with the same printer, read only (M11-16).
  */
 
 import { createInterface } from "node:readline";
@@ -33,8 +34,14 @@ import {
   configLines,
   readConfig,
 } from "../client/config.ts";
-import type { ChatDto, MessageAccepted, RoomDto } from "../client/contract.ts";
-import { call, type DaemonAddress } from "../client/daemon.ts";
+import type {
+  ArchivedChat,
+  ChatDto,
+  ChatEventLine,
+  MessageAccepted,
+  RoomDto,
+} from "../client/contract.ts";
+import { call, type DaemonAddress, request } from "../client/daemon.ts";
 import { agentDiff } from "../client/diff.ts";
 import {
   applyLine,
@@ -58,6 +65,7 @@ import {
   reconcileChat,
 } from "../client/roomset.ts";
 import { findAgain, markDone, setupLines } from "../client/setup.ts";
+import { type Connect, followEvents, StreamClosed } from "../client/stream.ts";
 import { parseChatLine, parseLine } from "../client/submit.ts";
 import {
   address,
@@ -562,4 +570,47 @@ async function chatPiped(
   return code;
 }
 
-export { chatPiped, makePrinter };
+/** `kapelle chat archive show <id>` (M11-16): an archived chat's thread, as
+ *  the pipe prints a live one, read only. The archive's stream ends after
+ *  its last line, so it is read once: a cut is an error, not a reconnect. */
+async function showArchive(
+  d: DaemonAddress,
+  archived: ArchivedChat,
+): Promise<void> {
+  // Any string passes `readChatRecord`, and an agent's shell can edit it.
+  console.log(
+    printable(
+      `${archived.name} (${archived.harness}) · removed ${archived.removedAt}`,
+    ),
+  );
+  for (const { text } of archived.notices) console.log(`! ${printable(text)}`);
+  // A chat line names no participant, so any id keys its one agent.
+  const state = newChatState(archived.id);
+  const printer = makePrinter(state);
+  let opened = false;
+  /** What cut the stream, for the error. */
+  let cause = "";
+  const connect: Connect = async (_after, signal) => {
+    if (opened)
+      throw new StreamClosed(`the archive's stream was cut: ${cause}`);
+    opened = true;
+    try {
+      return await request(
+        d,
+        `/chats/archive/${encodeURIComponent(archived.id)}/events`,
+        { signal },
+      );
+    } catch (err) {
+      throw new StreamClosed((err as Error).message);
+    }
+  };
+  const onRetry = (err: unknown) => {
+    cause ||= (err as Error).message;
+  };
+  for await (const line of followEvents<ChatEventLine>(connect, { onRetry })) {
+    const e = applyLine(state, line);
+    if (e) printer.show(e);
+  }
+}
+
+export { chatPiped, makePrinter, showArchive };

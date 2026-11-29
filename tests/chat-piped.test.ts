@@ -1,6 +1,7 @@
 /**
  * `chat.ts` with no terminal: one room or one chat as plain lines
- * (`chat/piped.ts`), the `list` and `dismiss` verbs, and `kapelle chat`
+ * (`chat/piped.ts`), the `list`, `dismiss`, `scratch` and `archive` verbs,
+ * and `kapelle chat`
  * handing over to `chat.ts`. Most tests drive a real `daemon.ts`; a few stand
  * up a fake one to send a reply the real one never sends.
  *
@@ -21,7 +22,9 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   API_VERSION,
+  type ArchivedChat,
   type ChatDto,
+  type ChatEventLine,
   type HarnessesReply,
   type MessageAccepted,
   type ParticipantDto,
@@ -373,6 +376,255 @@ test("chat.ts scratch lists, previews, then removes only stale chat folders (#52
   assert.match(removed.stdout, /notes\.md[\s\S]*removed /);
   assert.equal(existsSync(join(scratch, bob.body.id)), false);
   assert.ok(existsSync(join(scratch, ann.body.id)), "the live folder stays");
+});
+
+test("chat.ts archive lists and shows a removed chat, until retention reaps it (M11-16)", async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const first = await boot(t, runtime, [], state);
+  const open = async (name: string) => {
+    const r = await api<ChatDto>(first, "POST", "/chats", {
+      cmd: REMEMBER,
+      name,
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body;
+  };
+  const annChat = await open("ann");
+  const { id: ann } = annChat;
+  const { id: bob } = await open("bob");
+  await api(first, "POST", `/chats/${ann}/messages`, { text: "hi" });
+  await chatIdle(first, ann);
+  // Work in its scratch folder keeps it, and the remove names it in a notice.
+  await writeFile(join(annChat.agent.worktree, "kept.txt"), "kept\n");
+  // A live chat is in no archive.
+  assert.equal((await api(first, "DELETE", `/chats/${bob}`)).status, 200);
+  assert.equal((await api(first, "DELETE", `/chats/${ann}`)).status, 200);
+  const archive = await api<ArchivedChat[]>(first, "GET", "/chats/archive");
+  assert.equal(archive.body.length, 2, JSON.stringify(archive.body));
+
+  const env = { XDG_RUNTIME_DIR: runtime, XDG_STATE_HOME: state };
+  const run = (...args: string[]) => spawnCli(t, args, "chat.ts", env).done;
+
+  const listed = await run("archive", "list");
+  assert.equal(listed.code, 0, listed.stderr);
+  assert.deepEqual(
+    listed.stdout.trimEnd().split("\n"),
+    archive.body.map(
+      (a) => `${a.id}  ${a.name}  ${a.harness}  ${a.removedAt}  ${a.folder}`,
+    ),
+  );
+
+  const a = archive.body.find((x) => x.id === ann);
+  assert.ok(a, JSON.stringify(archive.body));
+  assert.ok(a.notices.length > 0, "the kept scratch folder left a notice");
+  const shown = await run("archive", "show", ann);
+  assert.equal(shown.code, 0, shown.stderr);
+  // The header, each notice once, then the thread.
+  assert.ok(
+    shown.stdout.startsWith(
+      [
+        `ann (${a.harness}) · removed ${a.removedAt}`,
+        ...a.notices.map((n) => `! ${n.text}`),
+        "you → ann: hi",
+        "ann: previous: (none)",
+      ].join("\n"),
+    ),
+    shown.stdout,
+  );
+
+  const unknown = "chat-20260101-000000-zzzz";
+  for (const args of [["show", unknown], ["show"], ["list", "x"], []]) {
+    const r = await run("archive", ...args);
+    assert.equal(r.code, 1, r.stdout);
+    assert.equal(r.stdout, "");
+    if (args[1] === unknown) {
+      assert.equal(
+        r.stderr.trim(),
+        `error: no archived chat ${unknown}; run kapelle chat archive list`,
+      );
+    } else {
+      assert.match(r.stderr, /node chat\.ts archive show <chatId>/);
+    }
+  }
+
+  // A boot with no retention window reaps both: neither lists nor shows.
+  process.kill(first.pid, "SIGTERM");
+  assert.equal((await first.done).code, 0);
+  await boot(t, runtime, [], state, { KAPELLE_RETENTION_MS: "0" });
+  const empty = await run("archive", "list");
+  assert.equal(empty.code, 0, empty.stderr);
+  assert.equal(empty.stdout, "");
+  const reaped = await run("archive", "show", ann);
+  assert.equal(reaped.code, 1);
+  assert.equal(
+    reaped.stderr.trim(),
+    `error: no archived chat ${ann}; run kapelle chat archive list`,
+  );
+});
+
+test("chat.ts archive show treats a cut stream as an error, not a reconnect (M11-16)", async (t) => {
+  const archived: ArchivedChat = {
+    id: "chat-20261129-000000-abcd",
+    name: "ann",
+    harness: "mock-agent",
+    createdAt: "2026-11-29T00:00:00.000Z",
+    // A record an agent edited: a control byte must not reach the terminal.
+    removedAt: "2026-11-29T00:01:00.000Z\x1b[2J",
+    folder: "/tmp/chat-archive",
+    notices: [],
+  };
+  let opened = 0;
+  const fake = createServer((req, res) => {
+    const json = { "content-type": "application/json" };
+    if (req.url === "/version") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify({ apiVersion: API_VERSION, capabilities: [] }));
+      return;
+    }
+    if (req.url === "/chats/archive") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify([archived] satisfies ArchivedChat[]));
+      return;
+    }
+    if (req.url === `/chats/archive/${archived.id}/events`) {
+      opened += 1;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (opened === 1) {
+        res.write(": ping\n\n");
+        setImmediate(() => res.socket?.destroy());
+      } else {
+        res.end();
+      }
+      return;
+    }
+    res.writeHead(404, json);
+    res.end(
+      JSON.stringify({ error: { code: "not_found", message: "missing" } }),
+    );
+  });
+  await new Promise<void>((ok) => fake.listen(0, "127.0.0.1", ok));
+  t.after(() => fake.close());
+  const runtime = await tempDir(t);
+  await mkdir(join(runtime, "kapelle"), { mode: 0o700 });
+  const { port } = fake.address() as AddressInfo;
+  await writeFile(
+    join(runtime, "kapelle", "daemon.json"),
+    JSON.stringify({ pid: process.pid, port, token: "t" }),
+    { mode: 0o600 },
+  );
+
+  const r = await spawnCli(t, ["archive", "show", archived.id], "chat.ts", {
+    XDG_RUNTIME_DIR: runtime,
+  }).done;
+  assert.equal(opened, 1, "the archive stream was read once");
+  assert.equal(r.code, 1, r.stderr);
+  assert.equal(
+    r.stdout,
+    "ann (mock-agent) · removed 2026-11-29T00:01:00.000Z [2J\n",
+  );
+  // The error names what cut the stream.
+  assert.match(r.stderr, /^error: the archive's stream was cut: \S/);
+});
+
+test("chat.ts archive show flushes every notice and a whole large answer (M11-16)", async (t) => {
+  const answer = `BEGIN${"z".repeat(200_000)}END`;
+  const archived: ArchivedChat = {
+    id: "chat-20261129-000000-abcd",
+    name: "ann",
+    harness: "mock-agent",
+    createdAt: "2026-11-29T00:00:00.000Z",
+    removedAt: "2026-11-29T00:01:00.000Z",
+    folder: "/tmp/chat-archive",
+    notices: [{ text: "first notice" }, { text: "second notice" }],
+  };
+  const events = [
+    {
+      seq: 1,
+      at: "2026-11-29T00:00:00.000Z",
+      chatId: archived.id,
+      update: {
+        sessionUpdate: "_client_participant_added",
+        name: "ann",
+        harness: "mock-agent",
+        mode: "auto",
+      },
+    },
+    {
+      seq: 2,
+      at: "2026-11-29T00:00:01.000Z",
+      chatId: archived.id,
+      update: { sessionUpdate: "_client_user_message", text: "hi" },
+    },
+    {
+      seq: 3,
+      at: "2026-11-29T00:00:02.000Z",
+      chatId: archived.id,
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: answer },
+      },
+    },
+    {
+      seq: 4,
+      at: "2026-11-29T00:00:03.000Z",
+      chatId: archived.id,
+      update: { sessionUpdate: "_client_turn_ended", stopReason: "end_turn" },
+    },
+  ] satisfies ChatEventLine[];
+  const fake = createServer((req, res) => {
+    const json = { "content-type": "application/json" };
+    if (req.url === "/version") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify({ apiVersion: API_VERSION, capabilities: [] }));
+      return;
+    }
+    if (req.url === "/chats/archive") {
+      res.writeHead(200, json);
+      res.end(JSON.stringify([archived] satisfies ArchivedChat[]));
+      return;
+    }
+    if (req.url === `/chats/archive/${archived.id}/events`) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const line of events) {
+        res.write(`data: ${JSON.stringify(line)}\n\n`);
+      }
+      res.end();
+      return;
+    }
+    res.writeHead(404, json);
+    res.end(
+      JSON.stringify({ error: { code: "not_found", message: "missing" } }),
+    );
+  });
+  await new Promise<void>((ok) => fake.listen(0, "127.0.0.1", ok));
+  t.after(() => fake.close());
+  const runtime = await tempDir(t);
+  await mkdir(join(runtime, "kapelle"), { mode: 0o700 });
+  const { port } = fake.address() as AddressInfo;
+  await writeFile(
+    join(runtime, "kapelle", "daemon.json"),
+    JSON.stringify({ pid: process.pid, port, token: "t" }),
+    { mode: 0o600 },
+  );
+
+  const r = await spawnCli(t, ["archive", "show", archived.id], "chat.ts", {
+    XDG_RUNTIME_DIR: runtime,
+  }).done;
+  assert.equal(r.code, 0, r.stderr);
+  const thread = `you → ann: hi\nann: ${answer}`;
+  assert.ok(
+    r.stdout.includes(thread),
+    `stdout had ${r.stdout.length} bytes; the answer alone is ${answer.length}`,
+  );
+  // Each notice once, in order, before the thread.
+  assert.ok(
+    r.stdout.startsWith(
+      `ann (mock-agent) · removed ${archived.removedAt}\n` +
+        "! first notice\n! second notice\nyou → ann: hi\n",
+    ),
+    r.stdout.slice(0, 200),
+  );
 });
 
 test("chat.ts scratch clean treats a protected folder as success (#524)", async (t) => {
