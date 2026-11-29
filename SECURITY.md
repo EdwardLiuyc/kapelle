@@ -28,4 +28,7 @@ that user can, including another room's checkout and the key file. It can replac
 stored key hash with one it knows and so act as any person. The daemon never sees those
 file operations and cannot refuse them. Room ownership and membership are planned for
 M11-10. They will keep rooms out of sight in the API, but they will not keep files or
-agents apart. This is not a sandbox; D8 in `docs/STORIES.md` is the trust boundary.
+agents apart. A person key is also accepted by every daemon route, including
+`POST /harnesses/install`, which runs npm as the daemon's user; the install check box
+and registry pin are its only containment. This is not a sandbox; D8 in `docs/STORIES.md`
+is the trust boundary.

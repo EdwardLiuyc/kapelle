@@ -5,7 +5,13 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -14,6 +20,7 @@ import {
   type Daemon,
   daemonApi,
   spawnCli,
+  startDaemon,
   tempDir,
 } from "../integration/helpers.ts";
 
@@ -147,6 +154,25 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
 
   const afterCancel = await cli(t, env, ["daemon", "key", "list"]);
   assert.doesNotMatch(afterCancel.stdout, new RegExp(keyId));
+});
+
+test("a malformed people file warns at boot without stopping the daemon", async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const dir = join(state, "kapelle");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeFileSync(join(dir, "people.json"), "not JSON\n", { mode: 0o600 });
+
+  const started = startDaemon(t, runtime, [], state);
+  let stderr = "";
+  started.child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  await started.waitFor("listening on ");
+  assert.match(stderr, /warning: .*people\.json/);
+  assert.ok(started.child.pid !== undefined);
+  process.kill(started.child.pid, "SIGTERM");
+  assert.equal((await started.done).code, 0);
 });
 
 test("the local key verbs refuse malformed shapes without writing", async (t) => {

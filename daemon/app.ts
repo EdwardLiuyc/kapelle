@@ -94,7 +94,7 @@ export interface DaemonDeps {
   /** The local operator token's digest (`digest` in `daemon/http.ts`). */
   expected: Buffer;
   /** The people file; person keys are read when the operator token misses. */
-  peopleFile?: string;
+  peopleFile: string;
   /** `daemon.json`, read before `children.json` is rewritten. */
   daemonFile: string;
   /** Where the live harness pids are recorded for the next boot's sweep. */

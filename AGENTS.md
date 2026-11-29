@@ -113,6 +113,10 @@ node cli.ts workspace move <old-repo> <new-repo>
 node cli.ts daemon start [--port n] [--permission-timeout s]   # same as: node daemon.ts
 node cli.ts daemon stop                        # SIGTERM to the pid in daemon.json, then wait
 node cli.ts daemon add <path>
+node cli.ts daemon person add <name>
+node cli.ts daemon key add <person> --label <label>
+node cli.ts daemon key list
+node cli.ts daemon key cancel <key-id>
 node cli.ts chat [new --agent <id> [--cwd dir]]   # rooms and chats: runs chat.ts
 node chat.ts attach <roomId|@name> | list | dismiss <roomId> | scratch [clean [--yes]] | archive list | archive show <chatId>
 ```

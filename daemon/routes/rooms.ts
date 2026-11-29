@@ -652,10 +652,11 @@ export function roomRoutes({
    * which `_client_turn_ended` is its answer.
    *
    * The nested route also takes `from`: the id of the room's orchestrator,
-   * which sent the message (M8-1). No `from` means the person. One operator
-   * and one token (K6), so `from` is trusted as the rest of the body is; only
-   * a sender that is not the orchestrator, or the orchestrator to itself, is
-   * `invalid_sender`. Each accepted orchestrator message counts toward the
+   * which sent the message (M8-1). No `from` means the person. Every accepted
+   * operator or person key is trusted the same way for now, so `from` is
+   * trusted as the rest of the body is; only a sender that is not the
+   * orchestrator, or the orchestrator to itself, is `invalid_sender`. Each
+   * accepted orchestrator message counts toward the
    * room's cap; the next one at the cap is `429 turn_cap` (M8-7). The room-wide
    * route goes to the orchestrator, which never sends to itself, so `from`
    * stays an unknown field there.

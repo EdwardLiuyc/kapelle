@@ -53,20 +53,26 @@ export function peopleFile(): string {
   return join(stateDir(), "people.json");
 }
 
+function shownValue(value: unknown): string {
+  const json = JSON.stringify(value);
+  return oneLine(json === undefined ? String(value) : json);
+}
+
 // The people file is external JSON; these helpers decode its fields.
 // pi-lens-ignore: no-unknown-parameters
 function badText(value: unknown, field: string): string {
   // pi-lens-ignore: no-runtime-typeof
   if (typeof value !== "string") {
-    throw new Error(`${field} must be a string; got ${JSON.stringify(value)}.`);
+    throw new Error(`${field} must be a string; got ${shownValue(value)}.`);
   }
   const text = value.trim();
   // A stored name or label is printed as one line. Refuse anything the
   // terminal's one-line rule would change, including format and separator
   // characters that do not appear in a normal terminal.
   if (text.length === 0 || text.length > 64 || oneLine(text) !== text) {
-    const shown = oneLine(JSON.stringify(value) ?? String(value));
-    throw new Error(`${field} must be 1-64 visible characters; got ${shown}.`);
+    throw new Error(
+      `${field} must be 1-64 visible characters; got ${shownValue(value)}.`,
+    );
   }
   return text;
 }
@@ -232,17 +238,17 @@ export interface AddedKey {
 }
 
 export function addPersonKey(
-  personName: string,
+  person: string,
   label: string,
   file = peopleFile(),
 ): AddedKey {
-  const name = badText(personName, "person name");
+  const name = badText(person, "person name");
   const keyLabelValue = keyLabel(label);
   const data = readPeople(file);
-  const person = data.people.find(
+  const entry = data.people.find(
     (p) => p.name.toLowerCase() === name.toLowerCase(),
   );
-  if (person === undefined) {
+  if (entry === undefined) {
     throw new Error(`person ${JSON.stringify(name)} does not exist.`);
   }
   const ids = new Set(data.people.flatMap((p) => p.keys.map((k) => k.id)));
@@ -256,9 +262,9 @@ export function addPersonKey(
     label: keyLabelValue,
     sha256: createHash("sha256").update(clearKey).digest("hex"),
   };
-  person.keys.push(key);
+  entry.keys.push(key);
   writePeople(file, data);
-  return { clearKey, key, person: person.name };
+  return { clearKey, key, person: entry.name };
 }
 
 export function cancelPersonKey(
@@ -275,6 +281,8 @@ export function cancelPersonKey(
     const index = person.keys.findIndex((key) => key.id === id);
     if (index === -1) continue;
     const [key] = person.keys.splice(index, 1);
+    // `findIndex` proved this key exists; the guard satisfies
+    // `noUncheckedIndexedAccess`.
     if (key === undefined)
       throw new Error(`key ${JSON.stringify(id)} missing.`);
     writePeople(file, data);

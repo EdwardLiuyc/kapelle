@@ -156,6 +156,24 @@ test("a cancelled key disappears immediately and leaves the other key alone", (t
   assert.throws(() => cancelPersonKey(second.key.id, file), /does not exist/);
 });
 
+test("a non-string name is refused without terminal controls", (t) => {
+  const file = fixture(t);
+  writeFileSync(
+    file,
+    JSON.stringify({
+      people: [{ name: { bad: "\u202e" }, keys: [] }],
+    }),
+    { mode: 0o600 },
+  );
+  assert.throws(
+    () => readPeople(file),
+    (err: unknown) =>
+      err instanceof Error &&
+      /must be a string/.test(err.message) &&
+      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(err.message),
+  );
+});
+
 test("a key on a later person is cancelled without changing an earlier person", (t) => {
   const file = fixture(t);
   addPerson("Alice", file);

@@ -26,9 +26,10 @@ import {
   readUserConfig,
   warnUnknownConfigEnv,
 } from "../core/config.ts";
-import { peopleFile } from "../core/people.ts";
+import { peopleFile, readPeople } from "../core/people.ts";
 import { readRepos, runtimeDir } from "../core/runtime.ts";
 import { processIdentity, sweepBoot } from "../core/sweep.ts";
+import { oneLine } from "../core/text.ts";
 import { createDaemonApp } from "./app.ts";
 import { digest } from "./http.ts";
 import {
@@ -90,6 +91,16 @@ async function unrecordedDaemon(
     }
   }
   return {};
+}
+
+/** A bad people file locks out person keys, so leave a sanitized clue without
+ *  refusing the boot; the operator token still needs to reach the daemon. */
+function warnBadPeopleFile(file: string): void {
+  try {
+    readPeople(file);
+  } catch (err) {
+    console.error(`warning: ${oneLine(messageOf(err))}`);
+  }
 }
 
 /** A startup refusal is one line and exit 1, never a stack trace. */
@@ -185,6 +196,8 @@ export async function main(): Promise<void> {
   // line rather than a stack, and stops it before `daemon.json` exists, so a
   // start that refused leaves nothing behind for the next one to clear.
   const addedRepos = orExit(readRepos);
+  const peoplePath = orExit(peopleFile);
+  warnBadPeopleFile(peoplePath);
   // Read before the claim: the sidecar is how a client tells this process from
   // a later one that reuses the pid.
   const daemonStartedAt = await processIdentity(process.pid);
@@ -228,7 +241,7 @@ export async function main(): Promise<void> {
   const app = createDaemonApp({
     repos: addedRepos,
     expected: digest(token),
-    peopleFile: peopleFile(),
+    peopleFile: peoplePath,
     daemonFile: file,
     childrenFile,
     permissionTimeoutMs,
