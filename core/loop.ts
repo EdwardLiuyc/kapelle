@@ -27,8 +27,9 @@
  * The real path, as git and the daemon see it: a link from one repository
  * into another names the other one. It is found on disk, with no git
  * subprocess. A recipe is a file: a folder named `<name>.md` is skipped, and
- * a link counts by what it points to. The user folder follows
- * `userConfigPath`'s `XDG_CONFIG_HOME` rule (`core/config.ts`); this module
+ * a link counts by what it points to. A missing folder or file is skipped;
+ * one that cannot be read is an error, not an empty folder. The user folder
+ * follows `userConfigPath`'s `XDG_CONFIG_HOME` rule (`core/config.ts`); this module
  * runs on the daemon, whose config folder is the one that counts.
  */
 
@@ -51,12 +52,23 @@ function gitTop(cwd: string): string | undefined {
   }
 }
 
-/** Whether `path` is a file, following a link. */
-const isFile = (path: string) =>
-  stat(path).then(
-    (s) => s.isFile(),
-    () => false,
-  );
+/** Whether an error means the path is simply absent: missing, under a file,
+ *  or a link loop. Any other error is a real read failure. */
+const isAbsent = (err: unknown) => {
+  const code = (err as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP";
+};
+
+/** Whether `path` is a file, following a link. A missing path or link loop is
+ *  false; any other error is the caller's to report. */
+const isFile = async (path: string) => {
+  try {
+    return (await stat(path)).isFile();
+  } catch (err) {
+    if (isAbsent(err)) return false;
+    throw err;
+  }
+};
 
 /** The folders a recipe is looked for in, the one that wins first. Outside
  *  a repository, only the person's own and the package's. */
@@ -91,7 +103,8 @@ export async function listRecipes(
     let entries: Dirent[];
     try {
       entries = await readdir(folder, { withFileTypes: true });
-    } catch {
+    } catch (err) {
+      if (!isAbsent(err)) throw err;
       entries = [];
     }
     for (const e of entries) {

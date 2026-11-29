@@ -6,7 +6,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type {
@@ -117,6 +117,121 @@ test("POST /loops/message builds today's exact first message, and a missing reci
     missing.body.error.message.includes(user),
     missing.body.error.message,
   );
+});
+
+test("a recipe name with a slash is invalid_request, not no_recipe (M11-6)", async (t) => {
+  const { d, repo } = await fixture(t);
+  const invalid = await api<ErrorReply>(d, "POST", "/loops/message", {
+    cwd: repo,
+    recipe: "../fix",
+    task: "480",
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.error.code, "invalid_request");
+  assert.ok(invalid.body.error.message.includes('no "/"'));
+});
+
+test("an unreadable recipe is internal, not no_recipe (M11-6)", {
+  skip: process.getuid?.() === 0 && "root reads any mode",
+}, async (t) => {
+  const { d, repo } = await fixture(t);
+  const recipe = join(repo, ".kapelle", "loops", "fix.md");
+  await chmod(recipe, 0o000);
+  try {
+    const unreadable = await api<ErrorReply>(d, "POST", "/loops/message", {
+      cwd: repo,
+      recipe: "fix",
+      task: "480",
+    });
+    assert.equal(unreadable.status, 500);
+    assert.equal(unreadable.body.error.code, "internal");
+    assert.ok(
+      unreadable.body.error.message.startsWith(`cannot read ${recipe}: `),
+    );
+  } finally {
+    await chmod(recipe, 0o600);
+  }
+});
+
+test("POST /loops/message refuses malformed recipe, task and note fields (M11-6)", async (t) => {
+  const { d, repo } = await fixture(t);
+  const cases = [
+    {
+      name: "empty recipe",
+      body: { recipe: "" },
+      message: '"recipe" must be a non-empty string',
+    },
+    {
+      name: "recipe is not a string",
+      body: { recipe: 7 },
+      message: '"recipe" must be a non-empty string',
+    },
+    {
+      name: "task is not a string",
+      body: { task: 7 },
+      message: '"task" must be a non-empty string',
+    },
+    {
+      name: "note is not a string",
+      body: { note: 7 },
+      message: '"note" must be a string',
+    },
+  ];
+  for (const c of cases) {
+    const r = await api<ErrorReply>(d, "POST", "/loops/message", {
+      cwd: repo,
+      recipe: "fix",
+      task: "480",
+      ...c.body,
+    });
+    assert.equal(r.status, 400, c.name);
+    assert.deepEqual(
+      r.body.error,
+      { code: "invalid_request", message: c.message },
+      c.name,
+    );
+  }
+});
+
+test("POST /loops/message treats an empty note as no note (M11-6)", async (t) => {
+  const { d, repo } = await fixture(t);
+  const bare = await api<LoopMessageReply>(d, "POST", "/loops/message", {
+    cwd: repo,
+    recipe: "fix",
+    task: "480",
+  });
+  const empty = await api<LoopMessageReply>(d, "POST", "/loops/message", {
+    cwd: repo,
+    recipe: "fix",
+    task: "480",
+    note: "",
+  });
+  assert.equal(bare.status, 200);
+  assert.equal(empty.status, 200);
+  assert.equal(empty.body.text, bare.body.text);
+  assert.ok(!empty.body.text.includes("[the note]"));
+});
+
+test("GET /loops reports a recipe folder it cannot read (M11-6)", {
+  skip: process.getuid?.() === 0 && "root reads any mode",
+}, async (t) => {
+  const { d, repo } = await fixture(t);
+  const loops = join(repo, ".kapelle", "loops");
+  for (const mode of [0o000, 0o400]) {
+    await chmod(loops, mode);
+    try {
+      const r = await api<ErrorReply>(
+        d,
+        "GET",
+        `/loops?cwd=${encodeURIComponent(repo)}`,
+      );
+      assert.equal(r.status, 500, `mode ${mode.toString(8)}`);
+      assert.equal(r.body.error.code, "internal", `mode ${mode.toString(8)}`);
+      assert.match(r.body.error.message, /EACCES|permission denied/);
+    } finally {
+      await chmod(loops, 0o755);
+    }
+  }
 });
 
 test("the loop routes refuse a bad folder and body before reading a recipe (M11-6)", async (t) => {

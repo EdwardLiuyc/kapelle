@@ -2418,7 +2418,7 @@ file with that name; a start uses only the winning file. A folder named `<name>.
 not a recipe. A link counts as the file it points to.
 
 **Refusals:** `400` `invalid_request` when `cwd` is missing, empty, does not exist, or is
-not a folder.
+not a folder; `500` `internal` when a recipe folder exists but cannot be read.
 
 ### `POST /loops/message`
 
@@ -2447,7 +2447,7 @@ package. It does not use a recipe or skill from the client's disk.
 
 **Refusals:** `400` `invalid_request` for a bad folder, an invalid recipe name, an
 empty task, or a note that is not a string; `404` `no_recipe` with every folder searched;
-`500` `internal` when a recipe or the skill exists but cannot be read.
+`500` `internal` when a recipe, its folder, or the skill cannot be read.
 
 ## Bridges
 
