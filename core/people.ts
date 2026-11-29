@@ -192,6 +192,9 @@ export function readPeople(file = peopleFile()): PeopleFile {
   return parsePeople(text, file);
 }
 
+// ponytail: local key management is one operator action at a time. The
+// atomic rename keeps readers off partial files, but two concurrent verbs can
+// lose one update; add a lock when management becomes concurrent.
 function writePeople(file: string, data: PeopleFile): void {
   const tmp = `${file}.${randomBytes(6).toString("hex")}.tmp`;
   try {

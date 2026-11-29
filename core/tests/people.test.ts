@@ -84,7 +84,14 @@ test("names and labels are bounded, visible text", (t) => {
   const file = fixture(t);
   const longName = "x".repeat(64);
   assert.equal(addPerson(longName, file).name, longName);
-  for (const name of ["", " ", "x".repeat(65), "bad\nname", "bad\u007fname"]) {
+  for (const name of [
+    "",
+    " ",
+    "x".repeat(65),
+    "bad\nname",
+    "bad\u0000name",
+    "bad\u007fname",
+  ]) {
     assert.throws(
       () => addPerson(name, file),
       /1-64 visible characters/,
@@ -95,7 +102,14 @@ test("names and labels are bounded, visible text", (t) => {
   const label = "y".repeat(64);
   const added = addPersonKey(longName, label, file);
   assert.equal(added.key.label, label);
-  for (const bad of ["", " ", "y".repeat(65), "bad\nlabel", "bad\u007fname"]) {
+  for (const bad of [
+    "",
+    " ",
+    "y".repeat(65),
+    "bad\nlabel",
+    "bad\u0000label",
+    "bad\u007fname",
+  ]) {
     assert.throws(
       () => addPersonKey(longName, bad, file),
       /1-64 visible characters/,

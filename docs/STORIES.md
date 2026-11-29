@@ -4725,8 +4725,8 @@ durable person and bridge keys. The local verbs are `kapelle daemon person add <
 a new key is 32 random bytes, shown once, and only its id, person, label and SHA-256
 digest are stored. The operator token is not in this file and these verbs cannot list
 or cancel it. The daemon re-reads the file for authentication, so a cancel applies to
-the next request. There are no per-key scopes; M11-9 adds person attribution and M11-10
-adds room access.
+the next request. The auth change takes the contract to 2.2. There are no per-key
+scopes; M11-9 adds person attribution and M11-10 adds room access.
 *Done when* tests cover a key added, used, listed and cancelled with no restart; a
 cancelled key refused with `401`; a key that works after a restart; and no key added by
 this story in clear text on disk; and `SECURITY.md`'s "Scope" states the safety note.

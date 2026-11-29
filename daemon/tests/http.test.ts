@@ -115,6 +115,11 @@ test("authorised accepts any exact bearer token in the current set", () => {
     "no Authorization header",
   );
   assert.equal(
+    authorised(fakeReq("/", [["Authorization", "Bearer"]]), empty),
+    false,
+    "a bearer scheme with no space",
+  );
+  assert.equal(
     authorised(fakeReq("/", [["Authorization", "Bearer "]]), empty),
     false,
     "an empty bearer token",

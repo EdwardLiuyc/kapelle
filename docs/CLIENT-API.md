@@ -7,9 +7,12 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.1** (M11-6, #480). The daemon now lists loop recipes and builds
-the orchestrator's whole first message; the client sends only the folder, recipe, task
-and note. See [Loops](#loops).
+Contract version: **2.2** (M11-8, #482). The daemon accepts named person and bridge
+keys beside the local operator token. See [Bridges](#bridges).
+
+Before it, 2.1: M11-6, #480. The daemon lists loop recipes and builds the orchestrator's
+whole first message; the client sends only the folder, recipe, task and note. See
+[Loops](#loops).
 
 Before it, 2.0: M11-15, #559. The hall room went, with its `hall` field, its
 `hall_permanent` refusal and the `/rooms/:id/scratch` routes. [Chats](#chats) take its
@@ -130,7 +133,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | Part | Note |
 | --- | --- |
 | Finding the daemon (`daemon.json`) | |
-| Host check and token | |
+| Host check and token | Person and bridge keys are accepted beside the local operator token since 2.2 (M11-8). |
 | `GET /version` | |
 | `POST /repos`, `GET /repos` | |
 | `POST /runs` request body | |
@@ -450,7 +453,7 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 1 },
+  "apiVersion": { "major": 2, "minor": 2 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"]
 }
 ```
