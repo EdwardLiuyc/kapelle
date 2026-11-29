@@ -86,6 +86,7 @@ async function serve(t: TestContext) {
   const app = createDaemonApp({
     repos: [],
     expected: digest(TOKEN),
+    peopleFile: join(state, "people.json"),
     daemonFile: join(state, "daemon.json"),
     childrenFile: join(state, "children.json"),
     permissionTimeoutMs: 120_000,

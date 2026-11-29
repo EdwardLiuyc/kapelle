@@ -167,6 +167,7 @@ and the person's shell (`chat/tui/term.ts`).
 | `core/runtime.ts` | The user-level directories, `stateDir()` and `stateDirFor(root)`. |
 | `core/harnesses.ts` | Which agents are installed, in `harnesses.json` (M9-3), and their npm install (M9-3b). |
 | `core/check.ts` | The login check and the saved models, in `checks.json` (M9-4). |
+| `core/people.ts` | People and their hashed access keys (M11-8): `people.json`, validation, issuance, cancellation and auth digests. |
 | `core/room.ts` | A chat room: its roster, what it saves in `room.json`, the reply to a sender and the turn cap. |
 | `core/room/` | The room's shared types, constants and `RoomRefusal` (`types.ts`); request validation (`validate.ts`); the `room.json` record and tombstones (`record.ts`); one participant's queue (`turns.ts`); one participant's harness, revive, mode, model and level (`participant.ts`); and one participant's add, remove, checkout and record for any owner, a room or not (`member.ts`). |
 | `core/chat.ts` | A chat (M11-12): one agent outside every room, with its own `chat.json`, log and archive. |
@@ -176,7 +177,7 @@ and the person's shell (`chat/tui/term.ts`).
 | `cli.ts` | The CLI and the `kapelle` bin. |
 | `daemon.ts` | The daemon's entry: importing it starts the one daemon for all of the operator's repositories. |
 | `daemon/main.ts` | The daemon's boot: the arguments, the claim, the sweep, the restore, the signals and the listen. |
-| `daemon/app.ts` | `createDaemonApp`: the state, the `Host` and token checks, and the route table. Importing it starts nothing. |
+| `daemon/app.ts` | `createDaemonApp`: the state, the `Host` and bearer-key checks, and the route table. Importing it starts nothing. |
 | `daemon/` | The app's other parts, each importable by a test. `daemon/routes/` holds the table's rows and their handlers. |
 | `client/contract.ts` | The client API as types, plus `API_VERSION`. |
 | `client/daemon.ts` | `client.json`, `daemon.json`, the HTTP calls and the version check. |

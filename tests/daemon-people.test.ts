@@ -1,0 +1,132 @@
+/**
+ * People and access keys over a real daemon and CLI (M11-8). A person is
+ * added on the daemon's machine, its key is used over HTTP, the daemon
+ * restarts, and a cancellation takes effect without another restart.
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  bootDaemon,
+  type Daemon,
+  daemonApi,
+  spawnCli,
+  tempDir,
+} from "../integration/helpers.ts";
+
+async function cli(
+  t: Parameters<typeof spawnCli>[0],
+  env: Record<string, string>,
+  args: string[],
+) {
+  const r = await spawnCli(t, args, "cli.ts", env).done;
+  assert.equal(r.code, 0, r.stderr);
+  return r;
+}
+
+test("a person key is issued, used, listed, survives restart, and cancels without restart", async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const env = {
+    XDG_RUNTIME_DIR: runtime,
+    XDG_STATE_HOME: state,
+    XDG_CONFIG_HOME: join(state, "config-home"),
+  };
+  let d: Daemon = await bootDaemon(t, runtime, [], state);
+
+  const person = await cli(t, env, ["daemon", "person", "add", "Alice"]);
+  assert.match(person.stdout, /added person Alice/);
+
+  const added = await cli(t, env, [
+    "daemon",
+    "key",
+    "add",
+    "Alice",
+    "--label",
+    "laptop",
+  ]);
+  const keyId = /^added (k-[0-9a-f]{16}) for Alice \(laptop\)$/m.exec(
+    added.stdout,
+  )?.[1];
+  const clearKey = /^key: ([0-9a-f]{64})$/m.exec(added.stdout)?.[1];
+  assert.ok(keyId, added.stdout);
+  assert.ok(clearKey, added.stdout);
+  assert.match(added.stdout, /shown only once/);
+
+  const file = join(state, "kapelle", "people.json");
+  const text = readFileSync(file, "utf8");
+  assert.equal(lstatSync(file).mode & 0o777, 0o600);
+  assert.equal(text.includes(clearKey), false);
+  assert.match(text, /"sha256": "[0-9a-f]{64}"/);
+  assert.match(text, /"label": "laptop"/);
+
+  const used = await daemonApi(d, "GET", "/version", undefined, clearKey);
+  assert.equal(used.status, 200);
+  const operator = await daemonApi(d, "GET", "/version", undefined, d.token);
+  assert.equal(operator.status, 200);
+
+  const listed = await cli(t, env, ["daemon", "key", "list"]);
+  assert.match(listed.stdout, new RegExp(`Alice\\n  ${keyId}  laptop`));
+  assert.equal(listed.stdout.includes(clearKey), false);
+  assert.equal(listed.stdout.includes(d.token), false);
+
+  process.kill(d.pid, "SIGTERM");
+  assert.equal((await d.done).code, 0);
+  d = await bootDaemon(t, runtime, [], state);
+
+  const afterRestart = await daemonApi(
+    d,
+    "GET",
+    "/version",
+    undefined,
+    clearKey,
+  );
+  assert.equal(afterRestart.status, 200, "a person key survives a restart");
+  assert.equal(
+    (await daemonApi(d, "GET", "/version", undefined, d.token)).status,
+    200,
+    "the new operator token is still accepted",
+  );
+
+  const cancelled = await cli(t, env, ["daemon", "key", "cancel", keyId]);
+  assert.match(cancelled.stdout, new RegExp(`cancelled ${keyId} for Alice`));
+  assert.equal(
+    (await daemonApi(d, "GET", "/version", undefined, clearKey)).status,
+    401,
+  );
+  assert.equal(
+    (await daemonApi(d, "GET", "/version", undefined, d.token)).status,
+    200,
+  );
+
+  const afterCancel = await cli(t, env, ["daemon", "key", "list"]);
+  assert.doesNotMatch(afterCancel.stdout, new RegExp(keyId));
+});
+
+test("the local key verbs refuse malformed shapes without writing", async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const env = {
+    XDG_RUNTIME_DIR: runtime,
+    XDG_STATE_HOME: state,
+    XDG_CONFIG_HOME: join(state, "config-home"),
+  };
+  for (const args of [
+    ["daemon", "person", "add"],
+    ["daemon", "key", "add", "Alice"],
+    ["daemon", "key", "list", "--label", "laptop"],
+    ["daemon", "key", "cancel"],
+  ]) {
+    const r = await spawnCli(t, args, "cli.ts", env).done;
+    assert.equal(r.code, 1, args.join(" "));
+    assert.match(r.stderr, /^usage: kapelle daemon start/m);
+  }
+  assert.equal(
+    existsSync(join(state, "kapelle", "people.json")),
+    false,
+    "a refused verb wrote no key file",
+  );
+});

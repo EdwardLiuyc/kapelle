@@ -3,8 +3,8 @@
  * `daemon.ts`.
  *
  * Everything a request meets before a route reads it: the `Host` guard, the
- * token check, the body reader, the refusal type every route throws, and the
- * shape of a route table row. Kept apart from `daemon.ts` because that file
+ * bearer-key check, the body reader, the refusal type every route throws, and
+ * the shape of a route table row. Kept apart from `daemon.ts` because that file
  * starts a daemon when imported, and this is the security code, which needs
  * tests that call it directly.
  */
@@ -72,11 +72,19 @@ export function hostAllowed(req: IncomingMessage): boolean {
   return authority !== null && LOOPBACK_HOST.test(authority);
 }
 
-/** Does the request carry the bearer token whose `digest` is `expected`? */
-export function authorised(req: IncomingMessage, expected: Buffer): boolean {
+/** Does the request carry a bearer token matching one of `expected`? The
+ *  operator token and every current person key are compared as digests. */
+export function authorised(
+  req: IncomingMessage,
+  expected: readonly Buffer[],
+): boolean {
   const header = req.headers.authorization ?? "";
-  const given = header.startsWith("Bearer ") ? header.slice(7) : "";
-  return timingSafeEqual(digest(given), expected);
+  const given = digest(header.startsWith("Bearer ") ? header.slice(7) : "");
+  let ok = false;
+  for (const want of expected) {
+    ok = timingSafeEqual(given, want) || ok;
+  }
+  return ok;
 }
 
 export function send(res: ServerResponse, status: number, body: unknown): void {

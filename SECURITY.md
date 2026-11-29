@@ -21,3 +21,11 @@ not a sandbox: an agent that edits files through its own shell is outside kapell
 reach. A report that kapelle let a request through that its mode should refuse, or that
 its path guard let a write leave the workspace, is in scope. A report that an agent did
 something through its own tools is a report for that agent.
+
+Since M11-8, a daemon can have several people and hashed access keys. Every agent still
+runs as the daemon's one system user. An agent's own shell can read and write any file
+that user can, including another room's checkout and the key file. It can replace a
+stored key hash with one it knows and so act as any person. The daemon never sees those
+file operations and cannot refuse them. Room ownership and membership keep rooms out of
+sight in the API, but they do not keep files or agents apart. This is not a sandbox; D8
+in `docs/STORIES.md` is the trust boundary.

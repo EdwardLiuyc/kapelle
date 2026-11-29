@@ -85,16 +85,20 @@ holds a credential. A stricter `0400` is refused too, as decided at pickup (#478
 ```json
 {
   "daemonAddress": "http://127.0.0.1:4719",
-  "accessKey": "the token from daemon.json"
+  "accessKey": "replace-with-a-person-key"
 }
 ```
 
 `daemonAddress` must be exactly `http://127.0.0.1:<port>`: no HTTPS, host
 name, path, query, fragment or credentials. That loopback form is what an SSH
-tunnel reaches today (D6). `accessKey` is sent as the bearer token; until
-M11-8 it is the daemon's current token, copied by hand. It must be a bearer
-token: one or more letters, digits, or `-._~+/`, then optional `=` padding.
-The key must never appear in a URL, request path or log.
+tunnel reaches today (D6). `accessKey` is sent as the bearer token. Use a
+person key issued on the daemon's machine with `kapelle daemon key add
+<person> --label <label>`; the command prints the clear key once, and the
+person keys survive daemon restarts. A local client with no client file still
+reads `daemon.json`, whose separate operator token is regenerated at each
+daemon start. The key must be a bearer token: one or more letters, digits, or
+`-._~+/`, then optional `=` padding. The key must never appear in a URL,
+request path or log.
 
 Both keys must be present together. A missing file or `{}` is no opinion and
 falls back to `daemon.json`. A present setting wins over `daemon.json`: the

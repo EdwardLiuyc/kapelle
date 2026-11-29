@@ -4,13 +4,14 @@
  * Everything a request reaches is `createDaemonApp` in `daemon/app.ts`.
  * Importing this file starts nothing; `main()` does, and `daemon.ts` calls it.
  *
- * **The token is not optional, even on 127.0.0.1.** Every account on the
- * machine can reach the loopback address, and a run file is a command line —
- * `cmd`, or any harness under `auto`. It lives in
+ * **Authentication is not optional, even on 127.0.0.1.** Every account on
+ * the machine can reach the loopback address, and a run file is a command
+ * line — `cmd`, or any harness under `auto`. The operator token lives in
  * `$XDG_RUNTIME_DIR/kapelle/daemon.json`: outside every repository, so git
  * never sees it, in a `0700` directory only the operator can enter, and wiped
- * at logout. It stops being enough the moment the daemon binds anywhere else,
- * which is also the trigger that re-opens sandboxing.
+ * at logout. Person keys are hashes in the state directory's `people.json`
+ * (M11-8). A token stops being enough the moment the daemon binds anywhere
+ * else, which is also the trigger that re-opens sandboxing.
  */
 
 import { execFile } from "node:child_process";
@@ -25,6 +26,7 @@ import {
   readUserConfig,
   warnUnknownConfigEnv,
 } from "../core/config.ts";
+import { peopleFile } from "../core/people.ts";
 import { readRepos, runtimeDir } from "../core/runtime.ts";
 import { processIdentity, sweepBoot } from "../core/sweep.ts";
 import { createDaemonApp } from "./app.ts";
@@ -226,6 +228,7 @@ export async function main(): Promise<void> {
   const app = createDaemonApp({
     repos: addedRepos,
     expected: digest(token),
+    peopleFile: peopleFile(),
     daemonFile: file,
     childrenFile,
     permissionTimeoutMs,

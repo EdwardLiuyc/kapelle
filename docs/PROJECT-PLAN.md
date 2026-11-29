@@ -24,7 +24,7 @@ policy across all of them and returning machine-readable results.
 | Area | Decision |
 | --- | --- |
 | Workflows | Parallel split **and** pipeline handoff — not competing variants of the same task. |
-| Process shape | Daemon — **one per operator, serving every added repository** (amended 2026-09-11, M2-1) — with `core/` that has no knowledge of HTTP or of a TTY. |
+| Process shape | Daemon — **one per operator, serving every added repository** (amended 2026-09-11, M2-1) — with `core/` that has no knowledge of HTTP or of a TTY. **Amended 2026-11-29 (M11-8):** one daemon may serve several trusted people, each with a named access key. |
 | UI | **M4**, after the daemon: a local TUI (`chat.ts` + pi-tui), not a browser. Read views plus permission answering for runs and rooms. Designed to grow into a run-dispatch front end, so the daemon API must be complete — not observability-only. |
 | Client contract | **M5 — that it exists is settled; its shape is not.** One documented API every front end shares, so `attach`, the TUI and a later bridge stop each inventing DTOs, and M2's HTTP surface is its subject. **Open, so no file name here is a promise:** the artifact and the module's location (B1, B6 in `docs/CONTRACT-PLAN.md`). Settled either way is the direction: whatever the module is called, the daemon and the front ends import it and `core/` never does. |
 | Rooms | **M6.** A long-lived container of *independent* agents on one repository — a roster, not a graph. Each agent has its own harness, mode, settings, worktree and multi-turn session. **No dependency relation, no scheduler, no result contract, no turn TTL**; the human sequences work by choosing who to message. Separate from runs: a room never replaces `POST /runs`, and a run never becomes a room. |
@@ -486,7 +486,9 @@ driven from a run file, fully verifiable offline.
   TUI can dispatch runs *every* write endpoint is an execution surface, not just
   `POST /runs`. **Amended 2026-09-11 (M2-1) and 2026-09-17 (M2-8):** the token landed with
   M2-1, and M2-8 became a `Host` check that refuses any authority outside loopback with a
-  `403` before the token is read, which closes DNS rebinding.
+  `403` before the token is read, which closes DNS rebinding. **Amended 2026-11-29
+  (M11-8):** the local operator token stays separate, and hashed person keys are accepted
+  beside it. Keys have no scopes; room membership is M11-10.
 - **Browser-compatible auth — retired (2026-09-20, room model).** The TUI sets headers, so
   `?token=` and the cookie exchange are not needed. They return only if a browser client does. The
   Host check and the bearer token stay; the localhost-only bind is unchanged.
