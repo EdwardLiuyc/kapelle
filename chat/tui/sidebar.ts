@@ -15,8 +15,9 @@
  * `── changed files ─────`.
  *
  * **Chats follow the rooms** (M11-1, M11-15) under `── chats ──`, after
- * an empty row, one top-level row each, as a person in a chat app. An empty
- * section has no title; `«` is on the first one.
+ * an empty row when rooms sit above them, one top-level row each, as a
+ * person in a chat app. An empty section has no title; `«` is on the first
+ * one.
  *
  * A room row takes its most urgent participant's mark, `?` > `!` > `✕` >
  * `‖` > `◌` > `●` > `◐` > `○` (decided 2026-10-11). The strip shows the
