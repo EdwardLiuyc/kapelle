@@ -1888,34 +1888,50 @@ opencode's write outside the root asked with `allow_once`, `allow_always`,
 harness picks its own tool. A request that did not come is not measured, so "no request"
 says nothing about the options it would offer.
 
-## M11-7 · SSH tunnel — evidence pending (#481)
+## M11-7 · SSH tunnel — measured 2026-11-30 (#481)
 
-**Status: not measured.** The how-to is in the README, but no two-machine run has
-supplied numbers yet. A local client, a loopback-only test, or a synthetic timing is
-not evidence for this section.
+**Question.** How much latency does the supported remote client path add when the daemon
+runs on another machine, through an SSH tunnel?
 
-**Method.** Follow the README how-to on a server and a laptop with the tunnel open. Use
-pi unless the server cannot run it; if another harness runs, record that instead. Warm
-each path once without timing. Use a stopwatch or screen recording, then make three
-timed trials of each action in milliseconds, from the keypress until the result is
-visible:
+**Method.** A real daemon ran in WSL2 on the server. A reverse SSH tunnel connected the
+laptop's `127.0.0.1:4720` to the daemon's `127.0.0.1:4719`. The laptop ran the branch's
+TUI at 40 rows by 120 columns in a PTY; the rendered terminal output was captured with
+millisecond timestamps. Each path had one untimed warm-up, then three timed trials. The
+timer started on the keypress and stopped when the result appeared on the captured
+screen:
 
 - **Sent message:** Enter → the person's own message visible in the room.
-- **Folder completion:** open `/new`, choose the folder field, type a prefix that
-  matches at least two folders, then press Tab → the completion list visible.
-- **Long room:** choose an idle room whose log is longer than one screen. Start
-  `kapelle chat attach <roomId>` fresh for each trial → the target room's final
-  history line is visible and no earlier history is still being replayed.
+- **Folder completion:** open `/new`, choose the folder field, type
+  `/tmp/kapelle-481-lab/folders/al`, then press Tab; the prefix matched `alpha-one` and
+  `alpha-two`, so the completion list was visible.
+- **Long room:** start `kapelle chat attach <roomId>` fresh. The room was idle and its
+  history was longer than one screen; the timer stopped when the final response,
+  `TUNNEL-LONG-END-1796075443`, was visible.
 
-Record every trial, then the median and min–max range. Also record the server and laptop OS,
-Node and OpenSSH versions, network path, harness build and model, and the long room's
-event and log-byte counts.
+**Environment.** Ubuntu 24.04.4 LTS on WSL2, kernel 6.18.58.1-microsoft-standard-WSL2,
+Node 24.20.0 on the daemon; Linux 7.0.0-43-generic, Node 24.18.0 and OpenSSH 9.6p1 on the
+laptop. No `sshd` was available in WSL, so the tunnel ran in reverse from WSL to the
+laptop. The machines were on the same LAN. The laptop client used kapelle 0.3.0 at
+`9927ac4`; the daemon served API 2.2. The harness was pi 1.4.0 with pi-acp 0.0.33 and
+model `deepseek/deepseek-flash`.
+
+**Results.** Milliseconds, rounded to the screen-capture resolution.
 
 | Action | Trial 1 | Trial 2 | Trial 3 | Median | Range |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Enter → own message visible | pending | pending | pending | pending | pending |
-| Tab → completion list visible | pending | pending | pending | pending | pending |
-| Attach long room → final line visible | pending | pending | pending | pending | pending |
+| Enter → own message visible | 41 | 264 | 29 | 41 | 29–264 |
+| Tab → completion list visible | 24 | 21 | 26 | 24 | 21–26 |
+| Attach long room → final line visible | 483 | 446 | 474 | 474 | 446–483 |
+
+The long room's `events.jsonl` held 580 lines and 126,923 bytes. A room was created from
+the laptop, a message received a reply, the room was reattached with its history intact,
+and `kapelle room info --room` and `kapelle room diff … --room` both worked. The test used
+a local forwarded port different from the daemon port; the README now documents that and
+the WSL2 reverse-tunnel variant.
+
+**Coverage.** One server/laptop pair on one LAN, one daemon, one pi build and model, and
+three trials per action. The three sent-message trials included one 264 ms outlier; this
+is not a distribution study.
 
 ## What this note does not cover
 

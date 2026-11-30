@@ -290,10 +290,10 @@ Put this in the file, replacing the key value with the one from the server:
 
 Keep the key in this file. Do not put it in a URL, command argument or log.
 
-Use the same fixed port for the daemon's `--port`, `daemonAddress`, and both
-ends of the tunnel. If the laptop already uses 4719, stop its local daemon or
-choose another fixed port and replace every `4719` in the code examples. Start
-the tunnel on the laptop and leave it open:
+Keep the daemon on one fixed port. The laptop's `daemonAddress` names the local
+tunnel port. The two ends of `-L` may differ:
+`-L <local-port>:127.0.0.1:<daemon-port>`. The example below uses 4719 on both.
+Start the tunnel on the laptop and leave it open:
 
 ```bash
 ssh -N \
@@ -302,6 +302,28 @@ ssh -N \
   -L 4719:127.0.0.1:4719 \
   <user>@<server>
 ```
+
+If the laptop already uses 4719, keep the daemon on 4719 and use a free local
+port, for example `-L 4720:127.0.0.1:4719`. Then set `daemonAddress` to
+`http://127.0.0.1:4720`.
+
+### WSL2 with no reachable SSH server
+
+A daemon inside WSL2 usually has no reachable `sshd`, and its loopback address is
+not the Windows host's loopback. If WSL can reach an SSH server on the laptop,
+run the tunnel in the other direction from inside WSL:
+
+```bash
+ssh -N \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 \
+  -R 4720:127.0.0.1:4719 \
+  <laptop-user>@<laptop>
+```
+
+The reverse tunnel listens on the laptop at `127.0.0.1:4720` and reaches the
+daemon's `127.0.0.1:4719` inside WSL. Use `http://127.0.0.1:4720` as
+`daemonAddress`.
 
 With the tunnel open, check the connection and add a repository that exists on
 the server:
