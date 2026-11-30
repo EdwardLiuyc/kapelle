@@ -271,6 +271,9 @@ when `XDG_CONFIG_HOME` is absolute:
 
 ```bash
 config="$HOME/.config/kapelle/client.json"
+case "${XDG_CONFIG_HOME:-}" in
+  /*) config="$XDG_CONFIG_HOME/kapelle/client.json" ;;
+esac
 mkdir -p "$(dirname "$config")"
 (umask 077; ${EDITOR:-vi} "$config")
 chmod 600 "$config"
@@ -287,9 +290,10 @@ Put this in the file, replacing the key value with the one from the server:
 
 Keep the key in this file. Do not put it in a URL, command argument or log.
 
-Use the same fixed port in `daemonAddress` and both ends of the tunnel. If the
-laptop already uses 4719, stop its local daemon or choose another fixed port and
-use it in all three places. Start the tunnel on the laptop and leave it open:
+Use the same fixed port for the daemon's `--port`, `daemonAddress`, and both
+ends of the tunnel. If the laptop already uses 4719, stop its local daemon or
+choose another fixed port and replace every `4719` above. Start the tunnel on
+the laptop and leave it open:
 
 ```bash
 ssh -N \
@@ -330,8 +334,9 @@ kapelle room info --room <roomId>
 kapelle room diff pi --room <roomId>
 ```
 
-`kapelle merge`, `kapelle workspace` and `/term` still run on the daemon's
-machine, not the laptop.
+`kapelle merge` and `kapelle workspace` read the repository on disk, so run
+them from a shell on the server. `/term` stays on the laptop; it is not a shell
+on the server.
 
 To revoke the laptop, cancel its key on the server:
 

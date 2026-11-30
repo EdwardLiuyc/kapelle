@@ -1901,8 +1901,10 @@ timed trials of each action in milliseconds, from the keypress until the result 
 visible:
 
 - **Sent message:** Enter → the person's own message visible in the room.
-- **Folder completion:** Tab → the completion list visible in a folder field.
-- **Long room:** select the room → its history fully visible.
+- **Folder completion:** open `/new`, choose the folder field, type a prefix that
+  matches at least two folders, then press Tab → the completion list visible.
+- **Long room:** make or choose a room whose history is longer than one screen,
+  then select it from the sidebar → its history fully visible.
 
 Record every trial, then the median and min–max range. Also record the server and laptop OS,
 Node and OpenSSH versions, network path, harness build and model, and the long room's
