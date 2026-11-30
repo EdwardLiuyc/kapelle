@@ -13,7 +13,7 @@ kapelle runs different coding agents side by side on one repository: pi, Claude 
 
 One background daemon holds all the work. Close the terminal and come back later: your agents and their history are still there. Each agent logs in by itself. kapelle never touches a key.
 
-[Demo](#demo) · [Install](#install) · [Quick start](#quick-start) · [Rooms](#rooms) · [Loops](#your-first-loop) · [Runs](#runs) · [Agents](#agents) · [Safety](#what-the-modes-do-and-do-not-do) · [Docs](#docs)
+[Demo](#demo) · [Install](#install) · [Quick start](#quick-start) · [Rooms](#rooms) · [Loops](#your-first-loop) · [Runs](#runs) · [Remote daemon](#reach-a-daemon-from-another-machine) · [Agents](#agents) · [Safety](#what-the-modes-do-and-do-not-do) · [Docs](#docs)
 
 ## Demo
 
@@ -197,8 +197,9 @@ kapelle attach <runId> --task <taskId>   # watch one task in full
 kapelle rings the bell and sends a desktop notification when a run needs you.
 
 When [`client.json`](docs/CONFIG.md#client-file--xdg_config_homekapelleclientjson)
-reaches a daemon on another machine through an SSH tunnel at a local
-`127.0.0.1` port, run files must use `--detach`. A folder is then a folder on
+reaches a daemon on another machine through an
+[SSH tunnel](#reach-a-daemon-from-another-machine) at a local `127.0.0.1`
+port, run files must use `--detach`. A folder is then a folder on
 that daemon's machine: `--cwd app` means the daemon user's `~/app`, and no
 `--cwd` means that home.
 
@@ -233,6 +234,109 @@ kapelle daemon key add alice --label laptop
 kapelle daemon key list
 kapelle daemon key cancel <key-id>
 kapelle daemon stop      # stop the daemon, also one that kapelle started
+```
+
+## Reach a daemon from another machine
+
+The supported remote setup is an SSH tunnel. The daemon stays on the server's loopback address, and SSH carries the HTTP connection and logs in to the server. Do not expose the daemon port directly.
+
+Use this with people you trust to read and change the daemon user's files. Agents run as that user and the tunnel does not sandbox them; see [`SECURITY.md`](SECURITY.md).
+
+On the server, install kapelle and an agent as in [Quick start](#quick-start), log the agent in, and keep one fixed nonzero port. Use the same kapelle version on both machines; the client refuses a different API major and warns on a different minor ([version rules](docs/CLIENT-API.md#versions-and-stability)). This example uses 4719, the default:
+
+```bash
+kapelle daemon start --port 4719
+```
+
+Leave that terminal open. In another terminal on the server, create a person and one key for the laptop:
+
+```bash
+kapelle daemon person add <person>
+kapelle daemon key add <person> --label laptop
+```
+
+The `key:` line prints once. Copy it now.
+
+On the laptop, create the [client file](docs/CONFIG.md#client-file--xdg_config_homekapelleclientjson). This example follows its path rule:
+
+```bash
+config="$HOME/.config/kapelle/client.json"
+case "${XDG_CONFIG_HOME:-}" in
+  /*) config="$XDG_CONFIG_HOME/kapelle/client.json" ;;
+esac
+mkdir -p "$(dirname "$config")"
+(umask 077; ${EDITOR:-vi} "$config")
+chmod 600 "$config"
+```
+
+Put this in the file, replacing the key value with the one from the server:
+
+```json
+{
+  "daemonAddress": "http://127.0.0.1:4719",
+  "accessKey": "<key printed by kapelle daemon key add>"
+}
+```
+
+Keep the daemon on one fixed port. The laptop's `daemonAddress` names the local tunnel port. The two ends of `-L` may differ: `-L <local-port>:127.0.0.1:<daemon-port>`. The example below uses 4719 on both. Start the tunnel on the laptop and leave it open:
+
+```bash
+ssh -N \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 \
+  -L 4719:127.0.0.1:4719 \
+  <user>@<server>
+```
+
+If the laptop already uses 4719, keep the daemon on 4719 and use a free local port, for example `-L 4720:127.0.0.1:4719`. Then set `daemonAddress` to `http://127.0.0.1:4720`.
+
+### WSL2 with no reachable SSH server
+
+A daemon inside WSL2 usually has no reachable `sshd`. Windows localhost forwarding may make a WSL listener available on Windows localhost, but it does not make that daemon reachable from another machine. If WSL can reach an SSH server on the laptop, run the tunnel in the other direction from inside WSL:
+
+```bash
+ssh -N \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 \
+  -R 127.0.0.1:4720:127.0.0.1:4719 \
+  <laptop-user>@<laptop>
+```
+
+The explicit loopback bind makes the reverse tunnel listen on the laptop at `127.0.0.1:4720` and reach the daemon's `127.0.0.1:4719` inside WSL; use `http://127.0.0.1:4720` as `daemonAddress`. The measured M11-7 run used this reverse tunnel; see the [M11-7 measurement](docs/FINDINGS.md#m11-7--ssh-tunnel--measured-2026-11-30-481).
+
+With the tunnel open, check the connection and add a repository that exists on the server:
+
+```bash
+kapelle chat list
+kapelle daemon add '~/src/<repo>'
+```
+
+The quoted folder is resolved on the daemon's machine; see the [client file rules](docs/CONFIG.md#client-file--xdg_config_homekapelleclientjson). Open a room and send the agent a message:
+
+```bash
+kapelle chat new --agent pi --cwd '~/src/<repo>'
+```
+
+Type a message in the room, wait for pi's reply, then type `/leave`. The room and agent remain alive. List the rooms and reattach by id:
+
+```bash
+kapelle chat list
+kapelle chat attach <roomId>
+```
+
+From the laptop, `kapelle room` can also name the room explicitly:
+
+```bash
+kapelle room info --room <roomId>
+kapelle room diff pi --room <roomId>
+```
+
+`kapelle merge` and `kapelle workspace` read the repository on disk, so run them from a shell on the server. `/term` stays on the laptop; it is not a shell on the server.
+
+To revoke the laptop, cancel its key on the server:
+
+```bash
+kapelle daemon key cancel <key-id>
 ```
 
 ## Agents
