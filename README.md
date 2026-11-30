@@ -292,8 +292,8 @@ Keep the key in this file. Do not put it in a URL, command argument or log.
 
 Use the same fixed port for the daemon's `--port`, `daemonAddress`, and both
 ends of the tunnel. If the laptop already uses 4719, stop its local daemon or
-choose another fixed port and replace every `4719` above. Start the tunnel on
-the laptop and leave it open:
+choose another fixed port and replace every `4719` in the code examples. Start
+the tunnel on the laptop and leave it open:
 
 ```bash
 ssh -N \

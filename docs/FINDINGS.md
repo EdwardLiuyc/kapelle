@@ -1903,8 +1903,9 @@ visible:
 - **Sent message:** Enter → the person's own message visible in the room.
 - **Folder completion:** open `/new`, choose the folder field, type a prefix that
   matches at least two folders, then press Tab → the completion list visible.
-- **Long room:** make or choose a room whose history is longer than one screen,
-  then select it from the sidebar → its history fully visible.
+- **Long room:** choose an idle room whose log is longer than one screen. Start
+  `kapelle chat attach <roomId>` fresh for each trial → the target room's final
+  history line is visible and no earlier history is still being replayed.
 
 Record every trial, then the median and min–max range. Also record the server and laptop OS,
 Node and OpenSSH versions, network path, harness build and model, and the long room's
@@ -1914,7 +1915,7 @@ event and log-byte counts.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Enter → own message visible | pending | pending | pending | pending | pending |
 | Tab → completion list visible | pending | pending | pending | pending | pending |
-| Select room → history visible | pending | pending | pending | pending | pending |
+| Attach long room → final line visible | pending | pending | pending | pending | pending |
 
 ## What this note does not cover
 
