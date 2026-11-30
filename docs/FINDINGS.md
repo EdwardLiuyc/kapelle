@@ -6,8 +6,7 @@ later measurements (pi-acp, M2-4's stop, multi-turn) join it here; it was
 and env list, M1c-1's TTL default, and M3-5's terminal scope — where a story asks "what do
 the harnesses actually do", this file is the answer, not the plan.
 
-All of it on Linux (WSL2), Node 24, one machine. Each section states its own date,
-client commit and spike branch — they differ, and by enough to matter:
+All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop). Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
 
 | section | run | client at | spike tooling |
 | --- | --- | --- | --- |
@@ -1901,9 +1900,9 @@ timer started on the keypress and stopped when the result appeared on the captur
 screen:
 
 - **Sent message:** Enter → the person's own message visible in the room.
-- **Folder completion:** open `/new`, choose the folder field, type
-  `/tmp/kapelle-481-lab/folders/al`, then press Tab; the prefix matched `alpha-one` and
-  `alpha-two`, so the completion list was visible.
+- **Folder completion:** on the laptop, open `/new`, choose the folder field, and type
+  `/tmp/kapelle-481-lab/folders/al`; that path existed on the daemon machine and matched
+  `alpha-one` and `alpha-two`, so the completion list was visible.
 - **Long room:** start `kapelle chat attach <roomId>` fresh. The room was idle and its
   history was longer than one screen; the timer stopped when the final response,
   `TUNNEL-LONG-END-1796075443`, was visible.
@@ -1912,8 +1911,9 @@ screen:
 Node 24.20.0 on the daemon; Linux 7.0.0-43-generic, Node 24.18.0 and OpenSSH 9.6p1 on the
 laptop. No `sshd` was available in WSL, so the tunnel ran in reverse from WSL to the
 laptop. The machines were on the same LAN. The laptop client used kapelle 0.3.0 at
-`9927ac4`; the daemon served API 2.2. The harness was pi 1.4.0 with pi-acp 0.0.33 and
-model `deepseek/deepseek-flash`.
+`9927ac4`; the daemon served API 2.2. The harness was pi 1.4.0 with the installed
+pi-acp 0.0.33 (one patch behind the registry pin 0.0.34) and model
+`deepseek/deepseek-flash`.
 
 **Results.** Milliseconds, rounded to the screen-capture resolution.
 
