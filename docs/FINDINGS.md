@@ -1888,6 +1888,32 @@ opencode's write outside the root asked with `allow_once`, `allow_always`,
 harness picks its own tool. A request that did not come is not measured, so "no request"
 says nothing about the options it would offer.
 
+## M11-7 · SSH tunnel — evidence pending (#481)
+
+**Status: not measured.** The how-to is in the README, but no two-machine run has
+supplied numbers yet. A local client, a loopback-only test, or a synthetic timing is
+not evidence for this section.
+
+**Method.** Follow the README how-to on a server and a laptop with the tunnel open. Use
+pi unless the server cannot run it; if another harness runs, record that instead. Warm
+each path once without timing. Use a stopwatch or screen recording, then make three
+timed trials of each action in milliseconds, from the keypress until the result is
+visible:
+
+- **Sent message:** Enter → the person's own message visible in the room.
+- **Folder completion:** Tab → the completion list visible in a folder field.
+- **Long room:** select the room → its history fully visible.
+
+Record every trial, then the median and min–max range. Also record the server and laptop OS,
+Node and OpenSSH versions, network path, harness build and model, and the long room's
+event and log-byte counts.
+
+| Action | Trial 1 | Trial 2 | Trial 3 | Median | Range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Enter → own message visible | pending | pending | pending | pending | pending |
+| Tab → completion list visible | pending | pending | pending | pending | pending |
+| Select room → history visible | pending | pending | pending | pending | pending |
+
 ## What this note does not cover
 
 M0's questions are answered; these are the edges, collected so that no downstream story

@@ -13,7 +13,7 @@ kapelle runs different coding agents side by side on one repository: pi, Claude 
 
 One background daemon holds all the work. Close the terminal and come back later: your agents and their history are still there. Each agent logs in by itself. kapelle never touches a key.
 
-[Demo](#demo) · [Install](#install) · [Quick start](#quick-start) · [Rooms](#rooms) · [Loops](#your-first-loop) · [Runs](#runs) · [Agents](#agents) · [Safety](#what-the-modes-do-and-do-not-do) · [Docs](#docs)
+[Demo](#demo) · [Install](#install) · [Quick start](#quick-start) · [Rooms](#rooms) · [Remote daemon](#reach-a-daemon-from-another-machine) · [Loops](#your-first-loop) · [Runs](#runs) · [Agents](#agents) · [Safety](#what-the-modes-do-and-do-not-do) · [Docs](#docs)
 
 ## Demo
 
@@ -197,8 +197,9 @@ kapelle attach <runId> --task <taskId>   # watch one task in full
 kapelle rings the bell and sends a desktop notification when a run needs you.
 
 When [`client.json`](docs/CONFIG.md#client-file--xdg_config_homekapelleclientjson)
-reaches a daemon on another machine through an SSH tunnel at a local
-`127.0.0.1` port, run files must use `--detach`. A folder is then a folder on
+reaches a daemon on another machine through an
+[SSH tunnel](#reach-a-daemon-from-another-machine) at a local `127.0.0.1`
+port, run files must use `--detach`. A folder is then a folder on
 that daemon's machine: `--cwd app` means the daemon user's `~/app`, and no
 `--cwd` means that home.
 
@@ -233,6 +234,109 @@ kapelle daemon key add alice --label laptop
 kapelle daemon key list
 kapelle daemon key cancel <key-id>
 kapelle daemon stop      # stop the daemon, also one that kapelle started
+```
+
+## Reach a daemon from another machine
+
+The supported remote setup is an SSH tunnel. The daemon stays on the server's
+loopback address, and SSH carries the HTTP connection and logs in to the
+server. Do not expose the daemon port directly.
+
+Use this with people you trust to read and change the daemon user's files.
+Agents run as that user and the tunnel does not sandbox them; see
+[`SECURITY.md`](SECURITY.md).
+
+On the server, install kapelle and an agent as in [Quick start](#quick-start),
+log the agent in, and keep one fixed nonzero port. This example uses 4719, the
+default:
+
+```bash
+kapelle daemon start --port 4719
+```
+
+Leave that terminal open. In another terminal on the server, create a person and
+one key for the laptop:
+
+```bash
+kapelle daemon person add <person>
+kapelle daemon key add <person> --label laptop
+```
+
+The `key:` line prints once. Copy it now.
+
+On the laptop, create the client-only setting. It must have mode `0600` and use
+a person key, not the daemon's per-start token. This is
+`$HOME/.config/kapelle/client.json`, or `$XDG_CONFIG_HOME/kapelle/client.json`
+when `XDG_CONFIG_HOME` is absolute:
+
+```bash
+config="$HOME/.config/kapelle/client.json"
+mkdir -p "$(dirname "$config")"
+(umask 077; ${EDITOR:-vi} "$config")
+chmod 600 "$config"
+```
+
+Put this in the file, replacing the key value with the one from the server:
+
+```json
+{
+  "daemonAddress": "http://127.0.0.1:4719",
+  "accessKey": "<key printed by kapelle daemon key add>"
+}
+```
+
+Keep the key in this file. Do not put it in a URL, command argument or log.
+
+Use the same fixed port in `daemonAddress` and both ends of the tunnel. If the
+laptop already uses 4719, stop its local daemon or choose another fixed port and
+use it in all three places. Start the tunnel on the laptop and leave it open:
+
+```bash
+ssh -N \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 \
+  -L 4719:127.0.0.1:4719 \
+  <user>@<server>
+```
+
+With the tunnel open, check the connection and add a repository that exists on
+the server:
+
+```bash
+kapelle chat list
+kapelle daemon add '~/src/<repo>'
+```
+
+The quoted folder is resolved on the daemon's machine; see the
+[client file rules](docs/CONFIG.md#client-file--xdg_config_homekapelleclientjson).
+Open a room and send the agent a message:
+
+```bash
+kapelle chat new --agent pi --cwd '~/src/<repo>'
+```
+
+Type a message in the room, wait for pi's reply, then type `/leave`. The room and
+agent remain alive. List the rooms and reattach by id:
+
+```bash
+kapelle chat list
+kapelle chat attach <roomId>
+```
+
+From the laptop, `kapelle room` can also name the room explicitly:
+
+```bash
+kapelle room info --room <roomId>
+kapelle room diff pi --room <roomId>
+```
+
+`kapelle merge`, `kapelle workspace` and `/term` still run on the daemon's
+machine, not the laptop.
+
+To revoke the laptop, cancel its key on the server:
+
+```bash
+kapelle daemon key cancel <key-id>
 ```
 
 ## Agents
