@@ -61,7 +61,8 @@ touches any of these ten.
 
 **The labelling convention that stops this recurring:** text that has been decided reads
 **`Decided <date>`**; text that is still a draft reads **`Proposed`**. B1 existed because the
-two were indistinguishable. Each of the ten below now carries a date; story-local decisions
+two were indistinguishable. Each of the ten now carries a date in its story, in
+`docs/stories/M1a.md`, `docs/stories/M1b.md` or `docs/stories/M1c.md`; story-local decisions
 elsewhere in the milestone files were not in the retro's scope and are unchanged.
 
 ---
@@ -70,12 +71,12 @@ elsewhere in the milestone files were not in the retro's scope and are unchanged
 
 This file is the index. Each milestone's stories are in their own file in
 `docs/stories/`, named by the part of the story ID before the dash: story `M6-7b` is in
-`docs/stories/M6.md`. Named work with no milestone is in `docs/stories/backlog.md`.
-`AGENTS.md` says which of them to read.
+`docs/stories/M6.md`. Named work with no milestone, which has no status, is in
+[`docs/stories/backlog.md`](stories/backlog.md). `AGENTS.md` says which of them to read.
 
 The status is kept here only. A milestone file never moves when its status changes, so
 links to it stay good. Take the status from the open issues and the project board, not
-from the milestone number.
+from the milestone number. The PR that changes a milestone's status also changes its row.
 
 - **done** — every story is closed.
 - **active** — a story is being worked on, or is next.
@@ -99,7 +100,6 @@ from the milestone number.
 | [M10 — First steps](stories/M10.md) | done |
 | [M11 — The house](stories/M11.md) | active |
 | [M12 — A smaller, safer core](stories/M12.md) | done |
-| [Backlog — named, not scheduled](stories/backlog.md) | not scheduled |
 
 ---
 
