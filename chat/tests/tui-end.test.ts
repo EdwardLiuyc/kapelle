@@ -72,28 +72,28 @@ test("a remote client is sent to its SSH tunnel, not a local daemon (#567)", () 
 });
 
 test("with no room, a local daemon names the command that starts one (#567)", () => {
-  assert.deepEqual(daemonGoneEnd({}, LOCAL), {
+  assert.deepEqual(daemonGoneEnd({ kind: "gone" }, LOCAL), {
     code: 1,
     lines: [LOCAL_STOPPED],
   });
 });
 
 test("with no room, a remote client is sent to its SSH tunnel (#567)", () => {
-  const result = daemonGoneEnd({}, REMOTE);
+  const result = daemonGoneEnd({ kind: "gone" }, REMOTE);
   assert.deepEqual(result, { code: 1, lines: [REMOTE_STOPPED] });
   assert.doesNotMatch(result.lines.join("\n"), /kapelle daemon start/);
 });
 
 test("with no room, a daemon message keeps its own words (#567)", () => {
   const message = "the daemon speaks API 2.0 and this client 1.25";
-  assert.deepEqual(daemonGoneEnd({ message }, REMOTE), {
+  assert.deepEqual(daemonGoneEnd({ kind: "gone", message }, REMOTE), {
     code: 1,
     lines: [`! ${message}`],
   });
 });
 
 test("with no room, a local 401 says to run the chat again, not to start a daemon (#575)", () => {
-  const result = daemonGoneEnd({ unauthorized: true }, LOCAL);
+  const result = daemonGoneEnd({ kind: "gone", unauthorized: true }, LOCAL);
   assert.deepEqual(result, {
     code: 1,
     lines: [
@@ -104,8 +104,10 @@ test("with no room, a local 401 says to run the chat again, not to start a daemo
 });
 
 test("with no room, a remote 401 names the accessKey, not the SSH tunnel (#575)", () => {
-  const result = daemonGoneEnd({ unauthorized: true }, REMOTE);
+  const result = daemonGoneEnd({ kind: "gone", unauthorized: true }, REMOTE);
   assert.equal(result.code, 1);
+  // The claim, then the fix: one long line is hard to read at 80 columns.
+  assert.equal(result.lines.length, 2);
   const line = result.lines.join("\n");
   assert.match(line, /refused the accessKey in client\.json \(HTTP 401\)/);
   assert.match(

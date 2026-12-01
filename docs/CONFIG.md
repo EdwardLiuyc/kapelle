@@ -111,11 +111,11 @@ the message says to stop it on the machine that runs it. A chat that loses the
 daemon tells a configured client to check the SSH tunnel on its local port or
 the remote daemon, then reconnect with `kapelle chat`; a local client is told
 to start the daemon. When no room is open and the daemon refuses the key
-(`401`), a
-configured client is told that the `accessKey` is cancelled or wrong, and to add
-a new key on the daemon's machine; a local client is told to run `kapelle chat`
-again, which reads `daemon.json` again. `kapelle demo` is refused because its folder and
-`demo-agent.mjs` are local; run it on the daemon machine instead.
+(`401`), a configured client is told that the `accessKey` is cancelled or
+wrong, and to add a new key on the daemon's machine; a local client is told to
+run `kapelle chat` again, which reads `daemon.json` again. `kapelle demo` is
+refused because its folder and `demo-agent.mjs` are local; run it on the daemon
+machine instead.
 
 With a client setting active, a non-detached `kapelle run --file` is refused
 with a message that points to `--detach`; running it locally would put the

@@ -305,15 +305,17 @@ function daemonGoneLine(d: DaemonAddress): string {
  *  person key survives a restart (M11-8), so a remote `401` is a cancelled
  *  or wrong key, not the tunnel. The local key is read again from
  *  `daemon.json` at the next start of the chat. */
-function unauthorizedLine(d: DaemonAddress): string {
+function unauthorizedLines(d: DaemonAddress): string[] {
   if (d.fromClient) {
-    return (
-      "! the daemon refused the accessKey in client.json (HTTP 401): it is " +
-      "cancelled or wrong; on the daemon's machine run kapelle daemon key add " +
-      "<person> --label <label>, put the new key in client.json, then run kapelle chat"
-    );
+    return [
+      "! the daemon refused the accessKey in client.json (HTTP 401): it is cancelled or wrong;",
+      "  on the daemon's machine run kapelle daemon key add <person> --label <label>, " +
+        "put the new key in client.json, then run kapelle chat",
+    ];
   }
-  return "! the daemon refused the key in daemon.json (HTTP 401): run kapelle chat again";
+  return [
+    "! the daemon refused the key in daemon.json (HTTP 401): run kapelle chat again",
+  ];
 }
 
 /** How the screen ends when no room is left and the daemon is gone: a
@@ -321,14 +323,14 @@ function unauthorizedLine(d: DaemonAddress): string {
  *  otherwise a local daemon gets the start command and a configured remote
  *  client gets the tunnel check. */
 export function daemonGoneEnd(
-  why: { message?: string; unauthorized?: true },
+  why: Extract<End, { kind: "gone" }>,
   daemon: DaemonAddress,
 ): { code: number; lines: string[] } {
-  let line: string;
-  if (why.message) line = `! ${why.message}`;
-  else if (why.unauthorized) line = unauthorizedLine(daemon);
-  else line = daemonGoneLine(daemon);
-  return { code: 1, lines: [line] };
+  let lines: string[];
+  if (why.message) lines = [`! ${why.message}`];
+  else if (why.unauthorized) lines = unauthorizedLines(daemon);
+  else lines = [daemonGoneLine(daemon)];
+  return { code: 1, lines };
 }
 
 /** How the screen ends when every stream is gone; `r` is the room or chat
