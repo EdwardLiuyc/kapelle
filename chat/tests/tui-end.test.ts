@@ -107,8 +107,12 @@ test("with no room, a remote 401 names the accessKey, not the SSH tunnel (#575)"
   const result = daemonGoneEnd({ unauthorized: true }, REMOTE);
   assert.equal(result.code, 1);
   const line = result.lines.join("\n");
-  assert.match(line, /accessKey in client\.json \(HTTP 401\)/);
-  assert.match(line, /kapelle daemon key add <person> --label <label>/);
+  assert.match(line, /refused the accessKey in client\.json \(HTTP 401\)/);
+  assert.match(
+    line,
+    /on the daemon's machine run kapelle daemon key add <person> --label <label>/,
+  );
+  assert.match(line, /put the new key in client\.json/);
   assert.doesNotMatch(line, /tunnel/);
   assert.doesNotMatch(line, /kapelle daemon start/);
 });
