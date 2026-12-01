@@ -104,19 +104,18 @@ test("with no room, a local 401 says to run the chat again, not to start a daemo
 });
 
 test("with no room, a remote 401 names the accessKey, not the SSH tunnel (#575)", () => {
-  const result = daemonGoneEnd({ kind: "gone", unauthorized: true }, REMOTE);
-  assert.equal(result.code, 1);
-  // The claim, then the fix: one long line is hard to read at 80 columns.
-  assert.equal(result.lines.length, 2);
-  const line = result.lines.join("\n");
-  assert.match(line, /refused the accessKey in client\.json \(HTTP 401\)/);
-  assert.match(
-    line,
-    /on the daemon's machine run kapelle daemon key add <person> --label <label>/,
+  assert.deepEqual(
+    daemonGoneEnd({ kind: "gone", unauthorized: true }, REMOTE),
+    {
+      code: 1,
+      // The claim, then the fix: one long line is hard to read at 80 columns.
+      lines: [
+        "! the daemon refused the accessKey in client.json (HTTP 401): it is cancelled or wrong;",
+        "  on the daemon's machine run kapelle daemon key add <person> --label <label>, " +
+          "put the new key in client.json, then run kapelle chat",
+      ],
+    },
   );
-  assert.match(line, /put the new key in client\.json/);
-  assert.doesNotMatch(line, /tunnel/);
-  assert.doesNotMatch(line, /kapelle daemon start/);
 });
 
 test("a chat whose stream ends with the daemon up names its agent (M11-15)", () => {
