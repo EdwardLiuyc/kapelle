@@ -4,7 +4,8 @@
  *
  * A refused client version is the reason even when a chat is the last one.
  * With no daemon, a chat gets the local start command, or the tunnel check
- * for a configured remote client.
+ * for a configured remote client. A daemon that refuses the key gets its own
+ * line, which names the key and not the tunnel (#575).
  */
 
 import assert from "node:assert/strict";
@@ -71,24 +72,45 @@ test("a remote client is sent to its SSH tunnel, not a local daemon (#567)", () 
 });
 
 test("with no room, a local daemon names the command that starts one (#567)", () => {
-  assert.deepEqual(daemonGoneEnd(undefined, LOCAL), {
+  assert.deepEqual(daemonGoneEnd({}, LOCAL), {
     code: 1,
     lines: [LOCAL_STOPPED],
   });
 });
 
 test("with no room, a remote client is sent to its SSH tunnel (#567)", () => {
-  const result = daemonGoneEnd(undefined, REMOTE);
+  const result = daemonGoneEnd({}, REMOTE);
   assert.deepEqual(result, { code: 1, lines: [REMOTE_STOPPED] });
   assert.doesNotMatch(result.lines.join("\n"), /kapelle daemon start/);
 });
 
 test("with no room, a daemon message keeps its own words (#567)", () => {
   const message = "the daemon speaks API 2.0 and this client 1.25";
-  assert.deepEqual(daemonGoneEnd(message, REMOTE), {
+  assert.deepEqual(daemonGoneEnd({ message }, REMOTE), {
     code: 1,
     lines: [`! ${message}`],
   });
+});
+
+test("with no room, a local 401 says to run the chat again, not to start a daemon (#575)", () => {
+  const result = daemonGoneEnd({ unauthorized: true }, LOCAL);
+  assert.deepEqual(result, {
+    code: 1,
+    lines: [
+      "! the daemon refused the key in daemon.json (HTTP 401): run kapelle chat again",
+    ],
+  });
+  assert.doesNotMatch(result.lines.join("\n"), /kapelle daemon start/);
+});
+
+test("with no room, a remote 401 names the accessKey, not the SSH tunnel (#575)", () => {
+  const result = daemonGoneEnd({ unauthorized: true }, REMOTE);
+  assert.equal(result.code, 1);
+  const line = result.lines.join("\n");
+  assert.match(line, /accessKey in client\.json \(HTTP 401\)/);
+  assert.match(line, /kapelle daemon key add <person> --label <label>/);
+  assert.doesNotMatch(line, /tunnel/);
+  assert.doesNotMatch(line, /kapelle daemon start/);
 });
 
 test("a chat whose stream ends with the daemon up names its agent (M11-15)", () => {
