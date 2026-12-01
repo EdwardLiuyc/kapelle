@@ -7,7 +7,7 @@
  * SSE stream — is an `addListener` call and no edit to `protocol/agent.ts`.
  * That is the invariant the story calls "what makes M4 purely additive".
  *
- * **Carries the wire object, `_meta` and all** (#62 B4, `docs/STORIES.md`
+ * **Carries the wire object, `_meta` and all** (#62 B4, `docs/stories/M1a.md`
  * M1a-6). Consumers render *from* the event; nothing renders *into* it. A
  * persisted log can only replay what it recorded, and `session/load` needs a
  * faithful record to replay from.

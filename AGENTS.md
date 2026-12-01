@@ -19,7 +19,7 @@ do not restate it. A restated fact goes stale in one place and stays right in th
 | the daemon's API, for client authors | `docs/CLIENT-API.md` |
 | the config keys | `docs/CONFIG.md` |
 | what each harness was measured to do | `docs/FINDINGS.md`. A section such as `§M0-4` or `§Multi-turn`, named in this file or a source comment, is a section there. |
-| the work breakdown, and the reason for each decision | `docs/STORIES.md` |
+| the work breakdown, and the reason for each decision | `docs/STORIES.md`, the index and each milestone's status; a milestone's stories are in `docs/stories/<milestone>.md` |
 | what three runs of an orchestrator agent showed, the evidence for M8 | `docs/ORCHESTRATOR-SPIKES.md` |
 | how a release is made, and the credential scan's record | `docs/RELEASING.md` |
 | why, what in what order, and the decision register for M4–M6 | `docs/PROJECT-BRIEF.md`, `docs/PROJECT-PLAN.md`, `docs/CONTRACT-PLAN.md` |
@@ -28,6 +28,9 @@ do not restate it. A restated fact goes stale in one place and stays right in th
 
 When a behaviour changes, its owner changes in the same commit. Not every code change
 needs a doc edit: the PR template asks which owner changed, or why none did.
+
+Read `docs/STORIES.md` for the index. Then read only the milestone file for the task at
+hand. Read a `done` milestone only when tracing why a decision was made.
 
 **Do not read `docs/archive/`.** It holds recaps for people, such as a milestone summary.
 They are snapshots, and they go out of date. The code and the files above are the

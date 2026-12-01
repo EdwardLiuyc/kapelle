@@ -611,7 +611,7 @@ harness came near the 60 s wait bound**, so there is no "did not end within N s"
 record. The interesting number is the stop reason.
 
 Note also what is *not* wrong here: every literal observed is inside M1b-2's set
-(`docs/STORIES.md`) — nobody invented a value. The mismatch is semantic, and that is
+(`docs/stories/M1b.md`) — nobody invented a value. The mismatch is semantic, and that is
 worse, because a vocabulary error would have been caught by a type.
 
 **Copilot reports `end_turn` for a turn it cancelled**, in both samples. The baseline row is
@@ -933,7 +933,7 @@ components.
 
 For M1b-4 that means `tokens` must be recorded **per harness with its semantics tagged**, a
 supervisor must **subtract, not sum, on copilot**, and `totalTokens` is not comparable across
-vendors — the plan's existing "never summed" rule (`STORIES.md`) with a sharper reason.
+vendors — the plan's existing "never summed" rule (`docs/stories/M1b.md`, M1b-2) with a sharper reason.
 
 Two spec notes: the field is **`UNSTABLE`** in the schema ("may be removed or changed at any
 point") and the published prompt-turn docs still describe the response as carrying
@@ -980,7 +980,7 @@ recorded as nice-to-have and left unscheduled: opencode and claude-agent-acp alr
 cumulative USD themselves, and copilot cannot be priced in currency at all, since it meters
 premium requests rather than tokens.**
 
-The backlog trigger (`STORIES.md`, "any harness names the model it selected") has
+The backlog trigger (`docs/stories/backlog.md`, "any harness names the model it selected") has
 **fired**, and is recorded as fired with the decision to defer attached, so the next reader
 does not re-derive it. If it is ever picked up, the work is recording each harness's
 self-reported unit — USD, USD, premium requests — plus an alias table for claude, not
@@ -1842,7 +1842,7 @@ on a different model in the pair run. A later run may see other lists.
 Which option kinds each harness offers on `session/request_permission`. Under M12-4,
 `ask` and `safe` answer a yes `once`, and `pickOption` then sends only `allow_once`. A
 request that offers only `allow_always` would be refused, so this checks that none does.
-This section owns the option lists; M1a-5's record (`docs/STORIES.md`, 2026-09-02, #13)
+This section owns the option lists; M1a-5's record (`docs/stories/M1a.md`, 2026-09-02, #13)
 was on older builds.
 
 Method: the client at `50a246e`, one `AcpAgent` per case, in a new temporary folder, in

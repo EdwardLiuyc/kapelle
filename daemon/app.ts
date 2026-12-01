@@ -17,7 +17,7 @@
  * `roomAgents` and `openRoom`; worktrees, policy and the harness subprocesses
  * stay behind them. If orchestration grew here, the scheduler would be
  * untestable without a server and the CLI would drift into a second
- * implementation (`docs/STORIES.md`, M2-1).
+ * implementation (`docs/stories/M2.md`, M2-1).
  *
  * **One route table** (M12-7b): each row is `{ method, pattern, handler }`
  * (`Route` in `daemon/http.ts`). The rows and their handlers live in

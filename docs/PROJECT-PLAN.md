@@ -3,7 +3,8 @@
 Companion to `PROJECT-BRIEF.md`. The brief says what we want; this says what we're
 building and in what order. Draft — expect refinement.
 
-> Reviewed against the code and sliced into stories in `STORIES.md`, which also records
+> Reviewed against the code and sliced into stories in the milestone files under
+> `docs/stories/`; the `docs/STORIES.md` index links them. The owning story files record
 > the gaps this document left open and how each is closed. Where the two disagree — M1 is
 > split three ways, `--rebase` moves to M3, and `node:test` is used for pure functions
 > (amended 2026-08-31 — plus behaviour whose subject is the wire) —
@@ -19,7 +20,7 @@ policy across all of them and returning machine-readable results.
 
 ## Decisions
 
-> Settled-vs-proposed status is tracked in `STORIES.md` with **`Decided <date>`** / **`Proposed`** markers. Here this table is the settled set; **Open, deliberately unresolved** (below) is the open set.
+> Settled-vs-proposed status is tracked in the milestone files with **`Decided <date>`** / **`Proposed`** markers, and `docs/STORIES.md` indexes them. Here this table is the settled set; **Open, deliberately unresolved** (below) is the open set.
 
 | Area | Decision |
 | --- | --- |
@@ -36,7 +37,7 @@ policy across all of them and returning machine-readable results.
 | Run definition | `.json` file or the daemon's POST body, both converging on one runtime validator. `.ts`/`.mjs` run files are deliberately not supported: importing executes code in-process. |
 | Handoff | Same worktree, sequential. Successor sees predecessor's changes on disk plus its result summary in-prompt. |
 | Mode naming | **`safe` keeps its name (decided 2026-08-23, #62 R1).** After M1a-5's negotiate-then-filter, `safe` is defence in depth with no enforcement guarantee — against opencode the filter never fires, and the one refusal measured arrived as agent prose. Renaming it to `restricted` was considered and rejected in favour of familiarity. The consequence is owned in M1a-5: the containment notice becomes **non-suppressible**, because it is then the only thing carrying the caveat. |
-| Sandboxing | **Deferred, with an event trigger rather than a judgement (decided 2026-08-23, #62 R2): M2's daemon accepting `POST /runs`.** Until dispatch can come from somewhere other than the operator's own terminal, `auto` is a watched human act; after it, `auto` plus an API is remote code execution as a service. M1's worktree isolation, containment label and silent-autonomy warning bound **nothing** about the harness's own shell, and the docs say so. **Fired 2026-09-11 (M2-1, #31), still deferred:** `POST /runs` sits behind a `0600` token and a `127.0.0.1` bind, so only the local operator dispatches. The new trigger is a bind beyond `127.0.0.1`, or a caller who is not that operator. **Amended 2026-11-29 (M11-8, #482):** a person or bridge key now lets a caller who is not the operator dispatch, so that trigger has fired. D8 in `docs/STORIES.md` records the accepted trust boundary; its sandboxing backlog records the current trigger. |
+| Sandboxing | **Deferred, with an event trigger rather than a judgement (decided 2026-08-23, #62 R2): M2's daemon accepting `POST /runs`.** Until dispatch can come from somewhere other than the operator's own terminal, `auto` is a watched human act; after it, `auto` plus an API is remote code execution as a service. M1's worktree isolation, containment label and silent-autonomy warning bound **nothing** about the harness's own shell, and the docs say so. **Fired 2026-09-11 (M2-1, #31), still deferred:** `POST /runs` sits behind a `0600` token and a `127.0.0.1` bind, so only the local operator dispatches. The new trigger is a bind beyond `127.0.0.1`, or a caller who is not that operator. **Amended 2026-11-29 (M11-8, #482):** a person or bridge key now lets a caller who is not the operator dispatch, so that trigger has fired. M11's D8 in `docs/stories/M11.md` records the accepted trust boundary; the sandboxing item in `docs/stories/backlog.md` records the current trigger. |
 | Token accounting | **Captured in M1, rendered only where measured (decided 2026-08-23, #62 B3).** `PromptResponse.usage` is the only per-task count present on all three harnesses (M0-5) and the client used to discard it; M1a-3 now keeps the whole response. No figure reaches a result block until M1a-4 records the per-harness semantics — it is `UNSTABLE` in schema 0.28.1 and **cumulative on copilot where it is per-turn elsewhere**. |
 | Registry staleness | **Every entry stamps `measuredOn: { version, date }` (decided 2026-08-23, #62 B2)**, compared at startup, **warning only, never fatal**. M0-7 measured three copilot behaviours changing in three days, so every label is a claim about a build. Entries with no `measuredOn` are unverified by that absence — which is also how `omp` and `gemini` stay in the registry (B5) without their guessed labels reading as measured. **Amended 2026-10-21 (M9-1, #296):** M9 D2 keeps only measured entries, so `omp` and `gemini` are gone; an unmeasured harness starts with `--cmd`. `pi` gained a measured half 2026-09-09 (pi-acp 0.0.33 / pi v0.85.1), including the finding that its ACP modes are thinking-effort levels rather than safety modes, so its registry entry omits `modeMap`. |
 | Policy scope | Per task, with run default, harness default, and a harness **ceiling**. Precedence `task > run > harness > default`; exceeding the ceiling fails validation rather than downgrading silently. |
@@ -674,7 +675,7 @@ deliverable), no turn TTL (a watchdog that warns and never cancels), and no cap 
 total live harnesses in v1.
 
 **Rooms are another execution surface behind the same door.** Loopback bind, Host guard
-and bearer token are unchanged, and the sandboxing trigger in `docs/STORIES.md`'s backlog
+and bearer token are unchanged, and the sandboxing trigger in `docs/stories/backlog.md`
 covers the room API exactly as it covers `POST /runs`.
 
 ---
@@ -746,7 +747,7 @@ may give work to another, but only through the daemon, in the timeline the perso
 adversarial coverage; `node:test` covers pure functions in `core/` and `protocol/`
 (ratified #62 B1, 2026-08-23 — the earlier "no unit-test framework" rule predates the
 plan's own Node 24 decision and is superseded), **and, per the 2026-08-31 amendment
-(`docs/STORIES.md`, M1a-1), behaviour whose subject is the wire** — what does or does not
+(`docs/stories/M1a.md`, M1a-1), behaviour whose subject is the wire** — what does or does not
 reach the subprocess, which a pure function cannot express.
 
 ```bash
@@ -836,7 +837,7 @@ confirm the refusal and the bell.
 
 ## Open, deliberately unresolved
 
-The actionable form of these — with triggers and decisions — is `docs/STORIES.md`'s backlog; this section keeps the narrative of *why* each is still open.
+The actionable form of these — with triggers and decisions — is `docs/stories/backlog.md`; this section keeps the narrative of *why* each is still open.
 
 - ~~**Scanning the orchestrator's responses for mentions (experimental agent-to-agent).**~~
   **Closed 2026-10-12 by M8**, which took up the delegation choice with another shape: a

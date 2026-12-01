@@ -61,7 +61,7 @@ and the shape they should take will be clearer after P0 runs for a while.
   (M11):** a few people the operator trusts may share one daemon, each under their own
   name and keys, and a screen may reach it from another machine through an SSH tunnel.
   It is still not hosted, and it does not keep those people apart: every agent runs as
-  the daemon's one system user (`docs/STORIES.md`, M11, "The safety note").
+  the daemon's one system user (`docs/stories/M11.md`, "The safety note").
 
 ## Prior art to check before building each piece
 
@@ -100,5 +100,5 @@ now:
   here rather than migrated: ACP is pre-1.0 — no thread resume, no message editing,
   no remote transport — so agents are local subprocesses today.
 - **Open questions** → `PROJECT-PLAN.md` ("Open, deliberately unresolved") and the
-  backlog in `STORIES.md`.
+  backlog in `docs/stories/backlog.md`.
 - **Empirical answers** (what the harnesses actually do) → `docs/FINDINGS.md`.

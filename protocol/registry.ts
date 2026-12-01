@@ -407,7 +407,7 @@ export function resolveEnv(
 /**
  * Which rule produced a warning — and therefore whether `--quiet` may drop it.
  *
- * `containment` is never suppressible (#13, `docs/STORIES.md` M1a-7): #62 R1
+ * `containment` is never suppressible (#13, `docs/stories/M1a.md` M1a-7): #62 R1
  * kept the name `safe` and paid for it by making that line the only carrier of
  * the caveat that `safe` is defence in depth, not a sandbox. `unverified`,
  * `version` and `advisory` may be quieted. Callers filter on this field;
@@ -450,7 +450,7 @@ export const printableWarnings = (
  * Every rule here is conservative: a harness we could not verify produces the
  * same warnings as the least contained harness we did verify, so silence
  * always means "measured, and fine" — never "we never looked". Printing these
- * is M1a-7's job (`docs/STORIES.md:611`); deciding them is this story's.
+ * is M1a-7's job (`docs/stories/M1a.md`); deciding them is this story's.
  *
  * `liveVersion` is `agentInfo.version` from the handshake when the harness
  * sends one. It is optional on the wire, so a missing version is silence, not

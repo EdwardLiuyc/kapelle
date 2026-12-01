@@ -12,18 +12,18 @@
  * `kapelle/<ownerId>/<unitId>` is a git ref, so these ids have to be legal in
  * both places before anything is created.
  *
- * **Validation never sanitises** (`docs/STORIES.md:708`). The id in the run
+ * **Validation never sanitises** (`docs/stories/M1a.md`, M1a-8). The id in the run
  * file is the id in the path and in the ref; rewriting a bad id here would
  * make the run file lie about what is on disk. So a bad id throws, and it
  * throws at validation time rather than at `git branch` time — after the
  * worktree already exists.
  *
- * **The charset excludes `.`** (amendment #62 B1, `docs/STORIES.md:702`).
+ * **The charset excludes `.`** (amendment #62 B1, `docs/stories/M1a.md`, M1a-8).
  * `plan..impl`, `impl.` and `build.lock` are all illegal git refs and all
  * passed the original `[a-z0-9._-]`. Dropping one character closes all three.
  *
  * Merge finds a run's branches by reading the run's persisted record, never
- * by rebuilding names from these functions (`docs/STORIES.md:700`) — a
+ * by rebuilding names from these functions (`docs/stories/M1a.md`, M1a-8) — a
  * rebuilt name cannot know about a branch the user renamed.
  */
 

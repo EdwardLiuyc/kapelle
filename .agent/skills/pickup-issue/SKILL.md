@@ -49,7 +49,7 @@ already removed or added, decisions made in review, and links to sibling issues.
 
 ### 3. Cross-check against the repo's plan docs
 
-Find them — typically `docs/*.md` (`PLAN`, `STORIES`, `ROADMAP`, `BRIEF`, `FINDINGS`,
+Find them — typically `docs/**/*.md` (`PLAN`, `STORIES`, `ROADMAP`, `BRIEF`, `FINDINGS`,
 `ARCHITECTURE`), else `README.md` or an `.md` the issue links to.
 
 ```bash

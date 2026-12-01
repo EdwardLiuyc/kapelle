@@ -7,7 +7,7 @@
  * we *observed*.
  *
  * **There is no re-ask.** The original story sent one bounded follow-up when
- * the block was missing; `docs/STORIES.md:1084` strikes it and
+ * the block was missing; M1b-4 (`docs/stories/M1b.md`) strikes it and
  * `protocol/agent.ts` refuses a prompt during a live turn. A re-ask after the
  * turn ends would reach the harness, but copilot's prompt handler aborts
  * background work unconditionally (github/copilot-cli#4555), and a concurrent
@@ -52,7 +52,7 @@ export interface ResultWarning {
  *
  * **Last, deliberately** — a model follows the last thing it read, and the
  * job itself must not be pushed down the page by our bookkeeping. M3-3 injects
- * a predecessor's summary into the same prompt; `docs/STORIES.md:1430` owns
+ * a predecessor's summary into the same prompt; M3-3 (`docs/stories/M3.md`) owns
  * that ordering and this story does not settle it.
  *
  * **No sample block.** A worked example is the surest way to get the tag names

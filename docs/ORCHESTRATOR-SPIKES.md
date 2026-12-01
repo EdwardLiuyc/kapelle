@@ -1,7 +1,7 @@
 # Orchestrator spikes
 
 What three throwaway runs of an orchestrator agent showed, on 2026-10-11 and 2026-10-12.
-They are the evidence for M8 in `docs/STORIES.md`. `docs/FINDINGS.md` measures what each
+They are the evidence for M8 in `docs/stories/M8.md`. `docs/FINDINGS.md` measures what each
 harness does on its own; this file measures a loop of agents in one room, so it is kept
 apart. The last section holds the runs of the shipped skill (M8-4), from 2026-10-24.
 

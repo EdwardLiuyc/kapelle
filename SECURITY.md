@@ -31,4 +31,4 @@ M11-10. They will keep rooms out of sight in the API, but they will not keep fil
 agents apart. A person key is also accepted by every daemon route, including
 `POST /harnesses/install`, which runs npm as the daemon's user. That route takes only
 agent ids the find calls `main_only`; the registry pin is the only version it can
-install. This is not a sandbox; D8 in `docs/STORIES.md` is the trust boundary.
+install. This is not a sandbox; M11's D8 in `docs/stories/M11.md` is the trust boundary.
