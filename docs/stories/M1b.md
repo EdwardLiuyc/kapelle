@@ -135,7 +135,7 @@ the same collision seen from the API side. `core/run.ts` takes the decider as
 than editing the pool.
 
 The interactive half is **verified by hand, not by the suite**: a test runner has no TTY, the
-same reason this file already records `--mode ask` as untestable in CI. Measured
+same reason `AGENTS.md` ("Tests") records `--mode ask` as untestable in CI. Measured
 2026-09-05 against `mock-agent.mjs` under a pty — the prompt appeared, `y` was answered, and
 `ACP_TEST.md` was written. What CI does cover is the two halves that need no TTY: the
 downgrade notices, and a `node:test` case asserting `askPolicy` reaches the asking task and

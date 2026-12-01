@@ -203,7 +203,7 @@ exactly our input — *"fixes incomplete markdown from streaming LLM output"*. P
 outcome is the screen we have today.
 **Decided at pickup, 2026-09-09 (issue #78).** The dependency exception is **ratified** as
 proposed — "zero runtime dependencies" was a recorded status, not a rule — and `README.md`,
-`CLAUDE.md`, `PROJECT-PLAN.md:47` and M4-1 above now say so. **`md4x` is dropped on
+`CLAUDE.md`, `PROJECT-PLAN.md:47` and M4-1 (`docs/stories/M4.md`) now say so. **`md4x` is dropped on
 measurement**: 0.0.29, its latest release, renders `- one\n  - alpha` as `* one  * alpha`,
 gluing the child onto the parent line, numbers a nested ordered list `1,2,3` straight through
 the nesting, and joins table cells with tabs — it fails this story's own nested-list
