@@ -1,5 +1,8 @@
 # Stories: M1a
 
+The index, the status of each milestone and how to read a story are in
+[`docs/STORIES.md`](../STORIES.md).
+
 ## M1a — Toolchain and protocol core
 
 Ends with: today's behaviour, in TypeScript, typed, both safety layers intact, and

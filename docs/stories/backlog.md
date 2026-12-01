@@ -1,5 +1,8 @@
 # Stories: backlog
 
+The index, the status of each milestone and how to read a story are in
+[`docs/STORIES.md`](../STORIES.md).
+
 ## Backlog — named, not scheduled
 
 Each carries its trigger, so none of these is waiting to become a blocker by accident:

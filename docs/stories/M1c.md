@@ -1,5 +1,8 @@
 # Stories: M1c
 
+The index, the status of each milestone and how to read a story are in
+[`docs/STORIES.md`](../STORIES.md).
+
 ## M1c — Watchdog, merge, and the M1 bar
 
 **M1c-1 · `core/watchdog.ts` · M · needs M1b-2, M0-4**

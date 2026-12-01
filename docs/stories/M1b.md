@@ -1,5 +1,8 @@
 # Stories: M1b
 
+The index, the status of each milestone and how to read a story are in
+[`docs/STORIES.md`](../STORIES.md).
+
 ## M1b — Runs, worktrees, results
 
 Ends with: a run file of N independent tasks, each in its own worktree, each returning a
