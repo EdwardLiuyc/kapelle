@@ -3,7 +3,7 @@
  *
  * A run file describes one job: N tasks, plus the defaults they share. It is
  * **data**, never a module. `.ts`/`.mjs` run files were dropped on 2026-09-05
- * (`docs/STORIES.md`, M1b-1 amendment): `await import()` executes the file
+ * (`docs/stories/M1b.md`, M1b-1 amendment): `await import()` executes the file
  * inside this process, where it reaches `READ_ONLY_KINDS` and the
  * `KAPELLE_*` secret, and the loop it bought is available from a generator
  * script that emits JSON. So both entry paths — a `.json` file the CLI reads,
@@ -32,7 +32,7 @@ import { assertTaskId } from "./ids.ts";
 import { type HarnessLayer, resolvePolicy } from "./policy.ts";
 import { WATCHDOG_DEFAULTS, type WatchdogLimits } from "./watchdog.ts";
 
-/** Suggested by the ratified decision (`docs/STORIES.md`, M1b-1 Gap 2). M2-7
+/** Suggested by the ratified decision (`docs/stories/M1b.md`, M1b-1 Gap 2). M2-7
  *  config overrides it: `core/config.ts` resolves `KAPELLE_*` and the project
  *  file into `RunDefaults`, and nothing in this module reads either. */
 export const DEFAULT_MAX_CONCURRENCY = 4;
@@ -215,7 +215,7 @@ function validateTask(
 
   const prompt = requireString(t.prompt, where, "prompt");
 
-  // Both halves of the M1 refusal (`docs/STORIES.md`, M1b-1 Gap 1). The
+  // Both halves of the M1 refusal (`docs/stories/M1b.md`, M1b-1 Gap 1). The
   // fields stay in the schema so M3-1 lifts a rejection rather than adding
   // a field; today they are the one thing that must not silently pass.
   if (t.needs !== undefined) {

@@ -71,9 +71,7 @@ elsewhere in this file were not in the retro's scope and are unchanged.
 This file is the index. Each milestone's stories are in their own file in
 `docs/stories/`, named by the part of the story ID before the dash: story `M6-7b` is in
 `docs/stories/M6.md`. Named work with no milestone is in `docs/stories/backlog.md`.
-
-Read this index first. Then read only the milestone file for the task at hand. Read a
-`done` milestone only when tracing why a decision was made.
+`AGENTS.md` says which of them to read.
 
 The status is kept here only. A milestone file never moves when its status changes, so
 links to it stay good. Take the status from the open issues and the project board, not

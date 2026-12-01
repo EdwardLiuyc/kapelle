@@ -631,7 +631,7 @@ export class AcpAgent {
    * The only surface M1 needs beyond M1a-2's typed subset, which is criterion
    * (1) recorded there for hand-extending rather than adopting the SDK's
    * generated types: one small addition, so the hand-written union and its
-   * `assertNever` exhaustiveness stay (`docs/STORIES.md`, M1a-2, 2026-08-30).
+   * `assertNever` exhaustiveness stay (`docs/stories/M1a.md`, M1a-2, 2026-08-30).
    *
    * `modeId` is a harness-side id from the registry's `measured.modeMap`, not
    * one of ours — the vocabularies do not align, and copilot's ids are whole

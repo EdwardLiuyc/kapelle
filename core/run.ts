@@ -88,7 +88,7 @@ export type TaskStatus =
  * reading a summary: `cancelled` is operator-intended, so it is the mildest of
  * the bad states; `timed_out` means the supervisor cut a task off mid-tool-call
  * and left a half-written file on disk, so it ranks just below outright
- * failure (`docs/STORIES.md`, M1b-2 Gap 2 amendment).
+ * failure (`docs/stories/M1b.md`, M1b-2 Gap 2 amendment).
  */
 /**
  * Which statuses hand the worktree back as a commit (R37, moved here from
@@ -142,7 +142,7 @@ export interface StopRecord {
 }
 
 /**
- * The stop-reason table (`docs/STORIES.md`, M1b-2 Gap 1), keyed on the triple.
+ * The stop-reason table (`docs/stories/M1b.md`, M1b-2 Gap 1), keyed on the triple.
  *
  * Order matters: our own record is checked first and `stopReason` last,
  * because a harness that lies about the reason still cannot lie about whether

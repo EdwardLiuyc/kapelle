@@ -1,6 +1,6 @@
 # Releasing kapelle
 
-How a version of kapelle gets to npm. M9-8 (`docs/STORIES.md`) owns the publish
+How a version of kapelle gets to npm. M9-8 (`docs/stories/M9.md`) owns the publish
 workflow, `.github/workflows/publish.yml`: the GitHub Actions job that publishes on a
 tag.
 
