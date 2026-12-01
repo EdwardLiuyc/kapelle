@@ -3,6 +3,45 @@
 What changed in each version that a user can see. A release writes its section;
 `docs/RELEASING.md` says how.
 
+## 0.4.0
+
+### Added
+
+- Chats: one agent outside every room, with its own log. A chat keeps its mode, model
+  and level over a daemon restart, and `/remove` archives it (#569, #582, #584).
+- `kapelle chat archive list` and `kapelle chat archive show <chatId>` read a removed
+  chat (#589).
+- A client can use a daemon on another machine: set its address and key in
+  `$XDG_CONFIG_HOME/kapelle/client.json` (#566, #574). The daemon then gives the
+  folders, Tab completion and loop recipes (#583, #590).
+- People and their access keys: `kapelle daemon person add`, and
+  `kapelle daemon key add | list | cancel`. A cancelled key stops working at once, with
+  no restart (#593).
+- The TUI status line shows a spinner and the time while an agent starts (#592).
+
+### Changed
+
+- Chats replace the hall. A chat refuses `@name`, `/add`, `/title`, `/cap`, `/role`,
+  `/ff`, `/dismiss`, `/delete` and `/config`. The client API is now 2.0, with nothing
+  kept for an old client. The old hall's checkouts stay until you remove them (#584).
+- The daemon's boot cleanup finishes a cut-short chat remove, and removes an archived
+  chat after the retention time (#581).
+- Git 2.36 is now required. Older Git skips worktree cleanup rather than guessing at
+  paths (#547).
+- `ask` and `safe` never send `allow_always`. A request with no `allow_once` option is
+  refused (#550).
+- The CLI refuses an unknown flag by name, and prints the command's usage (#579).
+- `run --file --detach --cwd '~/app'` and `kapelle daemon add '~/app'` now mean
+  `$HOME/app`, not a folder named `~` (#583).
+- A daemon boot leaves a run that another live process writes as it is.
+  `DELETE /runs/:id` refuses it (#551).
+- A kept tool-call title is cut at 1,000 characters (#578).
+- The TUI sidebar has an empty row above the chats section (#588).
+
+### Fixed
+
+- A failed async event listener is logged, not left as an unhandled rejection (#546).
+
 ## 0.3.0
 
 ### Added
@@ -22,8 +61,6 @@ What changed in each version that a user can see. A release writes its section;
 
 ### Changed
 
-- Git 2.36 is now required. Older Git skips worktree cleanup rather than guessing at
-  paths (#532).
 - `/config` opens a config file whose content is not valid. It shows the error, and a
   save replaces the whole file (#529).
 - A chat refuses `/title` and `/cap`, as it refuses `/add` (#522).
