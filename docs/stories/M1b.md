@@ -135,7 +135,7 @@ the same collision seen from the API side. `core/run.ts` takes the decider as
 than editing the pool.
 
 The interactive half is **verified by hand, not by the suite**: a test runner has no TTY, the
-same reason `docs/STORIES.md` already records `--mode ask` as untestable in CI. Measured
+same reason this file already records `--mode ask` as untestable in CI. Measured
 2026-09-05 against `mock-agent.mjs` under a pty — the prompt appeared, `y` was answered, and
 `ACP_TEST.md` was written. What CI does cover is the two halves that need no TTY: the
 downgrade notices, and a `node:test` case asserting `askPolicy` reaches the asking task and
@@ -473,7 +473,7 @@ separate suites is the same separation the architecture note asks for.
 **M1b-7 · Per-task stderr capture · XS · needs M1b-3**
 **Gap, narrowed by M1a-3** — stderr was discarded unless `--verbose`. M1a-3 now retains it
 in memory and attaches it to the rejection when a harness **dies**
-(`docs/STORIES.md`, the `Decided 2026-08-31` block under M1a-3), which covers a harness that
+(`docs/stories/M1a.md`, the `Decided 2026-08-31` block under M1a-3), which covers a harness that
 **dies during the handshake**. What remains for this story is the **durable**
 record: a harness that dies leaves nothing on disk, a *live* harness's stderr is still only
 mirrored under `--verbose`, and under a daemon nobody is watching a terminal.

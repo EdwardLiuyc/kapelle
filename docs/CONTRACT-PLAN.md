@@ -1,7 +1,8 @@
 # Client contract plan — draft
 
-**Status: the M4/M5/M6 stories are now in `docs/stories/M4.md`, `M5.md` and `M6.md`; this file is the decision
-register behind them.** The room model is the no-dependency roster, R24–R30 retired.
+**Status: the M4/M5/M6 stories are now in `docs/stories/M4.md`,
+`docs/stories/M5.md` and `docs/stories/M6.md`; this file is the decision register behind
+them.** The room model is the no-dependency roster, R24–R30 retired.
 **Amended 2026-09-20 (plan review):** the spike lands first as **M6-0** rather than last
 (A2 restated), and R31 plus R37–R42 close the room decisions the stories were reading
 without an answer. **Amended 2026-09-22 (M5-1, #133):** tables A and B are decided, and
@@ -21,13 +22,15 @@ worktrees with base choice (6a) and the merge rework (6b); M6-7 into Half A (7a)
 `session/load` (7b). New: the M0-9 probe, M4-5 (room commands in the TUI), M6-10 (the
 room reducer), and M6-11a/b (merge from the TUI). M6-3 now needs M6-6a. No story freezes
 the contract while the project is private. Decisions: R45–R47, and amendments to R31,
-R33, R35, R42 and S3. `docs/stories/M4.md` to `M6.md` hold the new story text.
+R33, R35, R42 and S3. Story text is in `docs/stories/M4.md`, `docs/stories/M5.md` and
+`docs/stories/M6.md`.
 
 Relationship to the other docs: `PROJECT-BRIEF.md` is the charter (why and what is in
-scope), `PROJECT-PLAN.md` is the milestone narrative, `STORIES.md` is the work
-breakdown and owns "Decided" markers, and this file owns the client-contract gap
-between M2 and M4. When a decision here is settled, the story moves into its milestone file in `docs/stories/`
-with a `Decided` note; this file is then the history of the discussion.
+scope), `PROJECT-PLAN.md` is the milestone narrative, `docs/STORIES.md` is the
+work-breakdown index, and each milestone file under `docs/stories/` owns its stories and
+their "Decided" markers. This file owns the client-contract gap between M2 and M4. When a
+decision here is settled, the story moves into its milestone file with a `Decided` note;
+this file is then the history of the discussion.
 
 ## Goal
 
@@ -789,7 +792,7 @@ story, and the story moves into its milestone file in `docs/stories/`.
 | A3 | Browser dashboard | retired — TUI is `chat.ts` + pi-tui (`spike/chat-tui`) | **Settled by spike** |
 | A4 | Freeze `POST /runs` before M3? | (a) freeze now, M3 additive (b) let M3 change it, freeze after | **Decided 2026-09-22 (#133):** (a). `POST /runs` is *stable* in `docs/CLIENT-API.md` |
 | A5 | When does v1 stop changing? | (a) at M5-11 (b) after first external client ships (c) never | **Decided 2026-09-22 (#133):** (a). "v1" is the client contract, not the package version |
-| A6 | Story placement | (a) `STORIES.md` now as Proposed (b) keep this draft until interview closes | **Decided 2026-09-22 (#133):** stale — the stories moved into `STORIES.md` (M4/M5/M6 sections, now `docs/stories/M4.md` to `M6.md`) before this was answered |
+| A6 | Story placement | (a) `STORIES.md` now as Proposed (b) keep this draft until interview closes | **Decided 2026-09-22 (#133):** stale — the stories moved into `STORIES.md` (M4/M5/M6 sections, now `docs/stories/M4.md`, `docs/stories/M5.md` and `docs/stories/M6.md`) before this was answered |
 | A7 | TUI ownership and numbering | M4 becomes the TUI; `chat.ts` is the binary | **Settled by spike** |
 
 ### Contract artifact and versioning

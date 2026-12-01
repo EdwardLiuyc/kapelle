@@ -62,7 +62,7 @@ touches any of these ten.
 **The labelling convention that stops this recurring:** text that has been decided reads
 **`Decided <date>`**; text that is still a draft reads **`Proposed`**. B1 existed because the
 two were indistinguishable. Each of the ten below now carries a date; story-local decisions
-elsewhere in this file were not in the retro's scope and are unchanged.
+elsewhere in the milestone files were not in the retro's scope and are unchanged.
 
 ---
 
@@ -174,8 +174,8 @@ M9-1..M9-7, M9-3b, M9-5b, M9-5c, M9-5d, M9-8a ─ M9-8   (the first publish)
 **M10 (added 2026-11-13)** needs nothing that is open, and none of its stories needs
 another. M10-1 and M10-3 are done.
 
-**M11 (added 2026-11-13)** needs nothing that is open. Its build order is in its own
-section. **Amended 2026-11-24:** M11-3 needs M12-8b, and M11-8 needs M12-7b (M12 D1).
+**M11 (added 2026-11-13)** needs nothing that is open. Its build order is in
+`docs/stories/M11.md`. **Amended 2026-11-24:** M11-3 needs M12-8b, and M11-8 needs M12-7b (M12 D1).
 **Amended 2026-11-25:** M11-3 is dropped, and the chats need M12-8c (M11 D1).
 
 ```text
@@ -189,7 +189,7 @@ M11-8 ─ M11-9 ─ M11-10 ─ M11-11   (M11-11 also needs M11-1)
 ```
 
 **M12 (added 2026-11-24)** needs nothing that is open, and runs beside M11. Its build
-order is in its own section.
+order is in `docs/stories/M12.md`.
 
 ```text
 M12-1, M12-2, M12-3, M12-5, M12-6, M12-11   (need nothing)

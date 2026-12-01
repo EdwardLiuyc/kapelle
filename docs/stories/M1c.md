@@ -310,8 +310,8 @@ extension would not show it, and any extension that logs to its cwd would. The c
 committed them with the task's real output, merged them into the developer's tree, and said
 `done` with no warning: pi's `<files>` named `NOTE-pi.md` alone, and `crossCheck`
 (`core/result.ts`) only walks *claimed → diff* (`filesNotInDiff`). The reverse — a diff
-holding paths the result never claimed — has no check, and M1b-4 above enumerates four
-warnings without ever ruling it out. A three-harness run cannot see this: the other three
+holding paths the result never claimed — has no check, and M1b-4 in `docs/stories/M1b.md`
+enumerates four warnings without ever ruling it out. A three-harness run cannot see this: the other three
 touch only what they were asked to.
 The version-drift warning fired for opencode and copilot and stayed silent for claude,
 which is the one build whose `measuredOn` still matches. The ceiling rejection was observed

@@ -3,7 +3,8 @@
 Companion to `PROJECT-BRIEF.md`. The brief says what we want; this says what we're
 building and in what order. Draft — expect refinement.
 
-> Reviewed against the code and sliced into stories in `STORIES.md`, which also records
+> Reviewed against the code and sliced into stories in the milestone files under
+> `docs/stories/`; the `docs/STORIES.md` index links them. The owning story files record
 > the gaps this document left open and how each is closed. Where the two disagree — M1 is
 > split three ways, `--rebase` moves to M3, and `node:test` is used for pure functions
 > (amended 2026-08-31 — plus behaviour whose subject is the wire) —
@@ -19,7 +20,7 @@ policy across all of them and returning machine-readable results.
 
 ## Decisions
 
-> Settled-vs-proposed status is tracked in `STORIES.md` with **`Decided <date>`** / **`Proposed`** markers. Here this table is the settled set; **Open, deliberately unresolved** (below) is the open set.
+> Settled-vs-proposed status is tracked in the milestone files with **`Decided <date>`** / **`Proposed`** markers, and `docs/STORIES.md` indexes them. Here this table is the settled set; **Open, deliberately unresolved** (below) is the open set.
 
 | Area | Decision |
 | --- | --- |
