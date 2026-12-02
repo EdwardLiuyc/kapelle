@@ -423,10 +423,11 @@ const heldOf = (r: Followed | undefined) =>
 
 /** Why the set ends: every followed stream is lost (the last one to go is
  *  `roomId`), or none is left and the daemon is gone, or a new one refused
- *  this client's version (`message`). */
+ *  this client's version (`message`), or the daemon refused the key with a
+ *  `401` (`unauthorized`, #575). */
 export type End =
   | { kind: "lost"; roomId: string; ended: Ended; err?: unknown }
-  | { kind: "gone"; message?: string };
+  | { kind: "gone"; message?: string; unauthorized?: true };
 
 export interface RoomSetEvents {
   /** A line came, and the reducer took it: `entry` is what it made.
@@ -750,7 +751,7 @@ export function roomSet(
           if (chats.ok) pollChats(ask, chats.body);
           if (!res.ok) {
             if (res.status === 401 && noLive()) {
-              finish({ kind: "gone" });
+              finish({ kind: "gone", unauthorized: true });
             }
             return;
           }

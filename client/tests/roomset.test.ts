@@ -695,7 +695,7 @@ test("with no room left the set ends when the daemon answers 401", async (t) => 
   await until(() => said.ends.length > 0);
   // The polls after it must not end the set again.
   await new Promise((r) => setTimeout(r, 5 * POLL_MS));
-  assert.deepEqual(said.ends, [{ kind: "gone" }]);
+  assert.deepEqual(said.ends, [{ kind: "gone", unauthorized: true }]);
 });
 
 test("with no room left the set ends when the daemon is gone", async (t) => {

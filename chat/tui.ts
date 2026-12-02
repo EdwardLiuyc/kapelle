@@ -301,17 +301,36 @@ function daemonGoneLine(d: DaemonAddress): string {
   return "! the daemon stopped: start it with kapelle daemon start, then run kapelle chat";
 }
 
+/** The last line when the daemon answers but refuses the key (#575). A
+ *  person key survives a restart (M11-8), so a remote `401` is a cancelled
+ *  or wrong key, not the tunnel. The local key is read again from
+ *  `daemon.json` at the next start of the chat. */
+function unauthorizedLines(d: DaemonAddress): string[] {
+  if (d.fromClient) {
+    return [
+      "! the daemon refused the accessKey in client.json (HTTP 401): it is cancelled or wrong;",
+      "  on the daemon's machine run kapelle daemon key add <person> --label <label>, " +
+        "put the new key in client.json, then run kapelle chat",
+    ];
+  }
+  return [
+    "! the daemon refused the key in daemon.json (HTTP 401): run kapelle chat again",
+  ];
+}
+
 /** How the screen ends when no room is left and the daemon is gone: a
- *  daemon message keeps its own words, otherwise a local daemon gets the
- *  start command and a configured remote client gets the tunnel check. */
+ *  daemon message keeps its own words, a refused key gets its own line,
+ *  otherwise a local daemon gets the start command and a configured remote
+ *  client gets the tunnel check. */
 export function daemonGoneEnd(
-  message: string | undefined,
+  why: Extract<End, { kind: "gone" }>,
   daemon: DaemonAddress,
 ): { code: number; lines: string[] } {
-  return {
-    code: 1,
-    lines: [message ? `! ${message}` : daemonGoneLine(daemon)],
-  };
+  let lines: string[];
+  if (why.message) lines = [`! ${why.message}`];
+  else if (why.unauthorized) lines = unauthorizedLines(daemon);
+  else lines = [daemonGoneLine(daemon)];
+  return { code: 1, lines };
 }
 
 /** How the screen ends when every stream is gone; `r` is the room or chat
@@ -1294,7 +1313,7 @@ function chatTui(
 
     quit = (why) => {
       if (why.kind === "gone") {
-        const settled = daemonGoneEnd(why.message, d);
+        const settled = daemonGoneEnd(why, d);
         end(settled.code, ...settled.lines);
         return;
       }
