@@ -18,7 +18,7 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 </head>
 <body>
 
-<div class="strip"><span class="lvl">[info]</span>kapelle 0.3.0 is out: chats with one agent, a folder for each agent, the thinking level, and <code>/config</code>. <a href="https://github.com/EdwardLiuyc/kapelle/releases/tag/v0.3.0">Release notes</a></div>
+<div class="strip"><span class="lvl">[info]</span>kapelle 0.4.0 is out: chats you can archive, a daemon on another machine, and a key for each person. <a href="https://github.com/EdwardLiuyc/kapelle/releases/tag/v0.4.0">Release notes</a></div>
 
 <header class="site-header">
 <div class="wrap" style="max-width: 1240px;">
@@ -44,11 +44,11 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 <a href="#quick-start">Quick start</a>
 <a href="#setup">Set up your agents</a>
 <a href="#concepts">Rooms, loops, runs</a>
-<p>ROOMS</p>
+<p>ROOMS AND CHATS</p>
 <a href="#rooms">Open a room</a>
 <a href="#talk">Talk to agents</a>
 <a href="#chats">Chat with one agent</a>
-<a href="#commands">Room commands</a>
+<a href="#commands">Slash commands</a>
 <a href="#keys">Keys and marks</a>
 <a href="#take-work">Take the work</a>
 <p>RUNS</p>
@@ -67,6 +67,7 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 <p>REFERENCE</p>
 <a href="#cli">Commands</a>
 <a href="#config">Configuration</a>
+<a href="#remote">A daemon on another machine</a>
 <a href="#troubleshooting">Troubleshooting</a>
 </nav>
 
@@ -76,7 +77,7 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 
 <section id="install">
 <h2><span class="step">1</span>Install</h2>
-<p>You need Node 24 or newer, git, and macOS or Linux. WSL counts as Linux. Windows is not supported.</p>
+<p>You need Node 24 or newer, Git 2.36 or newer, and macOS or Linux. WSL counts as Linux. Windows is not supported.</p>
 <div class="install">
 <div class="tabs" role="tablist" aria-label="Install with">
 <button role="tab" id="g-tab-npm" aria-controls="g-panel-npm" aria-selected="true">npm</button>
@@ -177,9 +178,10 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 <span class="p">$ </span>kapelle daemon stop      # when you want it gone</pre>
 <p>Then open a room:</p>
 <pre><span class="p">$ </span>kapelle chat new --agent pi     # open a room and chat in it
-<span class="p">$ </span>kapelle chat                    # every room, on a terminal
+<span class="p">$ </span>kapelle chat                    # every room and chat, on a terminal
 <span class="p">$ </span>kapelle chat list               # every room, then every chat, as text
 <span class="p">$ </span>kapelle chat attach &lt;roomId&gt;     # rejoin a room; its history replays
+<span class="p">$ </span>kapelle chat attach @&lt;name&gt;      # rejoin a chat by its agent's name
 <span class="p">$ </span>kapelle chat dismiss &lt;roomId&gt;    # stop the room's agents</pre>
 <p>Each agent in a room works on its own branch, <code>kapelle/&lt;roomId&gt;/&lt;agentId&gt;</code>.</p>
 <p>An agent can work in another folder: <code>/add</code> takes <code>--cwd &lt;dir&gt;</code>, and its form has a folder field. In a repository with a commit, the agent gets its own checkout and branch there. In a folder with no git, it works in that folder.</p>
@@ -199,8 +201,12 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 
 <section id="chats">
 <h2>Chat with one agent</h2>
-<p>A chat is one agent of its own, outside every room, like a person you message. <code>/chat &lt;agent&gt;</code>, or "new chat …" in the <code>ctrl+o</code> menu, starts one from any view. In a chat, the box always starts with the agent's <code>@name</code>, and <code>/add</code>, <code>/title</code>, <code>/cap</code> and <code>/config</code> refuse.</p>
-<p>A chat agent gets an empty folder of its own, with no git. Give it <code>--cwd &lt;dir&gt;</code> to work in your repository instead. When you remove the agent, its folder goes if it is still empty, and stays if the agent used it. To list or remove the folders that stay:</p>
+<p>A chat is one agent of its own, outside every room, like a person you message. It has its own log. <code>/chat &lt;agent&gt;</code>, or "new chat …" in the <code>ctrl+o</code> menu, starts one from any view.</p>
+<p>Every message in a chat goes to its agent, so it needs no <code>@name</code>. An agent's command needs none either: type <code>/model</code>, <code>/level</code>, <code>/mode</code> or <code>/cancel</code> alone. A chat refuses the commands that need a room: <code>/add</code>, <code>/title</code>, <code>/cap</code>, <code>/role</code>, <code>/ff</code>, <code>/dismiss</code>, <code>/delete</code> and <code>/config</code>.</p>
+<p>A chat keeps its mode, model and level when the daemon restarts. <code>/remove</code> ends the chat and archives it. You can read an archived chat until the retention time deletes it:</p>
+<pre><span class="p">$ </span>kapelle chat archive list            # every removed chat
+<span class="p">$ </span>kapelle chat archive show &lt;chatId&gt;   # its messages, read only</pre>
+<p>A chat agent gets an empty folder of its own, with no git. Give it <code>--cwd &lt;dir&gt;</code> to work in your repository instead. When you remove the chat, its folder goes if it is still empty, and stays if the agent used it. To list or remove the folders that stay:</p>
 <pre><span class="p">$ </span>kapelle chat scratch               # the kept folders
 <span class="p">$ </span>kapelle chat scratch clean         # show what clean would remove
 <span class="p">$ </span>kapelle chat scratch clean --yes   # remove the stale ones</pre>
@@ -208,8 +214,8 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 </section>
 
 <section id="commands">
-<h2>Room commands</h2>
-<p>A command never reaches an agent. Room commands work in any view. An agent's command needs its <code>@name</code> first.</p>
+<h2>Slash commands</h2>
+<p>A command never reaches an agent. The commands that do not start with <code>@name</code> work in any view. In a room, an agent's command needs its <code>@name</code> first. In a <a href="#chats">chat</a>, it needs none.</p>
 <div class="table-box">
 <table>
 <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
@@ -232,7 +238,7 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 <tr><td><code>@name /level [id]</code></td><td>Change the agent's thinking level. With no id, it shows the level in use and the model's levels.</td></tr>
 <tr><td><code>@name /rename &lt;new&gt;</code></td><td>Rename the agent.</td></tr>
 <tr><td><code>@name /cancel</code></td><td>Cancel the agent's turn.</td></tr>
-<tr><td><code>@name /remove</code></td><td>Remove the agent from the room.</td></tr>
+<tr><td><code>@name /remove</code></td><td>Remove the agent from the room. In a chat, <code>/remove</code> ends the chat and archives it.</td></tr>
 </tbody>
 </table>
 </div>
@@ -264,7 +270,7 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 <tbody>
 <tr><td><code>?</code></td><td>Asks you something. The bell rings once.</td></tr>
 <tr><td><code>!</code></td><td>Looks stuck: no progress for a while, or the same step again and again.</td></tr>
-<tr><td><code>◐</code></td><td>Busy. A timer shows how long.</td></tr>
+<tr><td><code>◐</code></td><td>Busy. A timer shows how long. While an agent starts, the status line shows a spinner and the time.</td></tr>
 <tr><td><code>‖</code></td><td>Paused. It comes back on its next message.</td></tr>
 <tr><td><code>✕</code></td><td>Killed during a turn.</td></tr>
 <tr><td><code>◌</code></td><td>Exited.</td></tr>
@@ -332,7 +338,7 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 <h2>Run a loop</h2>
 <p>Most issues run the same loop: pick up, build, review, open the PR, answer the bot reviews, hand over. A loop gives it to one agent, the orchestrator. It adds the other agents when their step comes, gives them the work, reads their reports, and decides the next step. It does none of the work itself, and you decide every choice.</p>
 <p>The daemon must run, and the repository must be added. Then start a loop with a recipe and a task:</p>
-<pre><span class="p">$ </span>kapelle loop list                              # every recipe, and which one wins a name
+<pre><span class="p">$ </span>kapelle loop list                              # every recipe on the daemon's machine, and which one wins a name
 <span class="p">$ </span>kapelle loop starter "add a --version flag"   # recipe starter, and the task
 <span class="p">$ </span>kapelle loop fix-issue 312                     # recipe fix-issue, task 312
 <span class="p">$ </span>kapelle loop fix-issue 312 "skip rev2"          # a note for this run only
@@ -369,7 +375,7 @@ kimi    not installed: no kimi on the daemon's PATH</pre>
 
 <section id="recipes">
 <h2>Write a recipe</h2>
-<p>A recipe is a Markdown file in your own words. kapelle never reads it: it pastes it into <code>po</code>'s first message. So there is no format and no validator. kapelle looks in three places, and for one name the first wins:</p>
+<p>A recipe is a Markdown file in your own words. kapelle never reads it: it pastes it into <code>po</code>'s first message. So there is no format and no validator. The daemon looks in three places on its own machine, and for one name the first wins:</p>
 <ul>
 <li><code>.kapelle/loops/&lt;name&gt;.md</code> in your repository, to share with your team;</li>
 <li><code>~/.config/kapelle/loops/&lt;name&gt;.md</code>, your own, for every repository;</li>
@@ -451,6 +457,7 @@ inside its own turn, 20 minutes at most. 3 rounds at most.
 </div>
 <p>In a room, each agent has its own mode. The default is <code>auto</code>, because a room is often left alone, and an <code>ask</code> default would leave it waiting.</p>
 <p>In the question box, each answer has a number. Deny comes first, so a stray Enter says no. A key only moves the cursor, and only Enter answers.</p>
+<p>In <code>safe</code> and <code>ask</code>, a yes covers one request only: kapelle never picks an agent's "always allow" answer. When the agent offers no "allow once" answer, kapelle refuses.</p>
 </section>
 
 <section id="limits">
@@ -481,14 +488,19 @@ kapelle workspace move &lt;old-repo&gt; &lt;new-repo&gt;
 kapelle daemon start [--port n] [--permission-timeout s]
 kapelle daemon stop
 kapelle daemon add &lt;path&gt;
-kapelle chat [new | attach | list | dismiss | scratch]</pre>
+kapelle daemon person add &lt;name&gt;
+kapelle daemon key add &lt;person&gt; --label &lt;label&gt;
+kapelle daemon key list
+kapelle daemon key cancel &lt;key-id&gt;
+kapelle chat [new | attach | list | dismiss | scratch | archive]</pre>
 <p><code>kapelle room</code> is the lead's: it runs in an agent's checkout, and finds its room from there.</p>
+<p>kapelle refuses an unknown flag by name, and prints the command's usage.</p>
 <p><code>kapelle --help</code> and <code>kapelle chat --help</code> print the full list.</p>
 </section>
 
 <section id="config">
 <h2>Configuration</h2>
-<p>Two optional JSON files, and <code>KAPELLE_*</code> environment variables. Only <code>/config</code> creates your repository's file, and nothing creates your user file. Both are strict: an unknown key or a wrong type is refused, and the error names the file and the key.</p>
+<p>Two optional JSON files, and <code>KAPELLE_*</code> environment variables. A third file, <a href="#client-file">the client file</a>, is only for a daemon on another machine. Only <code>/config</code> creates your repository's file, and nothing creates the others. All are strict: an unknown key or a wrong type is refused, and the error names the file and the key.</p>
 <h3>Your user file</h3>
 <p><code>~/.config/kapelle/config.json</code> holds the daemon's settings:</p>
 <pre>{ "port": 4719, "permissionTimeoutMs": 120000 }</pre>
@@ -510,6 +522,35 @@ kapelle chat [new | attach | list | dismiss | scratch]</pre>
 </div>
 <p>A linked path is shared, not a copy: an agent that writes through it writes your file. List only paths the agents read.</p>
 <p>A <code>KAPELLE_*</code> variable overrides both files. <code>linkPaths</code> has none. A value in a run file still wins over all of them.</p>
+<h3 id="client-file">The client file</h3>
+<p><code>~/.config/kapelle/client.json</code> tells the client where a <a href="#remote">daemon on another machine</a> is, and holds your key for it. The daemon never reads it. It holds a secret, so its mode must be exactly <code>600</code>.</p>
+<pre>{ "daemonAddress": "http://127.0.0.1:4719", "accessKey": "&lt;your key&gt;" }</pre>
+<p>Give both keys, or neither. The address must be <code>http://127.0.0.1:&lt;port&gt;</code>, the local end of an SSH tunnel. With this file, the client never starts a daemon of its own.</p>
+</section>
+
+<section id="remote">
+<h2>A daemon on another machine</h2>
+<p>The daemon can run on a server while you chat from your laptop. SSH carries the connection, and the daemon stays on the server's own loopback address. Do not open the daemon's port to the network.</p>
+<div class="note warn">
+<span class="kicker">ONLY FOR PEOPLE YOU TRUST</span>
+<p>The agents run as the daemon's user. A key lets a person read and change that user's files through the agents. The tunnel is not a sandbox.</p>
+</div>
+<p>Use the same kapelle version on both machines. On the server, install kapelle and an agent, log the agent in, and start the daemon on a fixed port:</p>
+<pre><span class="p">$ </span>kapelle daemon start --port 4719</pre>
+<p>In another terminal on the server, add a person and a key for the laptop:</p>
+<pre><span class="p">$ </span>kapelle daemon person add &lt;person&gt;
+<span class="p">$ </span>kapelle daemon key add &lt;person&gt; --label laptop   # prints the key once: copy it
+<span class="p">$ </span>kapelle daemon key list                          # every person and key label
+<span class="p">$ </span>kapelle daemon key cancel &lt;key-id&gt;               # stops the key at once</pre>
+<p>On the laptop, put the address and the key in <a href="#client-file">the client file</a>. Then open the tunnel, and leave it open:</p>
+<pre><span class="p">$ </span>ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+    -L 4719:127.0.0.1:4719 &lt;user&gt;@&lt;server&gt;</pre>
+<p>If port 4719 is in use on the laptop, use another local port, such as <code>-L 4720:127.0.0.1:4719</code>, and put <code>4720</code> in the address.</p>
+<p>Now the chat works as on one machine. A folder is a folder on the server. Quote a <code>~</code>, so the server reads it, not your shell:</p>
+<pre><span class="p">$ </span>kapelle daemon add '~/src/&lt;repo&gt;'
+<span class="p">$ </span>kapelle chat new --agent pi --cwd '~/src/&lt;repo&gt;'</pre>
+<p>The server gives the folders, the Tab completion and the loop recipes. A run file needs <code>--detach</code>. <code>kapelle demo</code> works only on the daemon's machine.</p>
+<p>A daemon in WSL2 often has no SSH server you can reach. The <a href="https://github.com/EdwardLiuyc/kapelle#wsl2-with-no-reachable-ssh-server">README</a> shows a reverse tunnel for it.</p>
 </section>
 
 <section id="troubleshooting">
