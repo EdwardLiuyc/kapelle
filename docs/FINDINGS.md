@@ -58,6 +58,11 @@ column as a claim about that build, not about that harness.
 | second `session/prompt` in flight | accepted; kills the running turn; the text lands **in that turn's context**, read as injection | accepted; kills the running turn; served as a turn of its own | accepted; kills the running turn; **responds in 10 ms, before acting** | §M0-4 |
 | session usable after cancel | yes | yes | yes | §M0-4 |
 
+**Copilot re-measured 2026-12-05 on 1.0.121:** the `size` row above is 1.0.80.
+With `--context long_context`, ACP's `usage_update.size` and Copilot's `/context` both
+reported 922000; with `--context default`, both reported 200000. See §M0-5,
+"Copilot's context tier is honored under ACP".
+
 ### What M1a-4 should put in the registry
 
 Measured fields only. The containment *label* — and what `safe` should warn about — is
@@ -795,6 +800,27 @@ hint, not a budget.
 Only opencode's `size` is a straight read of a real per-model limit (its ACP layer computes
 it from the provider/model pair at emission time), and it is the one harness that offers no
 second opinion to check it against.
+
+#### Copilot's context tier is honored under ACP
+
+Re-measured 2026-12-05 on Copilot CLI 1.0.121. Two ACP sessions used the same model
+(Copilot's log and `/context` both named `gpt-5.6-luna`), the same tiny prompt and the same
+cwd pattern. The only difference was the Copilot launch flag:
+
+| `--context` | `usage_update` | `/context` |
+| --- | --- | --- |
+| `default` | used 16411, size **200000** | 16k/200k, 174.3k free |
+| `long_context` | used 16411, size **922000** | 16k/922k, 860.2k free |
+
+Both turns ended `end_turn` with the same `used`, and the `size` values matched the
+`/context` report. Copilot's own `~/.copilot/session-state/<id>/events.jsonl` recorded
+`contextTier: "default"` and `contextTier: "long_context"` in both `session.start` and
+`session.model_change`. So the flag reaches Copilot in ACP mode, and the resulting window
+is observable through `usage_update.size`. Kapelle now passes `--context long_context` by
+default (`protocol/registry.ts`).
+
+The 1.0.80 mismatch in the table above is not reproduced on 1.0.121: both tiers agreed
+with `/context`. That mismatch is version-specific, not an ACP limit.
 
 #### `used` is occupancy, a snapshot, and arrives at very different rates
 

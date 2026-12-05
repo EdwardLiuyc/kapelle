@@ -251,8 +251,12 @@ export const AGENTS: Record<string, AgentEntry> = {
 
   // Copilot CLI runs an ACP server behind a flag, not a subcommand — confirmed
   // against `copilot --help` on 1.0.78. Re-check there if this drifts.
+  // `long_context` is Copilot's tier; ACP has no way to ask for it.
   copilot: {
-    launch: { command: "copilot", args: ["--acp"] },
+    launch: {
+      command: "copilot",
+      args: ["--acp", "--context", "long_context"],
+    },
     // copilot gives no login signal (decided 2026-10-15).
     setup: { program: "copilot", login: "copilot login", loginSignal: "none" },
     defaultMode: "ask",

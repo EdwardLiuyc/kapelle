@@ -122,7 +122,7 @@ test("resolveAgent returns a known entry, id as the name", () => {
   const spec = resolveAgent("copilot");
   assert.equal(spec.name, "copilot");
   assert.equal(spec.launch.command, "copilot");
-  assert.deepEqual(spec.launch.args, ["--acp"]);
+  assert.deepEqual(spec.launch.args, ["--acp", "--context", "long_context"]);
   assert.equal(spec.measured?.asksPermission, true);
 });
 
