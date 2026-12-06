@@ -9,7 +9,9 @@
  *   the `#` comments and the hidden label.
  * - The guide's contents list marks the section on screen.
  * - The hero prompt types itself. Fig. 01 replays its timeline when it scrolls
- *   into view, and its spinners and clocks run while it is on screen.
+ *   into view, and its spinners and clocks run while it is on screen. A click
+ *   on its sidebar opens the room's timeline or one agent's thread.
+ * - The background score on the home page lights up near the mouse.
  * - A vim status line at the bottom (wide screens only): the section on
  *   screen and how far down the page you are. Keys: j and k jump to the next
  *   and previous section, gg and G to the top and the end, t changes theme.
@@ -209,6 +211,35 @@ for (const fig of document.querySelectorAll(".tui[data-replay]")) {
     });
   };
 
+  // A sidebar row opens a view, as in the real chat: the room's timeline,
+  // or one agent's thread. A thread holds what was sent to that agent and
+  // what it sent (`data-in`). The busy rows under the log stay: the real
+  // screen shows every busy agent of the open room in any view.
+  const rows = [...fig.querySelectorAll("button.row[data-view]")];
+  const msgs = [...fig.querySelectorAll(".msg[data-in]")];
+  const prefill = fig.querySelector(".prefill");
+  const where = fig.querySelector(".where");
+  const target = fig.querySelector(".status .target");
+  const ctx = fig.querySelector(".status .ctx");
+  const cwd = where?.textContent ?? "";
+  const lead = rows.find((r) => r.dataset.view === "po");
+  const open = (row) => {
+    const id = row.dataset.view;
+    for (const r of rows) {
+      r.classList.toggle("open", r === row);
+      r.setAttribute("aria-pressed", String(r === row));
+    }
+    for (const m of msgs)
+      m.classList.toggle("out", !!id && !m.dataset.in.split(" ").includes(id));
+    // In a thread the composer holds `@name `; the timeline sends to the lead.
+    const to = id ? row : lead;
+    if (prefill) prefill.textContent = id ? `@${id} ` : "";
+    if (where) where.textContent = row.dataset.where ?? cwd;
+    if (target) target.textContent = `→ ${to?.dataset.view ?? ""}`;
+    if (ctx) ctx.textContent = to?.dataset.ctx ?? "";
+  };
+  for (const r of rows) r.addEventListener("click", () => open(r));
+
   fig.querySelector(".replay")?.addEventListener("click", play);
   if (still || !("IntersectionObserver" in window)) continue;
 
@@ -371,6 +402,29 @@ document.addEventListener("keydown", (e) => {
   } else return;
   pending = "";
 });
+
+// The background score lights up near the mouse (home page, mouse only).
+const score = document.querySelector(".score");
+if (score && window.matchMedia("(hover: hover)").matches) {
+  const glow = score.querySelector(".glow");
+  let x = 0;
+  let y = 0;
+  let frame = 0;
+  document.addEventListener("pointermove", (e) => {
+    x = e.clientX;
+    y = e.clientY;
+    score.classList.add("lit");
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      glow.style.setProperty("--mx", `${x}px`);
+      glow.style.setProperty("--my", `${y}px`);
+    });
+  });
+  document.documentElement.addEventListener("mouseleave", () =>
+    score.classList.remove("lit"),
+  );
+}
 
 console.log(
   "%c█ %c▀▄%c\n█ %c▄▀%c  kapelle — you are the Kapellmeister.\n\nThey play. You direct. Press j / k to move between sections.",

@@ -320,6 +320,20 @@ pre .p {
   min-height: 56px;
   flex-wrap: wrap;
 }
+/* On a wide screen the tabs sit in the middle: three columns, the outer two
+ * the same width. */
+@media (min-width: 901px) {
+  .site-header .wrap {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .brand {
+    justify-self: start;
+  }
+  .nav-end {
+    justify-self: end;
+  }
+}
 .brand {
   display: flex;
   align-items: center;
@@ -339,7 +353,7 @@ pre .p {
   color: var(--muted);
   font-weight: 400;
 }
-/* The nav reads like editor tabs; the number is the key that opens it. */
+/* The nav reads like editor tabs. */
 .nav {
   display: flex;
   gap: 2px;
@@ -358,20 +372,6 @@ pre .p {
   transition:
     color 140ms,
     background-color 140ms;
-}
-.nav a i {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-style: normal;
-  color: var(--faint);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 4px;
 }
 .nav a:hover {
   color: var(--text);
@@ -791,8 +791,11 @@ figure {
  * The background score (home page only): Beethoven's "Ode to Joy" on three
  * piano systems. Each lies on a plane turned in 3D, near on the right and far
  * on the left, and fades into the distance. The music slides slowly from near
- * to far. A few loose notes rise and fade. It sits behind everything and
- * stays faint; opaque panes and bands cover it. Under prefers-reduced-motion
+ * to far. The SVG filter #paper in index.html bends the ink and shades it, as
+ * if it were printed on a sheet you cannot see. Its noise tiles every 1600
+ * units, so the repeats join with no seam. A few loose notes rise and fade.
+ * It sits behind everything and stays faint; opaque panes and bands cover it.
+ * Under prefers-reduced-motion
  * the score stands still and the loose notes stay hidden.
  */
 .score {
@@ -852,6 +855,44 @@ figure {
 .score .plane.c svg {
   animation-duration: 220s;
   animation-delay: -150s;
+}
+/*
+ * .glow is a second copy of the planes, brighter and amber. A round mask
+ * shows it only near the mouse, so the notes there light up. site.js sets
+ * --mx and --my. The mask's stops follow a real light: the brightness is
+ * 1 / (1 + (d / 90px)^2) at a distance d, so it is strong at the center,
+ * drops fast, and has a long soft tail with no edge. The copy has its own
+ * perspective, the same as .score, so it lies exactly on the score below it.
+ * Both start in the same style pass, so their slides stay in step.
+ */
+.score .glow {
+  --light: radial-gradient(
+    circle 570px at var(--mx, -999px) var(--my, -999px),
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0.8) 45px,
+    rgb(0 0 0 / 0.5) 90px,
+    rgb(0 0 0 / 0.31) 135px,
+    rgb(0 0 0 / 0.2) 180px,
+    rgb(0 0 0 / 0.1) 270px,
+    rgb(0 0 0 / 0.06) 360px,
+    rgb(0 0 0 / 0.03) 465px,
+    rgb(0 0 0 / 0) 570px
+  );
+  position: absolute;
+  inset: 0;
+  color: var(--amber);
+  perspective: 1200px;
+  perspective-origin: 60% 50%;
+  opacity: 0;
+  transition: opacity 0.4s;
+  mask-image: var(--light);
+  -webkit-mask-image: var(--light);
+}
+.score .glow .plane {
+  opacity: 0.9;
+}
+.score.lit .glow {
+  opacity: 1;
 }
 .score .drift {
   position: absolute;
@@ -1231,12 +1272,7 @@ a.card .title::after {
   text-transform: none;
 }
 
-/* The hero diagram: you, the lead, three players, your checkout. */
-/* The diagram needs less room than the TUI above it. */
-.flow {
-  max-width: 1280px;
-  margin-inline: auto;
-}
+/* The loop diagram: you, the lead, three players, your checkout. */
 .flow,
 .lanes {
   border: 1px solid var(--line);
@@ -1819,23 +1855,57 @@ a.card .title::after {
 }
 .tui .side .row {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   padding: 2px 12px;
 }
+/* An agent takes two rows, as in the real sidebar: its mark, name and
+ * timer, then `harness · role` dim, under the name. */
 .tui .side .row.agent {
   padding-left: 28px;
 }
-.tui .side .row.open {
+.tui .side .row.agent + .row.agent {
+  margin-top: 2px;
+}
+.tui .side .about {
+  flex-basis: 100%;
+  padding-left: calc(1ch + 8px);
+  color: #63636f;
+}
+.tui .side .star {
+  margin-left: -4px;
+  color: #c8c8d2;
+}
+/* In Fig. 01 a row is a button: it opens the room's timeline or one
+ * agent's thread. */
+.tui .side button.row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tui .side button.row:hover {
+  background: #1a1a1f;
+}
+.tui .side button.row:focus-visible {
+  outline: 1px solid #f59e0b;
+  outline-offset: -1px;
+}
+.tui .side .row.open,
+.tui .side button.row.open:hover {
   background: #1f1f25;
   box-shadow: inset 2px 0 #f59e0b;
+}
+/* A message outside the open thread. */
+.tui .msg.out {
+  display: none;
 }
 .tui .side .room {
   color: #ededf0;
   font-weight: 600;
-}
-.tui .side .h {
-  color: #63636f;
-  margin-left: 0;
 }
 .tui .side .r {
   margin-left: auto;
