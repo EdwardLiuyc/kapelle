@@ -95,12 +95,12 @@ for (const button of document.querySelectorAll(".copy")) {
     const pre = button.parentElement.querySelector("pre");
     try {
       await navigator.clipboard.writeText(commandsOf(pre));
-      button.textContent = "[ Copied ✓ ]";
+      button.textContent = "Copied ✓";
     } catch {
-      button.textContent = "[ Select and copy ]";
+      button.textContent = "Select and copy";
     }
     setTimeout(() => {
-      button.textContent = "[ Copy ]";
+      button.textContent = "Copy";
     }, 1600);
   });
 }

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guide — kapelle</title>
 <meta name="description" content="Install kapelle, open your first room, run your first loop, and learn every command: rooms, loops, recipes, runs, agents, modes and configuration.">
-<meta name="theme-color" content="#efebe5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d1015" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script>
 document.documentElement.classList.add("js");
@@ -18,10 +18,10 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 </head>
 <body>
 
-<div class="strip"><span class="lvl">[info]</span>kapelle 0.4.0 is out: chats you can archive, a daemon on another machine, and a key for each person. <a href="https://github.com/EdwardLiuyc/kapelle/releases/tag/v0.4.0">Release notes</a></div>
+<div class="strip"><span class="lvl">info</span>kapelle 0.4.0 is out: chats you can archive, a daemon on another machine, and a key for each person. <a href="https://github.com/EdwardLiuyc/kapelle/releases/tag/v0.4.0">Release notes</a></div>
 
 <header class="site-header">
-<div class="wrap" style="max-width: 1240px;">
+<div class="wrap">
 <a class="brand" href="/" aria-label="kapelle home">
 <svg width="22" height="22" viewBox="0 0 800 800" aria-hidden="true"><path fill="#5CC8FF" d="M165.29 165.29H282.65V634.72H165.29Z"/><path fill="#C792EA" d="M400 165.29H634.72V282.65H517.36V400H282.65V282.65H400Z"/><path fill="#FFB454" d="M282.65 400H517.36V517.36H634.72V634.72H400V517.36H282.65Z"/></svg>
 <span>kapelle</span><span class="crumb">/ guide</span>
@@ -88,17 +88,17 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 <div class="panel" role="tabpanel" id="g-panel-npm" aria-labelledby="g-tab-npm">
 <pre><span class="label">npm</span><span class="p">$ </span>npm install -g kapelle
 <span class="p">$ </span>kapelle --help</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 <div class="panel" role="tabpanel" id="g-panel-pnpm" aria-labelledby="g-tab-pnpm">
 <pre><span class="label">pnpm</span><span class="p">$ </span>pnpm add -g kapelle
 <span class="p">$ </span>kapelle --help</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 <div class="panel" role="tabpanel" id="g-panel-bun" aria-labelledby="g-tab-bun">
 <pre><span class="label">bun</span><span class="p">$ </span>bun add -g kapelle
 <span class="p">$ </span>kapelle --help</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 <div class="panel" role="tabpanel" id="g-panel-src" aria-labelledby="g-tab-src">
 <pre><span class="label">from source · no build step</span><span class="p">$ </span>git clone https://github.com/EdwardLiuyc/kapelle.git
@@ -106,7 +106,7 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 <span class="p">$ </span>npm install
 <span class="p">$ </span>node cli.ts --help
 <span class="p">$ </span>alias kapelle='node /path/to/kapelle/cli.ts'</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 </div>
 <p>The package is for macOS and Linux only, so npm refuses a global install on Windows with <code>EBADPLATFORM</code>. If <code>npm install -g</code> fails with <code>EACCES</code>, npm's global folder belongs to root. Use a folder you own instead of <code>sudo</code>:</p>
@@ -567,7 +567,7 @@ kapelle chat [new | attach | list | dismiss | scratch | archive]</pre>
 <p>The repository was moved with a plain <code>mv</code>. Run <code>kapelle workspace move &lt;old&gt; &lt;new&gt;</code> to repair the links.</p>
 </section>
 
-<div class="pager"><a href="/">[ ← cd .. ]</a></div>
+<div class="pager"><a href="/">← cd ..</a></div>
 </main>
 </div>
 

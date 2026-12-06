@@ -8,10 +8,10 @@
 <meta property="og:title" content="kapelle — you are the Kapellmeister">
 <meta property="og:description" content="A terminal workspace for a team of coding agents. A lead drives the loop. They play. You direct.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#efebe5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d1015" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script>
 document.documentElement.classList.add("js");
@@ -21,7 +21,7 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 </head>
 <body>
 
-<div class="strip"><span class="lvl">[info]</span>kapelle 0.4.0 is out: chats you can archive, a daemon on another machine, and a key for each person. <a href="https://github.com/EdwardLiuyc/kapelle/releases/tag/v0.4.0">Release notes</a></div>
+<div class="strip"><span class="lvl">info</span>kapelle 0.4.0 is out: chats you can archive, a daemon on another machine, and a key for each person. <a href="https://github.com/EdwardLiuyc/kapelle/releases/tag/v0.4.0">Release notes</a></div>
 
 <header class="site-header">
 <div class="wrap">
@@ -39,17 +39,25 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 </div>
 </header>
 
+
 <main>
 
 <div class="hero-bg">
 <section class="hero wrap" aria-labelledby="hero-title" data-sec="kapelle">
-<p class="prompt" aria-hidden="true"><span class="ps1">~/src/kapelle</span> <span class="dollar">$</span> <span class="typed">kapelle --about</span><span class="caret"></span></p>
-<h1 id="hero-title">Many agents, one score.<br>You are the <em>Kapellmeister.</em></h1>
-
 <div class="hero-grid">
 <div>
-<p class="lede">kapelle is a terminal workspace for a team of coding agents. Give your loop to a lead agent: it plans, hands out the work and stops for every choice. <strong>They play. You direct.</strong></p>
+<p class="prompt" aria-hidden="true"><span class="ps1">~/src/kapelle</span> <span class="dollar">$</span> <span class="typed">kapelle --about</span><span class="caret"></span></p>
+<h1 id="hero-title">Many agents, one score.<br>You are the <em>Kapellmeister.</em></h1>
+<p class="lede">A terminal workspace for a team of coding agents.<br><strong>They play. You direct.</strong></p>
 
+<div class="actions">
+<a class="btn" href="/guide/">Read the guide</a>
+<a class="btn quiet" href="#loop">See the loop</a>
+<a class="btn quiet" href="https://github.com/EdwardLiuyc/kapelle#demo">Watch the 3-min demo</a>
+</div>
+</div>
+
+<div class="hero-install">
 <div class="install">
 <div class="tabs" role="tablist" aria-label="Install with">
 <button role="tab" id="tab-npm" aria-controls="panel-npm" aria-selected="true">npm</button>
@@ -59,20 +67,20 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 </div>
 <div class="panel" role="tabpanel" id="panel-npm" aria-labelledby="tab-npm">
 <pre><span class="label">npm</span><span class="p">$ </span>npm install -g kapelle</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 <div class="panel" role="tabpanel" id="panel-pnpm" aria-labelledby="tab-pnpm">
 <pre><span class="label">pnpm</span><span class="p">$ </span>pnpm add -g kapelle</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 <div class="panel" role="tabpanel" id="panel-bun" aria-labelledby="tab-bun">
 <pre><span class="label">bun</span><span class="p">$ </span>bun add -g kapelle</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 <div class="panel" role="tabpanel" id="panel-src" aria-labelledby="tab-src">
 <pre><span class="label">from source · no build step</span><span class="p">$ </span>git clone https://github.com/EdwardLiuyc/kapelle.git
 <span class="p">$ </span>cd kapelle &amp;&amp; npm install &amp;&amp; node cli.ts --help</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
 </div>
 
@@ -80,34 +88,8 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 <div class="panel">
 <pre><span class="label">try it · no agent, no account</span><span class="c"># a room with an offline demo agent</span>
 <span class="p">$ </span>kapelle demo</pre>
-<button class="copy" type="button">[ Copy ]</button>
+<button class="copy" type="button">Copy</button>
 </div>
-</div>
-
-<div class="actions">
-<a class="btn" href="/guide/">[ Read the guide ]</a>
-<a class="btn quiet" href="#loop">[ See the loop ]</a>
-<a class="btn quiet" href="https://github.com/EdwardLiuyc/kapelle#demo">[ Watch the 3-min demo ]</a>
-</div>
-</div>
-
-<div class="fetch" aria-label="kapelle at a glance">
-<svg width="72" height="72" viewBox="165 165 470 470" aria-hidden="true"><path fill="#5CC8FF" d="M165.29 165.29H282.65V634.72H165.29Z"/><path fill="#C792EA" d="M400 165.29H634.72V282.65H517.36V400H282.65V282.65H400Z"/><path fill="#FFB454" d="M282.65 400H517.36V517.36H634.72V634.72H400V517.36H282.65Z"/></svg>
-<div>
-<div class="host">you<span>@</span>kapelle</div>
-<div class="rule" aria-hidden="true">──────────────</div>
-<dl>
-<div><dt>role</dt><dd>the stage, not an agent</dd></div>
-<div><dt>agents</dt><dd>pi, claude, codex, copilot, …</dd></div>
-<div><dt>loop</dt><dd>a Markdown recipe</dd></div>
-<div><dt>protocol</dt><dd>ACP over stdio</dd></div>
-<div><dt>isolation</dt><dd>a worktree per agent</dd></div>
-<div><dt>keys</dt><dd>never touched</dd></div>
-<div><dt>runtime</dt><dd>Node ≥ 24, no build step</dd></div>
-<div><dt>platform</dt><dd>macOS, Linux, WSL</dd></div>
-<div><dt>license</dt><dd>MIT</dd></div>
-</dl>
-<div class="swatches" aria-hidden="true"><i style="background:#5cc8ff"></i><i style="background:#c792ea"></i><i style="background:#ffb454"></i><i style="background:#7fd99a"></i><i style="background:#ff6ac1"></i><i style="background:#ff7a7a"></i><i style="background:#8fb3ff"></i><i style="background:#6b7480"></i></div>
 </div>
 </div>
 </div>
@@ -147,29 +129,48 @@ try { var t = localStorage.getItem("kapelle:theme"); if (t === "light" || t === 
 </div>
 </div>
 </figure>
+
+<figure class="flow fig-gap" role="img" aria-label="How kapelle works. You give a loop to the lead agent po. po hands the work to dev, rev1 and rev2. Each works on its own branch. The work reaches your checkout only when you merge it.">
+<div class="flow-bar"><span>how it works</span><span class="chip">fix-issue 312</span></div>
+<div class="flow-body">
+<div class="fnode c-you"><span class="dot"></span><b>you</b><span class="sub">hold the baton</span></div>
+<div class="fedge"><code>/loop fix-issue 312</code></div>
+<div class="fnode c-po"><span class="dot"></span><b>po</b><span class="h">claude · lead</span><span class="sub">plans · hands out · asks you</span></div>
+<div class="fedge"><code>kapelle room send</code></div>
+<div class="ffan">
+<div class="fnode c-dev"><span class="dot"></span><b>dev</b><span class="h">claude</span><code class="br">⎇ p-myzv</code></div>
+<div class="fnode c-rev"><span class="dot"></span><b>rev1</b><span class="h">pi</span><code class="br">⎇ p-t798</code></div>
+<div class="fnode c-rev"><span class="dot"></span><b>rev2</b><span class="h">pi</span><code class="br">⎇ p-4kq2</code></div>
+</div>
+<div class="fedge"><code>kapelle merge</code><span class="stop">you decide</span></div>
+<div class="fnode c-you"><span class="dot"></span><b>your checkout</b><span class="sub">untouched until you take it</span></div>
+</div>
+</figure>
 </section>
 
-<section class="section narrow" aria-labelledby="why" data-sec="why">
+<section class="section wrap" aria-labelledby="why" data-sec="why">
 <p class="kicker"><b>01</b> why kapelle</p>
-<h2 id="why">An ensemble,<br><em>not another agent.</em></h2>
-<p class="big">A <em>Kapelle</em> is the ensemble a <em>Kapellmeister</em> directs: the players, not the conductor. That is the right way round. kapelle is the stage. The agents are the players. The baton stays in your hand.</p>
-<p class="big muted">Run pi, Claude Code, Codex, Copilot, opencode and more side by side on one repository. Each one works in its own git worktree, on its own branch. You choose who plays what, answer what they ask, and merge when the work is right.</p>
+<h2 id="why">An ensemble, <em>not another agent.</em></h2>
+<div class="roles">
+<div class="pane you"><span class="title">you</span><h3>You direct</h3><p>Nothing lands in your checkout until you take it.</p></div>
+<div class="pane play"><span class="title">agents</span><h3>Agents play</h3><p>Different vendors, one room. kapelle never touches a key.</p></div>
+<div class="pane part"><span class="title">worktrees</span><h3>Each its own part</h3><p>One worktree and one branch per agent.</p></div>
+</div>
 </section>
-<div class="wrap roles">
-<div class="pane you"><span class="title">[0] you</span><h3>You direct</h3><p>Pick who plays. Answer what they ask. Nothing lands in your checkout until you take it.</p></div>
-<div class="pane play"><span class="title">[1] agents</span><h3>Agents play</h3><p>Different vendors in one room. Each logs in by itself. kapelle never touches a key.</p></div>
-<div class="pane part"><span class="title">[2] worktrees</span><h3>Each its own part</h3><p>One worktree and one branch per agent. Your own checkout stays yours.</p></div>
-</div>
 
-<section id="loop" class="section-band" aria-labelledby="loop-title" data-sec="loop">
-<div class="section narrow" style="padding-bottom: 48px;">
-<p class="kicker"><b>02</b> loop</p>
-<h2 id="loop-title">Hand the loop to a lead.<br><em>Keep every decision.</em></h2>
-<p class="big">Most issues run the same loop: pick up, build, review, open the PR, answer the bot reviews, hand over. Give the loop to one agent, the orchestrator. It adds the others to the room when their step comes, gives them the work, reads their reports, and stops each time a choice is yours.</p>
-<p class="big muted">You write the loop once, as a Markdown recipe. kapelle ships the skill that drives any recipe, so the same lead serves any project.</p>
-</div>
+<section id="loop" class="section section-band" aria-labelledby="loop-title" data-sec="loop">
 <div class="wrap">
-<figure>
+<p class="kicker"><b>02</b> loop</p>
+<h2 id="loop-title">Hand the loop to a lead. <em>Keep every decision.</em></h2>
+<ol class="pipeline" aria-label="The fix-issue loop, step by step">
+<li class="c-dev"><span class="n">1</span><b>pick up</b><span class="who">dev</span><span class="stop">your choices</span></li>
+<li class="c-dev"><span class="n">2</span><b>build</b><span class="who">dev</span><span class="out">gate ✓ · commit</span></li>
+<li class="c-rev"><span class="n">3</span><b>review</b><span class="who">rev1</span><span class="out">fixes committed</span></li>
+<li class="c-rev"><span class="n">4</span><b>review again</b><span class="who">rev2</span><span class="out">a second, full pass</span></li>
+<li class="c-dev"><span class="n">5</span><b>PR + bot</b><span class="who">dev</span><span class="out">3 rounds at most</span></li>
+<li class="c-you"><span class="n">6</span><b>hand over</b><span class="who">you</span><span class="stop">you merge</span></li>
+</ol>
+<figure class="fig-gap">
 <div class="scroll-x">
 <div class="tui" role="img" aria-label="The kapelle chat screen. The lead agent po shows the plan for issue 312 from the fix-issue recipe and waits for the person to say go.">
 <div class="bar">kapelle chat — ~/src/kapelle</div>
@@ -202,63 +203,71 @@ Say "go" to start.</div></div></div>
 </div>
 </div>
 </figure>
-</div>
-<div class="narrow" style="padding-bottom: 104px;">
-<dl class="points">
-<div><dt>The plan, then "go"</dt><dd>Its first turn joins the recipe, the task and your note into one plan. It does no work before you say go, so a wrong plan costs nothing.</dd></div>
-<div><dt>Every message in plain sight</dt><dd>The lead talks to the others only through kapelle, in your timeline: <span class="mono" style="color: var(--purple);">po</span> → <span class="mono" style="color: var(--amber);">dev</span>. It does none of the work itself.</dd></div>
-<div><dt>A reply to the sender</dt><dd>When a worker's turn ends, its answer goes back to the lead. When you talk to a worker yourself, the lead gets a copy, and goes on from there.</dd></div>
-<div><dt>A stop for every choice</dt><dd>The lead decides no choice alone. It ends its turn with the options and a recommendation, and waits for your answer.</dd></div>
-<div><dt>A hard limit on bot rounds</dt><dd>The recipe names the outside review and its most rounds, 3 if it does not say. At the limit, the lead hands over the open findings.</dd></div>
-<div><dt>A cap on its turns</dt><dd>The lead may send 40 messages to workers in a room. At the cap, kapelle refuses the next one and rings the bell. <span class="mono">/cap &lt;n&gt;</span> raises it.</dd></div>
-<div><dt>Next <span class="soon">soon</span></dt><dd>A stop button, a bell when it waits for you, and a log of every decision.</dd></div>
-</dl>
+<ul class="rail" aria-label="What the lead always does">
+<li><code>plan first</code><span>no work before "go"</span></li>
+<li><code>in plain sight</code><span><span style="color: var(--purple);">po</span> → <span style="color: var(--amber);">dev</span>, in your timeline</span></li>
+<li><code>every choice</code><span>stops and asks you</span></li>
+<li><code>turn cap</code><span>40 orders · <span class="mono">/cap &lt;n&gt;</span></span></li>
+</ul>
 </div>
 </section>
 
-<section class="section wrap split" aria-labelledby="recipes" data-sec="recipes">
-<div>
+<section class="section wrap" aria-labelledby="recipes" data-sec="recipes">
 <p class="kicker"><b>03</b> recipes</p>
-<h2 id="recipes">Write the loop<br><em>in your own words.</em></h2>
-<p>A recipe is a Markdown file: the team and each one's agent, the steps, the outside review, the paths that need your yes, and rules for every worker. kapelle never reads it. Only the lead does. kapelle ships one, <code>starter</code>: one agent builds, a second reviews. Keep your own in <code>.kapelle/loops/</code> to share it with your team, or in <code>~/.config/kapelle/loops/</code> for every repository. A note changes one run and leaves the file alone.</p>
+<h2 id="recipes">Write the loop <em>in your own words.</em></h2>
+<p class="sub-line">A recipe is a Markdown file. Only the lead reads it.</p>
+<div class="two">
+<div class="editor" role="img" aria-label="The recipe file .kapelle/loops/fix-issue.md: the team, then the steps.">
+<div class="editor-tabs"><span class="tab on">fix-issue.md</span><span class="tab">starter.md</span><span class="path">.kapelle/loops/</span></div>
+<pre class="code"><span class="l"><span class="md-h"># fix-issue</span></span>
+<span class="l"></span>
+<span class="l"><span class="md-h">## The team</span></span>
+<span class="l"><span class="md-t">| Name | Harness | Role      |</span></span>
+<span class="l"><span class="md-t">|</span> <span style="color: var(--amber);">dev</span>  <span class="md-t">|</span> claude  <span class="md-t">|</span> developer <span class="md-t">|</span></span>
+<span class="l"><span class="md-t">|</span> <span style="color: var(--green);">rev1</span> <span class="md-t">|</span> pi      <span class="md-t">|</span> reviewer  <span class="md-t">|</span></span>
+<span class="l"><span class="md-t">|</span> <span style="color: var(--green);">rev2</span> <span class="md-t">|</span> pi      <span class="md-t">|</span> reviewer  <span class="md-t">|</span></span>
+<span class="l"></span>
+<span class="l"><span class="md-h">## The steps</span></span>
+<span class="l"><span class="md-t">1.</span> <b>Pick up.</b> dev runs pickup-issue.</span>
+<span class="l"><span class="md-t">2.</span> <b>Build.</b> After "go": dev builds it.</span>
+<span class="l"><span class="md-t">3.</span> <b>Review 1.</b> rev1 runs review-local.</span>
+<span class="l"><span class="md-t">…</span></span></pre>
 </div>
-<figure>
 <div class="shell">
 <div class="shell-bar"><span>~/src/kapelle</span><span>zsh</span></div>
 <pre><span class="p">$ </span>kapelle loop list
 fix-issue  .kapelle/loops/fix-issue.md
-starter  …/kapelle/assets/loops/starter.md
+starter    …/kapelle/assets/loops/starter.md
+
 <span class="p">$ </span>kapelle loop fix-issue 312
-<span class="c"># or with a note for this run, and a pi lead</span>
+<span class="c"># a note for this run, and a pi lead</span>
 <span class="p">$ </span>kapelle loop fix-issue 312 "skip rev2" --agent pi</pre>
 </div>
-</figure>
+</div>
 </section>
 
-<section class="section wrap split" aria-labelledby="parts" data-sec="worktrees">
+<section class="section section-top wrap split" aria-labelledby="parts" data-sec="worktrees">
 <div>
 <p class="kicker"><b>04</b> worktrees</p>
-<h2 id="parts">Every agent plays<br><em>its own role.</em></h2>
-<p>Each agent gets a git worktree and a branch. Parallel work never collides, and your uncommitted changes never reach an agent. Read each agent's diff in the side pane. Fast-forward one agent to another, or take the work into your checkout.</p>
+<h2 id="parts">Every agent plays <em>its own part.</em></h2>
+<p class="sub-line">One worktree and one branch per agent. Your uncommitted changes never reach them.</p>
 </div>
-<figure>
-<div class="shell">
-<div class="shell-bar"><span>~/src/kapelle</span><span>zsh</span></div>
-<pre><span class="p">$ </span>git branch --list 'kapelle/*'
-  kapelle/room-…-q8ac/p-1ti0u5ix  <span style="color: var(--purple);"># po</span>
-  kapelle/room-…-q8ac/p-myzvyp6p  <span style="color: var(--amber);"># dev</span>
-  kapelle/room-…-q8ac/p-t798yhxc  <span style="color: var(--green);"># rev</span></pre>
-</div>
+<figure class="lanes" role="img" aria-label="One branch per agent. dev commits on its branch, rev1 starts from dev's branch and commits a fix, and the work reaches master only at the merge.">
+<div class="lanes-bar"><span>branches</span><span class="chip">git branch --list 'kapelle/*'</span></div>
+<div class="lane c-you"><span class="who">you</span><span class="track"><i style="--at: 4%"></i><i class="m" style="--at: 94%"></i></span><code>master</code></div>
+<div class="lane c-po"><span class="who">po</span><span class="track" style="--from: 4%"><i style="--at: 4%"></i></span><code>…/p-1ti0u5ix</code></div>
+<div class="lane c-dev"><span class="who">dev</span><span class="track" style="--from: 4%; --to: 94%"><i style="--at: 4%"></i><i style="--at: 26%"></i><i style="--at: 48%"></i><i style="--at: 74%"></i></span><code>…/p-myzvyp6p</code></div>
+<div class="lane c-rev"><span class="who">rev1</span><span class="track" style="--from: 26%; --to: 74%"><i style="--at: 26%"></i><i style="--at: 60%"></i></span><code>…/p-t798yhxc</code></div>
+<div class="lanes-key"><span><i></i> commit</span><span><i class="m"></i> your merge</span></div>
 </figure>
 </section>
 
-<section class="narrow" aria-labelledby="ask" data-sec="ask mode">
+<section class="section section-band" aria-labelledby="ask" data-sec="ask mode">
+<div class="wrap">
 <p class="kicker"><b>05</b> ask mode</p>
-<h2 id="ask" class="h2">You answer <em>what they ask.</em></h2>
-<p style="font-size: 19px; color: var(--muted);">In <code>ask</code> mode, an agent shows you the diff before it writes. Each answer has a number. A key only moves the cursor, and only Enter answers. Deny comes first, so a stray Enter says no. A question that waits off screen rings the bell and marks its room.</p>
-</section>
-<section class="wrap" style="padding-top: 40px;" aria-label="Question example">
-<figure>
+<h2 id="ask">You answer <em>what they ask.</em></h2>
+<p class="sub-line">See the diff before it is written. Deny comes first, so a stray Enter says no.</p>
+<figure class="fig-gap">
 <div class="scroll-x">
 <div class="tui" role="img" aria-label="The kapelle chat screen. The agent dev asks to write cli.ts and shows the diff. The person answers with allow or deny.">
 <div class="bar">kapelle chat — ~/src/kapelle</div>
@@ -297,91 +306,71 @@ starter  …/kapelle/assets/loops/starter.md
 </div>
 </div>
 </figure>
+</div>
 </section>
 
-<section class="section wrap split" aria-labelledby="keep" data-sec="daemon">
-<div>
+<section class="section wrap trio" aria-label="Daemon, setup and runs">
+<div data-sec="daemon">
 <p class="kicker"><b>06</b> daemon</p>
-<h2 id="keep"><em>Rooms always stay.</em></h2>
-<p>One background daemon holds every room for all your repositories. Type <code>kapelle</code>, and it starts the daemon when none runs. Close the terminal and come back tomorrow: the agents, their branches and the whole history are still there. The chats stay too: one agent each, outside every room, like a person you message. The daemon can also run on another machine. Reach it through an SSH tunnel, with a key for each person.</p>
-</div>
+<h3 id="keep">Rooms always stay.</h3>
 <div class="shell">
 <div class="shell-bar"><span>~/src/kapelle</span><span>zsh</span></div>
-<pre><span class="p">$ </span>kapelle                  <span class="c"># the chat; starts the daemon</span>
-<span class="p">$ </span>kapelle daemon add .
-<span class="c"># later, from any terminal</span>
+<pre><span class="p">$ </span>kapelle            <span class="c"># starts the daemon</span>
+<span class="c"># close the terminal; tomorrow:</span>
 <span class="p">$ </span>kapelle chat attach &lt;roomId&gt;
-<span class="p">$ </span>kapelle daemon stop</pre>
+<span class="c"># or on another machine, by SSH</span>
+<span class="p">$ </span>kapelle daemon key add ana --label laptop</pre>
 </div>
-</section>
-
-<section class="wrap split" style="padding-bottom: 104px;" aria-labelledby="setup" data-sec="setup">
-<div>
+</div>
+<div data-sec="setup">
 <p class="kicker"><b>07</b> setup</p>
-<h2 id="setup" class="h2">It finds <em>your agents.</em></h2>
-<p>At the first start, kapelle lists the agents it finds, and what is missing. Check an agent whose ACP adapter is missing, and kapelle installs the pinned version for you. It checks each agent's login with no prompt, so it spends no tokens, and keeps each agent's models. Pick one with <code>--model</code> when an agent joins, and its thinking level with <code>@name /level</code>. kapelle never logs in for you.</p>
-</div>
+<h3 id="setup">It finds your agents.</h3>
 <div class="shell">
 <div class="shell-bar"><span>~/src/kapelle</span><span>zsh</span></div>
 <pre><span class="p">$ </span>kapelle setup
-pi      ready (pi 0.74.0, pi-acp 0.0.34)
-claude  ready (claude 2.1.3, claude-agent-acp 0.89.1)
-codex   codex 0.51.0; needs codex-acp:
-        npm i -g @agentclientprotocol/codex-acp@2.2.2
-<span class="c">kimi    not installed: no kimi on the daemon's PATH</span>
-<span class="c">After an install, run /setup in the chat, or kapelle setup.</span></pre>
+<span class="ok">pi</span>      ready
+<span class="ok">claude</span>  ready
+<span class="warn">codex</span>   needs codex-acp
+<span class="c">kimi    not installed</span></pre>
 </div>
-</section>
-
-<section class="wrap split" style="padding-bottom: 104px;" aria-labelledby="runs" data-sec="runs">
-<div>
+</div>
+<div data-sec="runs">
 <p class="kicker"><b>08</b> runs</p>
-<h2 id="runs" class="h2"><em>Many tasks at once.</em></h2>
-<p>A run hands out many tasks from one file. Each has its own prompt, agent and mode, and ends with a result. kapelle commits each task's work on its own branch. You merge when you are ready.</p>
-</div>
+<h3 id="runs">Many tasks at once.</h3>
 <div class="shell">
 <div class="shell-bar"><span>~/src/kapelle</span><span>zsh</span></div>
 <pre><span class="p">$ </span>kapelle run --file tasks.json --detach
 <span class="p">$ </span>kapelle ps
 <span class="p">$ </span>kapelle merge &lt;runId&gt; --squash</pre>
 </div>
+</div>
 </section>
 
-<section id="agents" class="section-top" aria-labelledby="agents-title" data-sec="agents">
-<div class="section narrow">
+<section id="agents" class="section section-top wrap" aria-labelledby="agents-title" data-sec="agents">
 <p class="kicker"><b>09</b> agents</p>
-<h2 id="agents-title"><em>Agents speak ACP.</em></h2>
-<p class="big muted">ACP, the <a href="https://agentclientprotocol.com">Agent Client Protocol</a>, is one way to talk to every agent. Pick one with <code>--agent</code>, or bring your own with <code>--cmd</code>.</p>
-<div class="scroll-x">
-<table class="agents">
-<thead><tr><th scope="col">--agent</th><th scope="col">what it runs</th><th scope="col">tested</th></tr></thead>
-<tbody>
-<tr><td>pi</td><td>pi, the default</td><td class="yes">yes</td></tr>
-<tr><td>claude</td><td>Claude Code, through its ACP adapter</td><td class="yes">yes</td></tr>
-<tr><td>copilot</td><td>GitHub Copilot CLI</td><td class="yes">yes</td></tr>
-<tr><td>opencode</td><td>opencode</td><td class="yes">yes</td></tr>
-<tr><td>codex</td><td>Codex CLI, through its ACP adapter</td><td class="yes">yes</td></tr>
-<tr><td>kimi</td><td>Kimi Code CLI</td><td class="yes">yes</td></tr>
-</tbody>
-</table>
-</div>
-</div>
+<h2 id="agents-title">Agents speak <em><a href="https://agentclientprotocol.com">ACP</a>.</em></h2>
+<ul class="agent-grid" aria-label="Supported agents, all tested">
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0v24h6v-6h6v-6H6V6h6v6h6V0Zm18 12v12h6V12Z"/></svg><code>pi</code><span>the default</span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg><code>claude</code><span>Claude Code</span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/></svg><code>copilot</code><span>GitHub Copilot CLI</span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 24H2V0h20zM17 4.8H7v14.4h10z"/></svg><code>opencode</code><span>opencode</span></li>
+<li><svg viewBox="0 0 24 24" fill-rule="evenodd" aria-hidden="true"><path clip-rule="evenodd" d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z"></path></svg><code>codex</code><span>Codex CLI</span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.765.351C22.998.351 24 1.353 24 2.586S22.998 4.82 21.765 4.82h-1.974c-.15 0-.26-.12-.26-.26V2.586A2.237 2.237 0 0 1 21.765.35M9.41 13.388l8.447-8.377c.16-.16.07-.471-.14-.471h-4.55s-.1.02-.14.06l-9.099 9.029c-.14.14-.35.02-.35-.21V4.81c0-.15-.1-.27-.221-.27H.22c-.12 0-.22.12-.22.27v18.57c0 .15.1.27.22.27h3.137c.12 0 .22-.12.22-.27v-3.79c0-.08.03-.16.08-.21l2.826-2.796c.07-.07.16-.08.241-.03l7.546 5.551a8.9 8.9 0 0 0 4.018 1.493c.12.01.23-.11.23-.27V19.76c0-.14-.08-.25-.19-.26a5.8 5.8 0 0 1-2.355-.942l-6.533-4.73c-.14-.09-.15-.32-.03-.441"/></svg><code>kimi</code><span>Kimi Code CLI</span></li>
+<li class="own"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM5 7v10h14V7zm2 2 4 3-4 3zm5 5h5v1.5h-5z"/></svg><code>--cmd "…"</code><span>any ACP agent</span></li>
+</ul>
 </section>
 
-<section class="section-band" aria-labelledby="limits" data-sec="limits">
-<div class="narrow" style="padding-top: 104px;">
-<p class="kicker"><b>10</b> limits</p>
-<h2 id="limits" class="h2">What kapelle <em>does not do.</em></h2>
-<p class="big muted" style="margin-top: 18px;">kapelle stays small on purpose. It is the stage, not another agent. Here is where its edges are.</p>
-</div>
+<section class="section section-band" aria-labelledby="limits" data-sec="limits">
 <div class="wrap">
+<p class="kicker"><b>10</b> limits</p>
+<h2 id="limits">What kapelle <em>does not do.</em></h2>
 <div class="limits">
-<div><h3>No model of its own</h3><p>kapelle runs no model loop and edits no file itself. The agents do the work.</p></div>
-<div><h3>No sandbox</h3><p>A mode is a filter. An agent that edits through its own shell does not ask. pi never asks, and opencode asks only for a write outside the workspace. kapelle tells you so. Use a container if you need a wall.</p></div>
-<div><h3>No keys</h3><p>Each agent logs in by itself. kapelle never reads, stores or sends an API key. It installs only an ACP adapter you check, and never logs in.</p></div>
-<div><h3>No back channel</h3><p>Agents never talk to each other directly. Every message goes through your timeline.</p></div>
-<div><h3>No merge behind your back</h3><p>Work stays on the agents' branches until you take it.</p></div>
-<div><h3>No cloud</h3><p>Local first. One person, one machine. Nothing goes into your repository.</p></div>
+<div><h3>No model of its own</h3><p>The agents do the work.</p></div>
+<div><h3>No sandbox</h3><p>A mode is a filter, not a wall. pi never asks.</p></div>
+<div><h3>No keys</h3><p>Each agent logs in by itself.</p></div>
+<div><h3>No back channel</h3><p>Every message goes through your timeline.</p></div>
+<div><h3>No merge behind your back</h3><p>Work stays on branches until you take it.</p></div>
+<div><h3>No cloud</h3><p>Your machines, your daemon.</p></div>
 </div>
 </div>
 </section>
@@ -390,8 +379,8 @@ codex   codex 0.51.0; needs codex-acp:
 <p class="kicker"><b>11</b> get involved</p>
 <h2 id="involved" style="margin-bottom: 32px;"><em>Get involved.</em></h2>
 <div class="cards">
-<a class="card" href="/guide/"><span class="title">./guide</span><span class="text">Install, first room, first loop, and every command.</span></a>
-<a class="card" href="https://github.com/EdwardLiuyc/kapelle"><span class="title">./github</span><span class="text">Source, issues and the plan. Open a pull request.</span></a>
+<a class="card" href="/guide/"><span class="title">./guide</span><span class="text">Install, first room, first loop, every command.</span></a>
+<a class="card" href="https://github.com/EdwardLiuyc/kapelle"><span class="title">./github</span><span class="text">Source, issues and the plan.</span></a>
 <a class="card" href="https://github.com/EdwardLiuyc/kapelle/releases"><span class="title">./changelog</span><span class="text">What changed in each release.</span></a>
 </div>
 </section>
