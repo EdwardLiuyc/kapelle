@@ -53,7 +53,6 @@
   --faint: #767684;
   --line: rgba(20, 20, 22, 0.11);
   --line-strong: rgba(20, 20, 22, 0.2);
-  --grid: rgba(20, 20, 22, 0.05);
   --blue: #0369a1;
   --blue-wash: rgba(3, 105, 161, 0.1);
   --purple: #6d28d9;
@@ -91,7 +90,6 @@
     --faint: #63636f;
     --line: rgba(255, 255, 255, 0.09);
     --line-strong: rgba(255, 255, 255, 0.16);
-    --grid: rgba(255, 255, 255, 0.035);
     --blue: #38bdf8;
     --blue-wash: rgba(56, 189, 248, 0.13);
     --purple: #a78bfa;
@@ -127,7 +125,6 @@
   --faint: #63636f;
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.16);
-  --grid: rgba(255, 255, 255, 0.035);
   --blue: #38bdf8;
   --blue-wash: rgba(56, 189, 248, 0.13);
   --purple: #a78bfa;
@@ -393,19 +390,32 @@ pre .p {
   height: 2px;
   background: var(--amber);
 }
+/* GitHub and npm, as logos. */
 .nav-end {
   margin-left: auto;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--faint);
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .nav-end a {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
   color: var(--muted);
+  transition:
+    color 140ms,
+    background-color 140ms;
 }
 .nav-end a:hover {
   color: var(--text);
-  text-decoration: none;
+  background: var(--hover);
+}
+.nav-end svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 /* Empty lines past the end of a vim buffer, just above the footer. */
@@ -777,28 +787,107 @@ figure {
 
 /* ---- home ---- */
 
+/*
+ * The background score (home page only): Beethoven's "Ode to Joy" on three
+ * piano systems. Each lies on a plane turned in 3D, near on the right and far
+ * on the left, and fades into the distance. The music slides slowly from near
+ * to far. A few loose notes rise and fade. It sits behind everything and
+ * stays faint; opaque panes and bands cover it. Under prefers-reduced-motion
+ * the score stands still and the loose notes stay hidden.
+ */
+.score {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  perspective: 1200px;
+  perspective-origin: 60% 50%;
+}
+.score .plane {
+  position: absolute;
+  right: -4vw;
+  width: 150vw;
+  height: calc(180px * var(--s));
+  overflow: hidden;
+  opacity: 0.13;
+  transform-origin: 100% 50%;
+  transform: translateZ(60px) rotateY(var(--turn)) rotateZ(var(--tilt));
+  mask-image: linear-gradient(to right, transparent 5%, #000 70%);
+  -webkit-mask-image: linear-gradient(to right, transparent 5%, #000 70%);
+}
+/* --s scales the score up, so the near side reads large. */
+.score .plane svg {
+  display: block;
+  width: calc(6400px * var(--s));
+  height: calc(180px * var(--s));
+  will-change: transform;
+  animation: score-slide 200s linear infinite;
+}
+.score .plane {
+  --s: 1.5;
+}
+.score .plane.a {
+  top: 2vh;
+  --turn: -30deg;
+  --tilt: -2deg;
+}
+.score .plane.b {
+  top: 38vh;
+  --turn: -36deg;
+  --tilt: 0deg;
+  opacity: 0.1;
+}
+.score .plane.b svg {
+  animation-duration: 240s;
+  animation-delay: -90s;
+}
+.score .plane.c {
+  top: 70vh;
+  --turn: -28deg;
+  --tilt: 2deg;
+  opacity: 0.08;
+}
+.score .plane.c svg {
+  animation-duration: 220s;
+  animation-delay: -150s;
+}
+.score .drift {
+  position: absolute;
+  color: var(--amber);
+  opacity: 0;
+  animation: score-drift 28s ease-in-out infinite;
+}
+@keyframes score-slide {
+  to {
+    transform: translate3d(calc(-1600px * var(--s)), 0, 0);
+  }
+}
+@keyframes score-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 30px, 0) rotate(-8deg);
+  }
+  25%,
+  70% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, -110px, 0) rotate(8deg);
+  }
+}
+
 .hero {
   padding-top: 88px;
   padding-bottom: 56px;
 }
-/* A warm sheen from the top, over a faint grid that fades out downwards. */
+/* A warm sheen from the top. */
 .hero-bg {
   position: relative;
   isolation: isolate;
   background: var(--sheen);
-}
-.hero-bg::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 40px 40px;
-  background-position: center top;
-  mask-image: linear-gradient(to bottom, #000 20%, transparent 85%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 20%, transparent 85%);
-  pointer-events: none;
 }
 .prompt {
   display: inline-block;
@@ -1184,6 +1273,12 @@ a.card .title::after {
   height: 7px;
   border-radius: 50%;
   background: var(--c);
+}
+.fnode .logo {
+  width: 14px;
+  height: 14px;
+  fill: var(--text);
+  opacity: 0.8;
 }
 .fnode .h {
   font-family: var(--mono);
@@ -2273,9 +2368,6 @@ a.card .title::after {
   }
 }
 @media (max-width: 520px) {
-  .nav-end {
-    display: none;
-  }
   .hero {
     padding-top: 48px;
   }
