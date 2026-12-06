@@ -2256,15 +2256,50 @@ a.card .title::after {
     zoom: 0.66;
   }
 }
+/*
+ * A phone: the TUI stills drop the side panel and the 16:9 frame, and show
+ * the message pane at a size you can read. Long command lines wrap, and the
+ * info line keeps only its first words.
+ */
 @media (max-width: 700px) {
   .tui {
-    zoom: 0.5;
+    zoom: 1;
+    width: 100%;
+    aspect-ratio: auto;
+    font-size: 11.5px;
+  }
+  .tui .side,
+  .tui .status .end {
+    display: none;
+  }
+  .tui .bar {
+    font-size: 11px;
+  }
+  .tui .body {
+    flex: none;
+  }
+  /* Fig. 01 keeps the room its last step needs, so the page does not jump. */
+  .tui[data-replay] .body {
+    min-height: 470px;
+  }
+  .tui .msg {
+    padding-right: 10px;
+  }
+  .tui .where,
+  .tui .status {
+    overflow-wrap: anywhere;
+  }
+  .shell pre,
+  .install pre,
+  .doc pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .strip .more {
+    display: none;
   }
 }
 @media (max-width: 520px) {
-  .tui {
-    zoom: 0.32;
-  }
   .install .tabs {
     overflow-x: auto;
   }
