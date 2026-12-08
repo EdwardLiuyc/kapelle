@@ -1,0 +1,2486 @@
+/*
+ * kapelle.dev — one stylesheet for every page.
+ *
+ * The look follows the "Forge — AI Code IDE" kit from uikits.tech (MIT): warm
+ * obsidian panes, 1px hairlines instead of heavy shadows, calm Inter headings,
+ * JetBrains Mono for every command and path, and one warm amber for the main
+ * action, the active tab and the focus ring. Sky marks names and links.
+ * Corners stay small: 8px for a pane, 6px for a button or tab, 4px for a key.
+ *
+ * Fonts, self-hosted under the SIL Open Font License (see fonts/): Inter for
+ * text and headings, JetBrains Mono for code, menus and the TUI figures.
+ *
+ * Auto follows the system. The person can pick a theme in the footer, or press
+ * `t`: site.js then sets data-theme on <html>. The TUI figures stay dark in
+ * both themes, because they are pictures of a terminal.
+ *
+ * Motion is small and optional: the hero prompt types, Fig. 01 replays, a few
+ * spinners turn. Under prefers-reduced-motion none of it runs.
+ */
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Light: warm code paper. */
+:root {
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --side: clamp(20px, 4vw, 80px);
+  --page: 1440px;
+
+  --bg: #f7f7f5;
+  --band: #efefeb;
+  --code-bg: #f1f1ed;
+  --surface: #ffffff;
+  --raised: #f3f2ee;
+  --hover: #eae9e4;
+  --text: #141416;
+  --ink2: #3b3b44;
+  --muted: #575764;
+  --faint: #767684;
+  --line: rgba(20, 20, 22, 0.11);
+  --line-strong: rgba(20, 20, 22, 0.2);
+  --blue: #0369a1;
+  --blue-wash: rgba(3, 105, 161, 0.1);
+  --purple: #6d28d9;
+  --amber: #b45309;
+  --amber-hover: #92400e;
+  --amber-ink: #ffffff;
+  --amber-wash: rgba(180, 83, 9, 0.11);
+  --amber-line: rgba(180, 83, 9, 0.3);
+  --green: #15803d;
+  --green-wash: rgba(21, 128, 61, 0.1);
+  --green-line: rgba(21, 128, 61, 0.3);
+  --red: #be123c;
+  --pink: #be123c;
+  --red-wash: rgba(190, 18, 60, 0.1);
+  --red-line: rgba(190, 18, 60, 0.3);
+  --shadow-pane: 0 1px 2px rgba(20, 20, 22, 0.05), 0 6px 18px rgba(20, 20, 22, 0.04);
+  --sheen:
+    radial-gradient(60% 50% at 50% 0%, rgba(180, 83, 9, 0.07), transparent),
+    radial-gradient(55% 48% at 78% 12%, rgba(3, 105, 161, 0.06), transparent);
+  color-scheme: light;
+}
+
+/* Dark: warm obsidian. The same block twice: once for auto, once for the picker. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111113;
+    --band: #0c0c0e;
+    --code-bg: #141417;
+    --surface: #18181c;
+    --raised: #1f1f25;
+    --hover: #26262e;
+    --text: #ededf0;
+    --ink2: #c8c8d2;
+    --muted: #8e8e9a;
+    --faint: #63636f;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --blue: #38bdf8;
+    --blue-wash: rgba(56, 189, 248, 0.13);
+    --purple: #a78bfa;
+    --amber: #f59e0b;
+    --amber-hover: #fbbf24;
+    --amber-ink: #111113;
+    --amber-wash: rgba(245, 158, 11, 0.14);
+    --amber-line: rgba(245, 158, 11, 0.36);
+    --green: #4ade80;
+    --green-wash: rgba(34, 197, 94, 0.13);
+    --green-line: rgba(34, 197, 94, 0.34);
+    --red: #fb7185;
+    --pink: #fb7185;
+    --red-wash: rgba(244, 63, 94, 0.14);
+    --red-line: rgba(244, 63, 94, 0.36);
+    --shadow-pane: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.38);
+    --sheen:
+      radial-gradient(60% 50% at 50% 0%, rgba(245, 158, 11, 0.09), transparent),
+      radial-gradient(55% 48% at 78% 12%, rgba(56, 189, 248, 0.08), transparent);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111113;
+  --band: #0c0c0e;
+  --code-bg: #141417;
+  --surface: #18181c;
+  --raised: #1f1f25;
+  --hover: #26262e;
+  --text: #ededf0;
+  --ink2: #c8c8d2;
+  --muted: #8e8e9a;
+  --faint: #63636f;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --blue: #38bdf8;
+  --blue-wash: rgba(56, 189, 248, 0.13);
+  --purple: #a78bfa;
+  --amber: #f59e0b;
+  --amber-hover: #fbbf24;
+  --amber-ink: #111113;
+  --amber-wash: rgba(245, 158, 11, 0.14);
+  --amber-line: rgba(245, 158, 11, 0.36);
+  --green: #4ade80;
+  --green-wash: rgba(34, 197, 94, 0.13);
+  --green-line: rgba(34, 197, 94, 0.34);
+  --red: #fb7185;
+  --pink: #fb7185;
+  --red-wash: rgba(244, 63, 94, 0.14);
+  --red-line: rgba(244, 63, 94, 0.36);
+  --shadow-pane: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.38);
+  --sheen:
+    radial-gradient(60% 50% at 50% 0%, rgba(245, 158, 11, 0.09), transparent),
+    radial-gradient(55% 48% at 78% 12%, rgba(56, 189, 248, 0.08), transparent);
+  color-scheme: dark;
+}
+
+/* ---- base ---- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 72px;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink2);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+::selection {
+  background: var(--amber-wash);
+  color: var(--text);
+}
+a {
+  color: var(--blue);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+h1,
+h2,
+h3 {
+  color: var(--text);
+  font-family: var(--sans);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+/*
+ * The second voice in a title: the same face, one step quieter. It can be a
+ * word, the second line (after a <br>) or the whole title.
+ */
+h1 em,
+h2 em {
+  font-style: normal;
+  color: var(--muted);
+}
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  font-variant-numeric: tabular-nums;
+}
+p code,
+li code,
+td code,
+dd code {
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.08em 0.38em;
+}
+pre {
+  margin: 0;
+  color: var(--text);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  line-height: 1.8;
+  overflow-x: auto;
+  font-size: 13px;
+}
+pre .c {
+  color: var(--faint);
+}
+pre .p {
+  color: var(--amber);
+  user-select: none;
+}
+.mono {
+  font-family: var(--mono);
+}
+.muted {
+  color: var(--muted);
+}
+/*
+ * The page grows with the screen up to --page wide, then centres. Running
+ * text keeps its own, shorter line length.
+ */
+.wrap {
+  max-width: calc(var(--page) + 2 * var(--side));
+  margin-inline: auto;
+  padding: 0 var(--side);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- the strip, the top bar and the footer ---- */
+
+.strip {
+  background: var(--band);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  text-align: center;
+  padding: 9px 16px;
+  color: var(--muted);
+}
+.strip .lvl {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 1px 8px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--amber);
+  background: var(--amber-wash);
+  border: 1px solid var(--amber-line);
+  border-radius: 9999px;
+}
+.soon {
+  display: inline-block;
+  padding: 0 7px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.7;
+  vertical-align: 0.1em;
+  color: var(--purple);
+  background: color-mix(in srgb, var(--purple) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--purple) 34%, transparent);
+  border-radius: 9999px;
+}
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.site-header .wrap {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 56px;
+  flex-wrap: wrap;
+}
+/* On a wide screen the tabs sit in the middle: three columns, the outer two
+ * the same width. */
+@media (min-width: 901px) {
+  .site-header .wrap {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .brand {
+    justify-self: start;
+  }
+  .nav-end {
+    justify-self: end;
+  }
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.brand svg {
+  shape-rendering: crispEdges;
+}
+.brand:hover {
+  text-decoration: none;
+}
+.brand .crumb {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* The nav reads like editor tabs. */
+.nav {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  padding: 6px 10px;
+  border-radius: 6px;
+  transition:
+    color 140ms,
+    background-color 140ms;
+}
+.nav a:hover {
+  color: var(--text);
+  background: var(--hover);
+  text-decoration: none;
+}
+.nav a[aria-current="page"] {
+  color: var(--text);
+}
+.nav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -10px;
+  height: 2px;
+  background: var(--amber);
+}
+/* GitHub and npm, as logos. */
+.nav-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nav-end a {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  color: var(--muted);
+  transition:
+    color 140ms,
+    background-color 140ms;
+}
+.nav-end a:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.nav-end svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+/* Empty lines past the end of a vim buffer, just above the footer. */
+.tildes {
+  margin: 0;
+  max-width: calc(var(--page) + 2 * var(--side));
+  margin-inline: auto;
+  padding: 24px var(--side) 8px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--faint);
+  background: none;
+  border: 0;
+  white-space: pre;
+  user-select: none;
+}
+.site-footer {
+  border-top: 1px solid var(--line);
+  background: var(--band);
+}
+.site-footer .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  padding-bottom: 40px;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* A segmented control. */
+.theme-picker {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.js .theme-picker {
+  display: flex;
+}
+.theme-picker .lbl {
+  margin-right: 8px;
+  color: var(--faint);
+}
+.theme-picker button {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  padding: 5px 10px;
+  min-height: 30px;
+  cursor: pointer;
+}
+.theme-picker button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.theme-picker button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-pane);
+}
+
+/* ---- the status bar at the bottom (site.js draws it; desktop only) ---- */
+
+.statusline {
+  display: none;
+}
+@media (min-width: 901px) {
+  .has-statusline {
+    padding-bottom: 26px;
+  }
+  .statusline {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    height: 26px;
+    align-items: stretch;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 26px;
+    background: var(--band);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .statusline > span {
+    padding: 0 12px;
+  }
+  .statusline .mode {
+    background: var(--amber);
+    color: var(--amber-ink);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  .statusline .file {
+    color: var(--text);
+    border-right: 1px solid var(--line);
+  }
+  .statusline .sec {
+    color: var(--blue);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .statusline .hint {
+    margin-left: auto;
+    color: var(--faint);
+  }
+  .statusline .cmd {
+    min-width: 4ch;
+    color: var(--amber);
+  }
+  .statusline .pct {
+    color: var(--text);
+    border-left: 1px solid var(--line);
+    min-width: 7ch;
+    text-align: right;
+  }
+}
+
+/* ---- buttons, tabs and the install box ---- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--amber-ink);
+  background: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  padding: 9px 16px;
+  transition:
+    background-color 140ms,
+    border-color 140ms,
+    transform 140ms var(--ease);
+}
+.btn:hover {
+  text-decoration: none;
+  background: var(--amber-hover);
+  border-color: var(--amber-hover);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn.quiet {
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--line);
+}
+.btn.quiet:hover {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+.install {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pane);
+  font-family: var(--mono);
+  text-align: left;
+  overflow: hidden;
+}
+.install .tabs {
+  display: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--code-bg);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  align-items: stretch;
+}
+.js .install .tabs {
+  display: flex;
+}
+.install .tabs button {
+  position: relative;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  font: inherit;
+  padding: 9px 16px;
+  min-height: 40px;
+  cursor: pointer;
+  transition:
+    color 140ms,
+    background-color 140ms;
+}
+.install .tabs button:hover {
+  color: var(--text);
+}
+.install .tabs button[aria-selected="true"] {
+  color: var(--text);
+  background: var(--surface);
+}
+.install .tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--amber);
+  animation: glide 180ms var(--ease) both;
+}
+@keyframes glide {
+  from {
+    opacity: 0.4;
+    transform: scaleX(0.35);
+  }
+}
+.install .tabs .soon {
+  margin-left: auto;
+  align-self: center;
+  margin-right: 14px;
+}
+.install .panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.install .panel[hidden] {
+  display: none;
+}
+.install .panel + .panel {
+  border-top: 1px solid var(--line);
+}
+.js .install .panel + .panel {
+  border-top: 0;
+}
+.install .panel pre {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.8;
+}
+.install .label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+.js .install .label {
+  display: none;
+}
+.copy {
+  display: none;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 140ms,
+    border-color 140ms;
+}
+.copy:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.js .copy {
+  display: inline-block;
+}
+
+/* ---- a shell block: a terminal block card with its header ---- */
+
+.shell {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code-bg);
+  box-shadow: var(--shadow-pane);
+  overflow: hidden;
+}
+.shell .shell-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface);
+}
+/* The cwd, after a prompt glyph; the shell as a sky chip. */
+.shell .shell-bar span:first-child::before {
+  content: "❯ ";
+  color: var(--amber);
+}
+.shell .shell-bar span:last-child {
+  padding: 0 7px;
+  font-size: 10.5px;
+  color: var(--blue);
+  background: var(--blue-wash);
+  border-radius: 4px;
+}
+.shell pre {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* ---- figures ---- */
+
+figure {
+  margin: 0;
+}
+.scroll-x {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* ---- section heads: a mono eyebrow, "01 · WHY KAPELLE ─────" ---- */
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.kicker::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.kicker b {
+  color: var(--amber);
+  font-weight: 600;
+}
+.kicker b::after {
+  content: " ·";
+  color: var(--faint);
+}
+.kicker .soon {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- home ---- */
+
+/*
+ * The background score (home page only): Beethoven's "Ode to Joy" on three
+ * piano systems. Each lies on a plane turned in 3D, near on the right and far
+ * on the left, and fades into the distance. The music slides slowly from near
+ * to far. The SVG filter #paper in index.html bends the ink and shades it, as
+ * if it were printed on a sheet you cannot see. Its noise tiles every 1600
+ * units, so the repeats join with no seam. A few loose notes rise and fade.
+ * It sits behind everything and stays faint; opaque panes and bands cover it.
+ * Under prefers-reduced-motion
+ * the score stands still and the loose notes stay hidden.
+ */
+.score {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  perspective: 1200px;
+  perspective-origin: 60% 50%;
+}
+.score .plane {
+  position: absolute;
+  right: -4vw;
+  width: 150vw;
+  height: calc(180px * var(--s));
+  overflow: hidden;
+  opacity: 0.13;
+  transform-origin: 100% 50%;
+  transform: translateZ(60px) rotateY(var(--turn)) rotateZ(var(--tilt));
+  mask-image: linear-gradient(to right, transparent 5%, #000 70%);
+  -webkit-mask-image: linear-gradient(to right, transparent 5%, #000 70%);
+}
+/* --s scales the score up, so the near side reads large. */
+.score .plane svg {
+  display: block;
+  width: calc(6400px * var(--s));
+  height: calc(180px * var(--s));
+  will-change: transform;
+  animation: score-slide 200s linear infinite;
+}
+.score .plane {
+  --s: 1.5;
+}
+.score .plane.a {
+  top: 2vh;
+  --turn: -30deg;
+  --tilt: -2deg;
+}
+.score .plane.b {
+  top: 38vh;
+  --turn: -36deg;
+  --tilt: 0deg;
+  opacity: 0.1;
+}
+.score .plane.b svg {
+  animation-duration: 240s;
+  animation-delay: -90s;
+}
+.score .plane.c {
+  top: 70vh;
+  --turn: -28deg;
+  --tilt: 2deg;
+  opacity: 0.08;
+}
+.score .plane.c svg {
+  animation-duration: 220s;
+  animation-delay: -150s;
+}
+/*
+ * .glow is a second copy of the planes, brighter and amber. A round mask
+ * shows it only near the mouse, so the notes there light up. site.js sets
+ * --mx and --my. The mask's stops follow a real light: the brightness is
+ * 1 / (1 + (d / 90px)^2) at a distance d, so it is strong at the center,
+ * drops fast, and has a long soft tail with no edge. The copy has its own
+ * perspective, the same as .score, so it lies exactly on the score below it.
+ * Both start in the same style pass, so their slides stay in step.
+ */
+.score .glow {
+  --light: radial-gradient(
+    circle 570px at var(--mx, -999px) var(--my, -999px),
+    rgb(0 0 0 / 1) 0px,
+    rgb(0 0 0 / 0.8) 45px,
+    rgb(0 0 0 / 0.5) 90px,
+    rgb(0 0 0 / 0.31) 135px,
+    rgb(0 0 0 / 0.2) 180px,
+    rgb(0 0 0 / 0.1) 270px,
+    rgb(0 0 0 / 0.06) 360px,
+    rgb(0 0 0 / 0.03) 465px,
+    rgb(0 0 0 / 0) 570px
+  );
+  position: absolute;
+  inset: 0;
+  color: var(--amber);
+  perspective: 1200px;
+  perspective-origin: 60% 50%;
+  opacity: 0;
+  transition: opacity 0.4s;
+  mask-image: var(--light);
+  -webkit-mask-image: var(--light);
+}
+.score .glow .plane {
+  opacity: 0.9;
+}
+.score.lit .glow {
+  opacity: 1;
+}
+.score .drift {
+  position: absolute;
+  color: var(--amber);
+  opacity: 0;
+  animation: score-drift 28s ease-in-out infinite;
+}
+@keyframes score-slide {
+  to {
+    transform: translate3d(calc(-1600px * var(--s)), 0, 0);
+  }
+}
+@keyframes score-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 30px, 0) rotate(-8deg);
+  }
+  25%,
+  70% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, -110px, 0) rotate(8deg);
+  }
+}
+
+.hero {
+  padding-top: 88px;
+  padding-bottom: 56px;
+}
+/* A warm sheen from the top. */
+.hero-bg {
+  position: relative;
+  isolation: isolate;
+  background: var(--sheen);
+}
+.prompt {
+  display: inline-block;
+  margin: 0 0 24px;
+  padding: 5px 12px 5px 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+}
+.prompt .ps1 {
+  color: var(--blue);
+}
+.prompt .dollar {
+  color: var(--amber);
+}
+.prompt .typed {
+  color: var(--text);
+}
+.caret {
+  display: inline-block;
+  width: 0.5ch;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: var(--amber);
+}
+.hero h1 {
+  margin: 0;
+  font-size: clamp(36px, 4vw, 60px);
+  line-height: 1.06;
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(40px, 5vw, 96px);
+  align-items: center;
+}
+.hero .lede {
+  max-width: 44ch;
+  margin: 24px 0 28px;
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.hero .lede strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.actions {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.section {
+  padding-top: 112px;
+  padding-bottom: 112px;
+}
+.section-band {
+  background: var(--band);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.section-top {
+  border-top: 1px solid var(--line);
+}
+.section h2,
+.h2 {
+  margin: 0;
+  font-size: clamp(28px, 3.6vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.section h2 + p,
+.section .tag + h2 + p {
+  margin-top: 22px;
+}
+.section p:not(.kicker) {
+  margin: 18px 0 0;
+}
+.tag {
+  margin: 0 0 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--amber);
+}
+
+/* Three panes, each with its name as a tab in the top-left corner. */
+.roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 36px;
+}
+.pane {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 18px 22px 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pane);
+  transition: border-color 140ms;
+}
+.pane:hover {
+  border-color: var(--line-strong);
+}
+.pane .title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.pane .title::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent);
+}
+.pane h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.pane p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.roles .you {
+  --c: var(--blue);
+}
+.roles .play {
+  --c: var(--purple);
+}
+.roles .part {
+  --c: var(--amber);
+}
+
+.split {
+  display: flex;
+  gap: 64px;
+  align-items: center;
+}
+.split > * {
+  flex: 1;
+  min-width: 0;
+}
+/* A bit more room for the words, so each title line fits on one line. */
+.split > :first-child {
+  flex: 1.1;
+}
+.split p:not(.kicker) {
+  font-size: 17px;
+  color: var(--muted);
+}
+.points {
+  margin: 48px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.points > div {
+  padding: 18px 20px 20px;
+  background: var(--surface);
+}
+.points > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+/* The guide's column is narrow: one point per row there. */
+.doc .points {
+  grid-template-columns: minmax(0, 1fr);
+}
+.points dt {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.points dd {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+/* What kapelle does not do: a hairline grid, each edge marked in rose. */
+.limits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 36px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.limits > div {
+  padding: 22px 24px 24px;
+  background: var(--surface);
+}
+.limits h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.limits h3::before {
+  content: "−";
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  vertical-align: 0.05em;
+  color: var(--red);
+  background: var(--red-wash);
+  border: 1px solid var(--red-line);
+  border-radius: 4px;
+}
+.limits p {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.card {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 20px 22px;
+  color: var(--text);
+}
+a.card {
+  background: var(--surface);
+  box-shadow: var(--shadow-pane);
+  transition: border-color 140ms;
+}
+a.card:hover {
+  text-decoration: none;
+  border-color: var(--amber-line);
+}
+a.card:hover .title::after {
+  transform: translateX(4px);
+}
+.card .title {
+  display: block;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+a.card .title::after {
+  content: " →";
+  display: inline-block;
+  color: var(--amber);
+  transition: transform 140ms var(--ease);
+}
+.card .text {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+/* ---- the home page's diagrams: drawn in HTML, never as pictures ---- */
+
+/* Each role has one colour, the same as in the TUI figures. */
+.c-you {
+  --c: var(--blue);
+}
+.c-po {
+  --c: var(--purple);
+}
+.c-dev {
+  --c: var(--amber);
+}
+.c-rev {
+  --c: var(--green);
+}
+.sub-line {
+  max-width: 60ch;
+  margin: 16px 0 0;
+  font-size: 17px;
+  color: var(--muted);
+}
+.fig-gap {
+  margin-top: 40px;
+}
+.chip {
+  padding: 1px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--blue);
+  background: var(--blue-wash);
+  border-radius: 4px;
+}
+.flow-bar,
+.lanes-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.flow-bar .chip,
+.lanes-bar .chip {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The loop diagram: you, the lead, three players, your checkout. */
+.flow,
+.lanes {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pane);
+  overflow: hidden;
+}
+.flow-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fnode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  min-width: 220px;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 9%, var(--surface));
+  font-size: 14px;
+}
+.fnode b {
+  color: var(--text);
+  font-weight: 600;
+}
+.fnode .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.fnode .logo {
+  width: 14px;
+  height: 14px;
+  fill: var(--text);
+  opacity: 0.8;
+}
+.fnode .h {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.fnode .sub {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.fnode .br {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 11px;
+  color: var(--c);
+}
+/* An edge: a short vertical line with its command on it. */
+.fedge {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+}
+.fedge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px dashed var(--line-strong);
+}
+.fedge::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 4px);
+  border: 4px solid transparent;
+  border-top-color: var(--line-strong);
+  border-bottom: 0;
+}
+.fedge code,
+.fedge .stop {
+  position: relative;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  color: var(--ink2);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.stop {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--amber) !important;
+  background: var(--amber-wash) !important;
+  border: 1px solid var(--amber-line) !important;
+  border-radius: 4px;
+  padding: 1px 7px;
+}
+.stop::before {
+  content: "⏸ ";
+}
+.ffan {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.ffan .fnode {
+  min-width: 0;
+  padding: 10px 8px;
+}
+/* On a wide screen the diagram runs left to right, the players stacked. */
+@media (min-width: 1200px) {
+  .flow-body {
+    flex-direction: row;
+    padding: 32px;
+  }
+  .fedge {
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 0 14px;
+  }
+  .fedge::before {
+    top: 50%;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    border-left: 0;
+    border-top: 1px dashed var(--line-strong);
+  }
+  .fedge::after {
+    top: calc(50% - 4px);
+    bottom: auto;
+    left: auto;
+    right: 0;
+    border: 4px solid transparent;
+    border-left-color: var(--line-strong);
+    border-right: 0;
+  }
+  .ffan {
+    flex: 0 0 190px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fnode {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .fedge code,
+  .fedge .stop {
+    white-space: nowrap;
+  }
+}
+
+/* The loop: six steps in a row, the two stops for you marked in amber. */
+.pipeline {
+  list-style: none;
+  margin: 40px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow-pane);
+  counter-reset: step;
+}
+.pipeline li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px 18px 18px;
+  border-top: 2px solid var(--c);
+}
+.pipeline li + li {
+  border-left: 1px solid var(--line);
+}
+.pipeline li + li::before {
+  content: "›";
+  position: absolute;
+  left: -7px;
+  top: 14px;
+  width: 13px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--faint);
+  background: var(--surface);
+}
+.pipeline .n {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+.pipeline b {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.pipeline .who {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--c);
+}
+.pipeline .out {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* A row of short facts, split by hairlines. */
+.rail {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.rail li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.rail li + li {
+  border-left: 1px solid var(--line);
+}
+.rail code,
+.agent-grid code {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.rail code {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+/* Two panes side by side, and three. */
+.two,
+.trio {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.two {
+  margin-top: 36px;
+}
+.trio {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px 24px;
+}
+.trio h3 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.trio pre {
+  min-height: 9.5em;
+}
+.shell .ok {
+  color: var(--green);
+}
+.shell .warn {
+  color: var(--amber);
+}
+
+/* A file open in an editor: tabs, line numbers, Markdown colours. */
+.editor {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pane);
+  overflow: hidden;
+}
+.editor-tabs {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+  background: var(--code-bg);
+  font-size: 12.5px;
+}
+.editor-tabs .tab {
+  position: relative;
+  padding: 7px 14px;
+  border-right: 1px solid var(--line);
+  font-family: var(--mono);
+  color: var(--muted);
+}
+.editor-tabs .tab.on {
+  color: var(--text);
+  background: var(--surface);
+}
+.editor-tabs .tab.on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--amber);
+}
+.editor-tabs .path {
+  margin-left: auto;
+  align-self: center;
+  padding: 0 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+.editor .code {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 0;
+  line-height: 1.75;
+  white-space: normal;
+  counter-reset: ln;
+}
+/* One span per line; the newlines between them collapse. */
+.editor .l {
+  display: block;
+  min-height: 1.75em;
+  padding-right: 18px;
+  white-space: pre;
+}
+.editor .l::before {
+  counter-increment: ln;
+  content: counter(ln);
+  display: inline-block;
+  width: 3.5ch;
+  margin-right: 2ch;
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+}
+.editor b {
+  font-weight: 600;
+}
+.md-h {
+  color: var(--blue);
+  font-weight: 600;
+}
+.md-t {
+  color: var(--faint);
+}
+
+/* The branches: one lane each, commits as dots, your merge as a ring. */
+.lanes {
+  padding-bottom: 8px;
+}
+.lane {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr) 15ch;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.lane .who {
+  color: var(--c);
+  font-weight: 600;
+}
+.lane code {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.track {
+  position: relative;
+  height: 14px;
+}
+.track::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  height: 2px;
+  left: var(--from, 0%);
+  right: calc(100% - var(--to, 100%));
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+}
+.track i,
+.lanes-key i {
+  position: absolute;
+  top: 2px;
+  left: calc(var(--at) - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.track i.m,
+.lanes-key i.m {
+  width: 14px;
+  height: 14px;
+  top: 0;
+  left: calc(var(--at) - 7px);
+  background: var(--surface);
+  border: 3px solid var(--amber);
+}
+.lanes-key {
+  display: flex;
+  gap: 20px;
+  padding: 10px 18px 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.lanes-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lanes-key i {
+  position: static;
+  display: inline-block;
+  --c: var(--muted);
+  box-shadow: none;
+}
+
+/* The agents, as a grid of tiles with a "tested" dot. */
+.agent-grid {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.agent-grid li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 18px 20px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--muted);
+}
+.agent-grid svg {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 10px;
+  fill: var(--text);
+}
+.agent-grid code {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.agent-grid li:not(.own) code::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  vertical-align: 0.2em;
+  border-radius: 50%;
+  background: var(--green);
+}
+.agent-grid .own {
+  background: var(--code-bg);
+}
+.agent-grid .own code {
+  color: var(--blue);
+}
+
+/* ---- the TUI figure: a still of the chat screen, in an editor window ---- */
+
+.tui {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: max(1040px, 100%);
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
+  background: #111113;
+  color: #c8c8d2;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  text-align: left;
+  color-scheme: dark;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 64px -24px rgba(0, 0, 0, 0.55),
+    0 0 0 1px var(--line);
+}
+.tui .bar {
+  position: relative;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0c0c0e;
+  color: #8e8e9a;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+}
+/* Three quiet window dots. */
+.tui .bar::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 13px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #2d2d37;
+  box-shadow:
+    16px 0 #2d2d37,
+    32px 0 #2d2d37;
+}
+.tui .replay {
+  display: none;
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  z-index: 1;
+  background: #1f1f25;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 6px;
+  color: #8e8e9a;
+  font: inherit;
+  font-size: 11.5px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.tui .replay:hover {
+  color: #ededf0;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+.js .tui .replay {
+  display: block;
+}
+.tui .body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.tui .side {
+  width: 236px;
+  flex: none;
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  background: #141417;
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+}
+.tui .side .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 2px 12px;
+}
+/* An agent takes two rows, as in the real sidebar: its mark, name and
+ * timer, then `harness · role` dim, under the name. */
+.tui .side .row.agent {
+  padding-left: 28px;
+}
+.tui .side .row.agent + .row.agent {
+  margin-top: 2px;
+}
+.tui .side .about {
+  flex-basis: 100%;
+  padding-left: calc(1ch + 8px);
+  color: #63636f;
+}
+.tui .side .star {
+  margin-left: -4px;
+  color: #c8c8d2;
+}
+/* In Fig. 01 a row is a button: it opens the room's timeline or one
+ * agent's thread. */
+.tui .side button.row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tui .side button.row:hover {
+  background: #1a1a1f;
+}
+.tui .side button.row:focus-visible {
+  outline: 1px solid #f59e0b;
+  outline-offset: -1px;
+}
+.tui .side .row.open,
+.tui .side button.row.open:hover {
+  background: #1f1f25;
+  box-shadow: inset 2px 0 #f59e0b;
+}
+/* A message outside the open thread. */
+.tui .msg.out {
+  display: none;
+}
+.tui .side .room {
+  color: #ededf0;
+  font-weight: 600;
+}
+.tui .side .r {
+  margin-left: auto;
+  color: #8e8e9a;
+  font-variant-numeric: tabular-nums;
+}
+.tui .side .head {
+  padding: 0 12px 8px;
+  color: #8e8e9a;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: flex;
+  justify-content: space-between;
+}
+.tui .side .files {
+  margin-top: auto;
+  padding: 10px 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  color: #8e8e9a;
+}
+.tui .main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tui .log {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tui .msg {
+  display: flex;
+  gap: 10px;
+  padding: 6px 14px 6px 12px;
+}
+.tui .msg::before {
+  content: "";
+  width: 2px;
+  flex: none;
+  border-radius: 1px;
+  background: var(--who, #63636f);
+}
+.tui .msg.you {
+  background: #18181c;
+}
+.tui .who {
+  color: var(--who, #c8c8d2);
+  font-weight: 600;
+}
+.tui .meta,
+.tui .tool,
+.tui .dim {
+  color: #8e8e9a;
+}
+.tui .text {
+  white-space: pre-line;
+  color: #ededf0;
+}
+.tui .q {
+  margin: 0 12px 8px;
+  border: 1px solid rgba(244, 63, 94, 0.36);
+  background: rgba(244, 63, 94, 0.06);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.tui .q .add {
+  background: rgba(34, 197, 94, 0.13);
+}
+.tui .q .del {
+  background: rgba(244, 63, 94, 0.14);
+}
+.tui .q > .add,
+.tui .q > .del {
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.tui .q .pick {
+  background: rgba(244, 63, 94, 0.2);
+  border-radius: 4px;
+  padding: 0 6px;
+}
+.tui .act {
+  padding: 1px 14px;
+  display: flex;
+  gap: 8px;
+}
+.tui .compose {
+  margin: 6px 12px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #18181c;
+  border-radius: 8px;
+  padding: 7px 12px;
+  color: #ededf0;
+}
+.tui .cursor {
+  background: #f59e0b;
+  border-radius: 1px;
+}
+.tui .where {
+  padding: 0 14px 6px;
+  color: #8e8e9a;
+}
+.tui .status {
+  padding: 4px 14px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0c0c0e;
+  color: #8e8e9a;
+  display: flex;
+  gap: 12px;
+}
+.tui .status .end {
+  margin-left: auto;
+}
+.tui .po {
+  --who: #a78bfa;
+  color: #a78bfa;
+}
+.tui .dev {
+  --who: #f59e0b;
+  color: #f59e0b;
+}
+.tui .rev {
+  --who: #4ade80;
+  color: #4ade80;
+}
+.tui .writer {
+  color: #38bdf8;
+}
+.tui .ask {
+  color: #fb7185;
+}
+.tui .room-mark {
+  color: #38bdf8;
+}
+.tui .add {
+  color: #4ade80;
+}
+.tui .del {
+  color: #fb7185;
+}
+.tui .idle {
+  color: #63636f;
+}
+/* Fig. 01's replay: site.js hides each step, then shows it in turn. */
+.tui .later {
+  display: none;
+}
+.tui .shown {
+  animation: rise 0.22s var(--ease) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+/* ---- blinking ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .caret,
+  .tui .cursor {
+    animation: blink 1060ms steps(1, end) infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---- guide ---- */
+
+.guide {
+  max-width: calc(var(--page) + 2 * var(--side));
+  margin-inline: auto;
+  padding: 0 var(--side);
+  display: flex;
+  gap: 64px;
+  align-items: flex-start;
+}
+/* The contents, drawn as an explorer rail. */
+.toc {
+  flex: 0 0 232px;
+  position: sticky;
+  top: 57px;
+  max-height: calc(100vh - 57px);
+  overflow-y: auto;
+  padding: 32px 0 48px;
+  font-size: 13.5px;
+}
+.toc p {
+  margin: 22px 0 6px;
+  padding-left: 10px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--faint);
+}
+.toc p:first-child {
+  margin-top: 0;
+}
+.toc a {
+  display: block;
+  position: relative;
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 6px;
+  line-height: 1.5;
+  transition:
+    color 140ms,
+    background-color 140ms;
+}
+.toc a:hover {
+  color: var(--text);
+  background: var(--hover);
+  text-decoration: none;
+}
+.toc a[aria-current="true"] {
+  color: var(--text);
+  font-weight: 500;
+  background: var(--raised);
+}
+.toc a[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--amber);
+}
+.doc {
+  flex: 1;
+  min-width: 0;
+  max-width: 860px;
+  padding: 48px 0 64px;
+}
+.doc h1 {
+  margin: 0;
+  font-size: clamp(34px, 4.4vw, 48px);
+}
+.doc .lede {
+  margin: 16px 0 0;
+  font-size: 18px;
+  color: var(--muted);
+}
+.doc h2 {
+  margin: 80px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 28px;
+  letter-spacing: -0.025em;
+}
+.doc h3 {
+  margin: 36px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.doc p,
+.doc ul,
+.doc ol {
+  margin: 14px 0 0;
+}
+.doc li + li {
+  margin-top: 6px;
+}
+.doc pre {
+  margin-top: 16px;
+}
+.doc .install {
+  margin-top: 16px;
+}
+.doc .install pre {
+  margin-top: 0;
+}
+.step {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  margin-right: 12px;
+  padding: 0 6px;
+  vertical-align: 0.12em;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--amber);
+  background: var(--amber-wash);
+  border: 1px solid var(--amber-line);
+  border-radius: 6px;
+}
+.note {
+  margin-top: 20px;
+  border: 1px solid var(--amber-line);
+  border-radius: 8px;
+  background: var(--amber-wash);
+  padding: 14px 18px;
+  font-size: 15px;
+}
+.note.warn {
+  border-color: var(--red-line);
+  background: var(--red-wash);
+}
+.note .kicker {
+  display: block;
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--amber);
+}
+.note .kicker::after {
+  content: none;
+}
+.note.warn .kicker {
+  color: var(--red);
+}
+.note p {
+  margin: 4px 0 0;
+  color: var(--text);
+}
+.table-box {
+  margin-top: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.doc table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.doc th,
+.doc td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.doc tr:last-child td {
+  border-bottom: 0;
+}
+.doc th {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--code-bg);
+}
+.doc td:first-child code {
+  white-space: nowrap;
+}
+.pager {
+  margin-top: 64px;
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+/* ---- 404 ---- */
+
+.lost {
+  padding: 128px 32px;
+}
+.lost .err {
+  display: inline-block;
+  margin: 0 0 24px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--red);
+  background: var(--red-wash);
+  border: 1px solid var(--red-line);
+  border-radius: 6px;
+}
+.lost h1 {
+  margin: 0;
+  font-size: clamp(36px, 5vw, 56px);
+}
+.lost .actions {
+  margin-top: 28px;
+}
+
+/* ---- narrow screens ---- */
+
+/* The TUI still is a fixed 1040px picture: shrink it to fit, like an image. */
+@media (max-width: 1100px) {
+  .tui {
+    zoom: 0.84;
+  }
+}
+@media (max-width: 900px) {
+  .tui {
+    zoom: 0.66;
+  }
+}
+/*
+ * A phone: the TUI stills drop the side panel and the 16:9 frame, and show
+ * the message pane at a size you can read. Long command lines wrap, and the
+ * info line keeps only its first words.
+ */
+@media (max-width: 700px) {
+  .tui {
+    zoom: 1;
+    width: 100%;
+    aspect-ratio: auto;
+    font-size: 11.5px;
+  }
+  .tui .side,
+  .tui .status .end {
+    display: none;
+  }
+  .tui .bar {
+    font-size: 11px;
+  }
+  .tui .body {
+    flex: none;
+  }
+  /* Fig. 01 keeps the room its last step needs, so the page does not jump. */
+  .tui[data-replay] .body {
+    min-height: 470px;
+  }
+  .tui .msg {
+    padding-right: 10px;
+  }
+  .tui .where,
+  .tui .status {
+    overflow-wrap: anywhere;
+  }
+  .shell pre,
+  .install pre,
+  .doc pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .strip .more {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .install .tabs {
+    overflow-x: auto;
+  }
+  .install .tabs .soon {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .agent-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .agent-grid .own {
+    grid-column: span 2;
+  }
+  .pipeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pipeline li::before {
+    display: none;
+  }
+  .pipeline li:nth-child(4) {
+    border-left: 0;
+  }
+  .rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rail li:nth-child(3) {
+    border-left: 0;
+  }
+  .rail li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 900px) {
+  html {
+    scroll-padding-top: 16px;
+  }
+  .agent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pipeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pipeline li:nth-child(4) {
+    border-left: 1px solid var(--line);
+  }
+  .pipeline li:nth-child(odd) {
+    border-left: 0;
+  }
+  .lane {
+    grid-template-columns: 5ch minmax(0, 1fr);
+  }
+  .lane code {
+    display: none;
+  }
+  .site-header {
+    position: static;
+  }
+  .hero-grid,
+  .roles,
+  .limits,
+  .cards,
+  .points,
+  .two,
+  .trio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 28px;
+  }
+  .nav {
+    order: 3;
+    width: 100%;
+    padding-bottom: 10px;
+    margin-left: -10px;
+  }
+  .nav a[aria-current="page"]::after {
+    bottom: -4px;
+  }
+  .guide {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .doc {
+    width: 100%;
+  }
+  .toc {
+    position: static;
+    max-height: none;
+    width: 100%;
+    flex: none;
+    padding-bottom: 0;
+    columns: 2;
+  }
+  .toc p {
+    break-after: avoid;
+  }
+}
+@media (max-width: 520px) {
+  .hero {
+    padding-top: 48px;
+  }
+  .section {
+    padding-top: 72px;
+    padding-bottom: 72px;
+  }
+  .toc {
+    columns: 1;
+  }
+}
