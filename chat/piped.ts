@@ -270,7 +270,7 @@ async function chatPiped(
   /** What the stream settled with, once it did. */
   let stream: { ended?: Ended; error?: string } | undefined;
   const take = (line: Parameters<typeof applyLine>[1]) => {
-    const e = applyLine(state, line);
+    const e = applyLine(state, line, d.person);
     if (!e) return;
     printer.show(e);
     if (
@@ -612,7 +612,7 @@ async function showArchive(
     cause ||= (err as Error).message;
   };
   for await (const line of followEvents<ChatEventLine>(connect, { onRetry })) {
-    const e = applyLine(state, line);
+    const e = applyLine(state, line, d.person);
     if (e) printer.show(e);
   }
 }

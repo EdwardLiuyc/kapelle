@@ -179,6 +179,7 @@ class DaemonSync {
           const warning = await checkVersion(fresh);
           if (checked !== this.revision) return;
           // A daemon that names nobody leaves no person from the last one.
+          // pi-lens-ignore: ts-delete-property
           delete this.d.person;
           Object.assign(this.d, fresh);
           this.onNew(warning);
@@ -585,7 +586,7 @@ export function roomSet(
     participantId: string,
     line: RoomEventLine | ChatEventLine,
   ) => {
-    const e = applyLine(r.state, line);
+    const e = applyLine(r.state, line, d.person);
     on.line(idOf(r), participantId, line, e);
     const update = line.update.sessionUpdate;
     // The header's branch, base and model are in `GET /rooms/:id`, not the

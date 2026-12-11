@@ -383,8 +383,13 @@ export async function checkVersion(
     );
   }
   const person = r.body?.person;
-  if (typeof person === "string") d.person = person;
-  else delete d.person;
+  if (typeof person === "string") {
+    d.person = person;
+  } else {
+    // Absent, not undefined: an address without this field predates 2.3.
+    // pi-lens-ignore: ts-delete-property
+    delete d.person;
+  }
   if (theirs.minor !== API_VERSION.minor) {
     return `${both}; something was added or is missing`;
   }

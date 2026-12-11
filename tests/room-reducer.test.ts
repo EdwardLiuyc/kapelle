@@ -1019,14 +1019,22 @@ test("each participant keeps its turn's start, a thinking flag, its last tool an
 function toolRoom() {
   const state = newRoomState();
   let seq = 0;
-  const send = (participantId: string, update: Record<string, unknown>) =>
-    applyLine(state, {
-      seq: ++seq,
-      at: "2026-10-10T00:00:00Z",
-      roomId: "r1",
-      participantId,
-      update: update as unknown as RoomEventLine["update"],
-    });
+  const send = (
+    participantId: string,
+    update: Record<string, unknown>,
+    me?: string,
+  ) =>
+    applyLine(
+      state,
+      {
+        seq: ++seq,
+        at: "2026-10-10T00:00:00Z",
+        roomId: "r1",
+        participantId,
+        update: update as unknown as RoomEventLine["update"],
+      },
+      me,
+    );
   for (const name of ["ann", "bob"]) {
     send(name, {
       sessionUpdate: "_client_participant_added",
@@ -1457,6 +1465,46 @@ test("a message the orchestrator sent counts as unread; the person's does not (M
   assert.deepEqual(
     [mine, queued, started].map((e) => e && fromPerson(e)),
     [true, false, false],
+  );
+});
+
+test("another person's message counts as unread; the screen's own does not (M11-9)", () => {
+  const { state, send } = toolRoom();
+  const unread = () => state.participants.get("ann")?.unread;
+  const queued = send(
+    "ann",
+    {
+      sessionUpdate: "_client_message_queued",
+      text: "b",
+      person: "Alice",
+    },
+    "Bob",
+  );
+  const started = send(
+    "ann",
+    {
+      sessionUpdate: "_client_user_message",
+      text: "b",
+      turn: 2,
+      person: "Alice",
+    },
+    "Bob",
+  );
+  assert.equal(unread(), 2);
+  const mine = send(
+    "ann",
+    {
+      sessionUpdate: "_client_user_message",
+      text: "c",
+      turn: 3,
+      person: "Bob",
+    },
+    "Bob",
+  );
+  assert.equal(unread(), 2);
+  assert.deepEqual(
+    [queued, started, mine].map((e) => e && fromPerson(e, "Bob")),
+    [false, false, true],
   );
 });
 

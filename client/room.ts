@@ -696,13 +696,15 @@ const fromHarness = (kind: string) =>
 /**
  * Applies one line. Returns the timeline entry it added or changed, or
  * `undefined` when the timeline did not change: a repeated `seq`, a roster
- * line, or an event no screen draws.
+ * line, or an event no screen draws. `me` is this screen's person, as
+ * `GET /version` named it (M11-9); absent reads as the operator.
  */
 // One switch over the event kinds is the reducer's shape.
 // pi-lens-ignore: high-complexity, high-fan-out
 export function applyLine(
   state: RoomState,
   line: RoomEventLine | ChatEventLine,
+  me?: string,
 ): Entry | undefined {
   const { seq, at: time, update: u } = line;
   const participantId =
@@ -722,7 +724,7 @@ export function applyLine(
     state.timeline.push(entry);
     if (p) {
       p.answer = undefined;
-      if (!fromPerson(entry)) p.unread += 1;
+      if (!fromPerson(entry, me)) p.unread += 1;
     }
     return entry;
   };
@@ -1109,15 +1111,18 @@ export const roster = (state: RoomState) =>
 export const nameOf = (state: RoomState, id: string) =>
   state.participants.get(id)?.name ?? id;
 
-/** The person wrote this entry: a message with no `from` (M8-1). A message
- *  the orchestrator sent counts as unread, since nobody watched it go. */
-export const fromPerson = (e: Entry) =>
-  (e.type === "user" || e.type === "queued") && e.from === undefined;
-
 /** The person the daemon's local operator token names (`core/people.ts`).
  *  A line with no `person` predates 2.3 and reads as theirs, and so does a
  *  screen whose daemon did not name its key. */
 const OPERATOR = "operator";
+
+/** This screen's person wrote this entry: a message with no `from` (M8-1)
+ *  whose key is `me`. A message the orchestrator sent, or another person's,
+ *  counts as unread. */
+export const fromPerson = (e: Entry, me?: string) =>
+  (e.type === "user" || e.type === "queued") &&
+  e.from === undefined &&
+  (e.person ?? OPERATOR) === (me ?? OPERATOR);
 
 /** Who sent a message: the participant that did (M8-1), else the person
  *  whose key sent it (M11-9), `you` when that is `me`, this screen's own. */
