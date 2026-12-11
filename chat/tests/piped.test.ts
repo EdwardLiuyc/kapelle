@@ -229,3 +229,38 @@ test("a queued sender named you keeps its name (M11-9)", (t) => {
       "  (queued for ann, from you (name)) b\n",
   );
 });
+
+test("an agent named operator is never taken for the operator (M11-9)", (t) => {
+  const state = newRoomState();
+  const printer = makePrinter(state, () => "al");
+  let out = "";
+  t.mock.method(process.stdout, "write", (s: string) => {
+    out += s;
+    return true;
+  });
+  let seq = 0;
+  const send = (participantId: string, update: Record<string, unknown>) => {
+    const e = applyLine(state, {
+      seq: ++seq,
+      at: "2026-12-11T00:00:00Z",
+      roomId: "r1",
+      participantId,
+      update: update as unknown as RoomEventLine["update"],
+    });
+    if (e) printer.show(e);
+  };
+  send("p-ann", { sessionUpdate: "_client_participant_added", name: "ann" });
+  send("p-op", {
+    sessionUpdate: "_client_participant_added",
+    name: "Operator",
+    role: "orchestrator",
+  });
+  send("p-ann", { sessionUpdate: "_client_user_message", text: "a" });
+  send("p-ann", {
+    sessionUpdate: "_client_user_message",
+    text: "b",
+    from: "p-op",
+  });
+  t.mock.restoreAll();
+  assert.equal(out, "operator → ann: a\nOperator (name) → ann: b\n");
+});

@@ -31,11 +31,13 @@ import {
   type RoomState,
   roster,
   seen,
+  senderOf,
   thread,
   touchesFiles,
 } from "../client/room.ts";
 import { createEventBus } from "../core/events.ts";
 import { newRoomId } from "../core/ids.ts";
+import { OPERATOR_NAME } from "../core/people.ts";
 import { createPermissionQueue } from "../core/permissions.ts";
 import type { Participant } from "../core/room/types.ts";
 import { roomAgent } from "../core/room/validate.ts";
@@ -1848,4 +1850,12 @@ test("a tool call touches files by its kind, a diff or a location, from any of i
   );
   assert.equal(touchesFiles(state, "bob", "e"), false, "by participant");
   assert.equal(touchesFiles(state, "ann", "nope"), false, "an unknown call");
+});
+
+test("the screens read the daemon's operator name as the daemon writes it (M11-9)", () => {
+  // `client/` cannot import `core/`, so `client/room.ts` repeats the name.
+  // This ties the two: the operator's own line must read `you` on its screen.
+  const state = newRoomState();
+  assert.equal(senderOf(state, { person: OPERATOR_NAME }, undefined), "you");
+  assert.equal(senderOf(state, {}, OPERATOR_NAME), "you");
 });

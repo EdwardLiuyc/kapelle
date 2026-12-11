@@ -1226,7 +1226,9 @@ request carried: `operator` for the local operator token, else the name
 - To tell your own lines, compare `person` with the `person` in the
   [`GET /version`](#get-version) reply. kapelle's screens show their own as `you → ana`,
   another person's as `bob → ana`, and an orchestrator's as `po → ana`. Another sender
-  named `you` shows as `you (name) → ana`, so it is never taken for the screen's own.
+  named `you` shows as `you (name) → ana`, so it is never taken for the screen's own,
+  and an agent named `operator` shows as `operator (name) → ana`, so it is never taken
+  for the operator.
 
 ## Permissions
 
