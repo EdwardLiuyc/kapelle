@@ -1128,15 +1128,18 @@ export const fromPerson = (e: Entry, me?: string) =>
   (e.type === "user" || e.type === "queued") && sentByMe(e, me);
 
 /** Who sent a message: the participant that did (M8-1), else the person
- *  whose key sent it (M11-9), `you` when that is `me`, this screen's own. */
+ *  whose key sent it (M11-9), `you` when that is `me`, this screen's own.
+ *  Another sender named `you`, in any case, reads `you (name)`, so it is
+ *  never taken for the screen's own. */
 export const senderOf = (
   state: RoomState,
   e: { from?: string; person?: string },
   me: string | undefined,
 ) => {
-  if (e.from !== undefined) return nameOf(state, e.from);
-  const who = e.person ?? OPERATOR;
-  return who === (me ?? OPERATOR) ? "you" : who;
+  if (sentByMe(e, me)) return "you";
+  const who =
+    e.from === undefined ? (e.person ?? OPERATOR) : nameOf(state, e.from);
+  return who.toLowerCase() === "you" ? `${who} (name)` : who;
 };
 
 /** A queued line's sender, or `undefined` for this screen's own message,

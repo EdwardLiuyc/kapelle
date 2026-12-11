@@ -1148,6 +1148,15 @@ test("the history names another person, and the screen's own key as you (M11-9)"
     messages(all).map((e) => historyRow(state, e, "al")),
     ["bob → po: a", "you → po: b", "operator → po: c", "po → ana: d"],
   );
+  // Another person named `you` is never the screen's own.
+  const named: Entry[] = [
+    { ...base, seq: 5, participantId: "p-po", text: "e", person: "You" },
+    { ...base, seq: 6, participantId: "p-po", text: "f", person: "al" },
+  ];
+  assert.deepEqual(
+    messages(named).map((e) => historyRow(state, e, "al")),
+    ["You (name) → po: e", "you → po: f"],
+  );
   // The operator's own screen: a line with no person is its own.
   assert.deepEqual(
     messages(all).map((e) => historyRow(state, e, "operator")),

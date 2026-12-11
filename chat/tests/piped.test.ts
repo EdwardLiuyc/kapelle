@@ -225,6 +225,7 @@ test("a queued sender named you keeps its name (M11-9)", (t) => {
   t.mock.restoreAll();
   assert.equal(
     out,
-    "  (queued for ann, from you) a\n" + "  (queued for ann, from you) b\n",
+    "  (queued for ann, from you (name)) a\n" +
+      "  (queued for ann, from you (name)) b\n",
   );
 });

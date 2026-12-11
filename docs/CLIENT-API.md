@@ -1225,7 +1225,8 @@ request carried: `operator` for the local operator token, else the name
 - The harness never reads `person`. What it gets is the same as before 2.3.
 - To tell your own lines, compare `person` with the `person` in the
   [`GET /version`](#get-version) reply. kapelle's screens show their own as `you → ana`,
-  another person's as `bob → ana`, and an orchestrator's as `po → ana`.
+  another person's as `bob → ana`, and an orchestrator's as `po → ana`. Another sender
+  named `you` shows as `you (name) → ana`, so it is never taken for the screen's own.
 
 ## Permissions
 
