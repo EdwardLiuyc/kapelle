@@ -37,6 +37,9 @@ export interface DaemonAddress {
   token: string;
   /** True when `client.json` supplied this address, not `daemon.json`. */
   fromClient: boolean;
+  /** Whose key `token` is, as `GET /version` named it (M11-9). Set by
+   *  `checkVersion`; absent before it, or from a daemon before 2.3. */
+  person?: string;
 }
 
 /** The client connection file: `$XDG_CONFIG_HOME/kapelle/client.json`. */
@@ -320,7 +323,8 @@ export class VersionRefused extends StreamClosed {}
  * non-404 refusal (with the daemon's own message), and answers a warning for
  * a different `minor`. A daemon it cannot reach throws with the address it
  * tried; an invalid bearer key throws its own error before a request. The
- * token is never part of either message.
+ * token is never part of either message. A usable reply also sets
+ * `d.person`, so the screens can tell their own lines (M11-9).
  */
 export async function checkVersion(
   d: DaemonAddress,
@@ -378,6 +382,9 @@ export async function checkVersion(
       `${both}; update the client or the daemon, then ${stopHint}`,
     );
   }
+  const person = r.body?.person;
+  if (typeof person === "string") d.person = person;
+  else delete d.person;
   if (theirs.minor !== API_VERSION.minor) {
     return `${both}; something was added or is missing`;
   }

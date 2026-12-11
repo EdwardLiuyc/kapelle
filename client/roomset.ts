@@ -178,6 +178,8 @@ class DaemonSync {
         try {
           const warning = await checkVersion(fresh);
           if (checked !== this.revision) return;
+          // A daemon that names nobody leaves no person from the last one.
+          delete this.d.person;
           Object.assign(this.d, fresh);
           this.onNew(warning);
         } catch (err) {

@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import type { ErrorCode } from "../client/contract.ts";
+import type { KeyDigest } from "../core/people.ts";
 
 const messageOf = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
@@ -72,22 +73,23 @@ export function hostAllowed(req: IncomingMessage): boolean {
   return authority !== null && LOOPBACK_HOST.test(authority);
 }
 
-/** Does the request carry a bearer token matching one of `expected`? The
- *  operator token and every current person key are compared as digests. */
-export function authorised(
+/** The person whose key the request carries as its bearer token, or
+ *  `undefined` for none of `expected` (M11-9). The operator token and every
+ *  current person key are compared as digests, each one every time. */
+export function callerOf(
   req: IncomingMessage,
-  expected: readonly Buffer[],
-): boolean {
+  expected: readonly KeyDigest[],
+): string | undefined {
   const header = req.headers.authorization;
-  if (header === undefined || !header.startsWith("Bearer ")) return false;
+  if (header === undefined || !header.startsWith("Bearer ")) return undefined;
   const token = header.slice(7);
-  if (token === "") return false;
+  if (token === "") return undefined;
   const given = digest(token);
-  let ok = false;
+  let caller: string | undefined;
   for (const want of expected) {
-    ok = timingSafeEqual(given, want) || ok;
+    if (timingSafeEqual(given, want.digest)) caller ??= want.person;
   }
-  return ok;
+  return caller;
 }
 
 export function send(res: ServerResponse, status: number, body: unknown): void {
@@ -246,5 +248,8 @@ export interface Route {
     res: ServerResponse;
     params: string[];
     query: URLSearchParams;
+    /** Whose key the request carries (M11-9): `operator` for the local
+     *  operator token. Never from the body. */
+    person: string;
   }) => Promise<void> | void;
 }

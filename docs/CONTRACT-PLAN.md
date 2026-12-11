@@ -899,7 +899,7 @@ story, and the story moves into its milestone file in `docs/stories/`.
 | K3 | Origin check | the M2-8 Host guard stays; no CORS because no browser UI | **Settled by spike** |
 | K4 | Static UI | the daemon stays API-only; `chat.ts` and the TUI own presentation | **Settled by spike** |
 | K5 | Bridge tokens | (a) one operator token; bridge local (b) a token per bridge | **Decided 2026-10-10 (#153):** (a). A bridge uses the token in `daemon.json` and runs on the daemon's machine. (b) was deferred to #255. **Amended 2026-11-29 (#482):** M11-8 implements (b); `daemon.json` keeps a separate local operator token. |
-| K6 | Per-client id | (a) none (single operator) (b) optional `clientId` on writes | **Decided 2026-09-26 (#142):** (a); (b) if an audit needs it |
+| K6 | Per-client id | (a) none (single operator) (b) optional `clientId` on writes | **Decided 2026-09-26 (#142):** (a); (b) if an audit needs it. **Re-opened and amended 2026-12-11 (M11-9, #483):** a key names a person (M11-8), so the daemon records that person, never a body field, as `person` on each message and question answer; `GET /version` names the caller. Contract 2.3. |
 
 ### Participant runtime — settled by the spike
 

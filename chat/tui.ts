@@ -723,6 +723,7 @@ function chatTui(
     view: () => view,
     setStatus: () => setStatus(),
     viewportRows: () => sidebarRows(),
+    me: () => d.person,
   });
   const side = paneParts({
     tui,
@@ -833,7 +834,7 @@ function chatTui(
     jump,
     text: (entry) => {
       const r = rooms.get(view.roomId);
-      return r ? historyRow(r.state, entry) : "";
+      return r ? historyRow(r.state, entry, d.person) : "";
     },
   });
   closeRail = rail.close;
@@ -1068,7 +1069,8 @@ function chatTui(
   };
   /** The history list (M4-4, `ctrl+r`): the messages in the view, one row
    *  each, in the side view. A row names both ends, so an order reads
-   *  `po → ana` and the person's own reads `you → ana` (#362). A pick
+   *  `po → ana`, another person's `bob → ana` and the person's own
+   *  `you → ana` (#362, M11-9). A pick
    *  scrolls the transcript to it; on a narrow screen the view hides first,
    *  so the transcript shows. It follows the view, and grows as messages
    *  are sent. */
@@ -1077,7 +1079,7 @@ function chatTui(
     return side.fill({
       title: "history",
       list: {
-        rows: () => sent().map(({ r, e }) => historyRow(r.state, e)),
+        rows: () => sent().map(({ r, e }) => historyRow(r.state, e, d.person)),
         pick: (at) => {
           const s = sent()[at];
           if (!s) return;

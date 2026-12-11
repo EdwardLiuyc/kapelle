@@ -7,10 +7,14 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.2** (M11-8, #482). The daemon accepts named person and bridge
-keys beside the local operator token. See [Bridges](#bridges).
+Contract version: **2.3** (M11-9, #483). The daemon names whose key sent each message
+and each question answer, as `person` on its line, and `GET /version` names the caller.
+See [Who sent it](#who-sent-it).
 
-Before it, 2.1: M11-6, #480. The daemon lists loop recipes and builds the orchestrator's
+Before it, 2.2: M11-8, #482. The daemon accepts named person and bridge keys beside the
+local operator token. See [Bridges](#bridges).
+
+Before that, 2.1: M11-6, #480. The daemon lists loop recipes and builds the orchestrator's
 whole first message; the client sends only the folder, recipe, task and note. See
 [Loops](#loops).
 
@@ -134,7 +138,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | --- | --- |
 | Finding the daemon (`daemon.json`) | |
 | Host check and token | Person and bridge keys are accepted beside the local operator token since 2.2 (M11-8). |
-| `GET /version` | |
+| `GET /version` | `person` since 2.3 (M11-9). |
 | `POST /repos`, `GET /repos` | |
 | `POST /runs` request body | |
 | `POST /runs` reply (`{id}`) | |
@@ -453,13 +457,18 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 2 },
-  "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"]
+  "apiVersion": { "major": 2, "minor": 3 },
+  "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"],
+  "person": "operator"
 }
 ```
 
 Call this first. See [Versions and stability](#versions-and-stability) for what to do
 with the answer.
+
+`person` is whose key the request carried: `operator` for the local operator token, or
+the person a key from `kapelle daemon key add` names. Since 2.3. A client compares it
+with a line's `person` to tell its own messages: see [Who sent it](#who-sent-it).
 
 ### Repositories
 
@@ -1150,7 +1159,7 @@ with ACP names.
 | --- | --- | --- |
 | `_client_permission_pending` | `title`, `kind` | A decision is about to be taken. It fires for every decision, also ones that need no person. |
 | `_client_permission_queued` | `id`, `title`, `kind`, `input?`, `diff?` | A decision waits for a person. Answer it with `POST /permissions/:id`. `input` is the tool's input, and `diff` what an edit would change: see [`GET /permissions`](#get-permissions). `input` since 1.6, `diff` since 1.7. |
-| `_client_permission_answered` | `id`, `allow`, `reason` | A queued decision closed. `id` is the one from `_client_permission_queued`. `reason` says why: see [Why a question closed](#why-a-question-closed). A yes here can still end as `allow: false` on the `_client_permission` after it: see that row. |
+| `_client_permission_answered` | `id`, `allow`, `reason`, `person?` | A queued decision closed. `id` is the one from `_client_permission_queued`. `reason` says why: see [Why a question closed](#why-a-question-closed). A yes here can still end as `allow: false` on the `_client_permission` after it: see that row. `person` is whose key answered, on a `client` reason only (since 2.3): see [Who sent it](#who-sent-it). |
 | `_client_permission` | `allow`, `title`, `kind`, `optionId?` | The decision was taken. `allow` is false when no option carried it, including a yes with no matching option: a yes is for one request, so it needs an `allow_once` (since 1.29). Only `auto`'s yes may take `allow_always`. |
 
 **Files and cancel:**
@@ -1179,8 +1188,8 @@ with ACP names.
 
 | `sessionUpdate` | Fields | Meaning |
 | --- | --- | --- |
-| `_client_message_queued` | `text`, `from?`, `kind?` | A message reached a busy participant and waits. `_client_user_message` follows when its turn starts. `from` and `kind` as below. |
-| `_client_user_message` | `text`, `turn`, `from?`, `kind?` | The participant's turn starts with this message. The line's `participantId` names who got it. `turn` counts that participant's turns from 1. It is absent on lines written before 1.5. `from` is the id of the participant that sent the message (since 1.11). No `from` means the person sent it. `kind` is `reply` or `copy` for a message the daemon sent (since 1.12): see [Replies and copies](#replies-and-copies). |
+| `_client_message_queued` | `text`, `from?`, `kind?`, `person?` | A message reached a busy participant and waits. `_client_user_message` follows when its turn starts. `from`, `kind` and `person` as below. |
+| `_client_user_message` | `text`, `turn`, `from?`, `kind?`, `person?` | The participant's turn starts with this message. The line's `participantId` names who got it. `turn` counts that participant's turns from 1. It is absent on lines written before 1.5. `from` is the id of the participant that sent the message (since 1.11). No `from` means the person sent it. `kind` is `reply` or `copy` for a message the daemon sent (since 1.12): see [Replies and copies](#replies-and-copies). `person` is whose key sent the request (since 2.3): see [Who sent it](#who-sent-it). |
 | `_client_turn_ended` | `stopReason?`, `error?` | The harness finished its answer, and the next queued message starts. `error` means the turn failed. |
 | `_client_queue_cleared` | `count` | `count` queued messages were dropped and never sent: the turn was cancelled, the participant was removed, its harness exited, or the room was dismissed. |
 | `_client_turn_cap_reached` | none | The orchestrator's next worker message was refused at the room's cap (since 1.19). The line's `participantId` names its target; the message gets no queued or turn-start line. The TUI rings its bell. |
@@ -1199,6 +1208,23 @@ participant. A `_client_message_queued` with no `_client_user_message` after it 
 dropped: by `_client_queue_cleared`, or by a daemon restart, which loses the queue.
 
 Ignore a `_client_*` name that you do not know. New ones can appear.
+
+### Who sent it
+
+Since 2.3 (M11-9). The daemon writes `person` on each `_client_message_queued` and
+`_client_user_message` that a request sent, in a room or a chat, and on the
+`_client_permission_answered` of a person's answer. It is the person whose key the
+request carried: `operator` for the local operator token, else the name
+`kapelle daemon person add` gave. The daemon takes it from the key, never from the body.
+
+- `person` and `from` are two things. `from` is the participant that sent a message, as
+  before. `person` is whose key sent the request. An orchestrator's message has both.
+- A reply or a copy the daemon sent has no `person`, and nor does a line written before
+  2.3. Read a line with no `person` as the operator's.
+- The harness never reads `person`. What it gets is the same as before 2.3.
+- To tell your own lines, compare `person` with the `person` in the
+  [`GET /version`](#get-version) reply. kapelle's screens show their own as `you → ana`,
+  another person's as `bob → ana`, and an orchestrator's as `po → ana`.
 
 ## Permissions
 
@@ -1839,9 +1865,10 @@ One message to one participant. The daemon never reads the text. A client turns 
 
 - No `from` means the person sent it.
 - `from` must be the id of the participant whose `role` is `orchestrator`, and not the
-  target. Every accepted operator or person key is trusted the same way for now, so the
-  daemon trusts `from` as it trusts the rest of the body. It is information, not a
-  control; M11-9 adds the person's name from the key.
+  target. It names the participant that sent the message, not the person. The daemon
+  records the person from the key, never from the body: see
+  [Who sent it](#who-sent-it). A body with a `person` field gets `400`, as any unknown
+  field does.
 - With `from`, the harness gets one extra first line, `[from <name>]`, with the sender's
   name at that time. The log's `text` does not have that line, and `from` is on its
   `_client_message_queued` and `_client_user_message`.

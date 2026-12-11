@@ -309,6 +309,22 @@ test("the same version passes silently, with the token sent", async (t) => {
   );
 });
 
+test("the version check keeps whose key the daemon named, and clears it (M11-9)", async (t) => {
+  const d = await fake(t, (res) =>
+    json(res, 200, {
+      apiVersion: API_VERSION,
+      capabilities: [],
+      person: "Alice",
+    }),
+  );
+  await checkVersion(d);
+  assert.equal(d.person, "Alice");
+  const old = await fake(t, version(API_VERSION.major, API_VERSION.minor));
+  Object.assign(old, { person: "Alice" });
+  await checkVersion(old);
+  assert.equal(old.person, undefined, "a daemon that names nobody");
+});
+
 test("request keeps the caller's headers in every form fetch takes", async (t) => {
   const d = await fake(t, (res) => res.end());
   for (const headers of [

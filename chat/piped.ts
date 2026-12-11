@@ -51,6 +51,7 @@ import {
   nameOf,
   newChatState,
   newRoomState,
+  otherSender,
   printable,
   type RoomState,
   senderOf,
@@ -80,8 +81,9 @@ import {
 /** Prints the reducer's entries as a conversation, for a piped stdin. An
  *  answer that grows prints only its new text. A participant's name comes
  *  before its first line, tool calls included, since someone else's, as on
- *  the screen. */
-function makePrinter(state: RoomState) {
+ *  the screen. `me` is whose key this screen uses (M11-9), read at each
+ *  line, as a restart can change it. */
+function makePrinter(state: RoomState, me: () => string | undefined) {
   let atLineStart = true;
   let last: Entry | undefined;
   /** The participant whose name was printed last; unset after the
@@ -105,15 +107,17 @@ function makePrinter(state: RoomState) {
         case "user":
           speaker = undefined;
           line(
-            `${senderOf(state, e.from)} → ${nameOf(state, e.participantId)}: ${e.text}`,
+            `${senderOf(state, e, me())} → ${nameOf(state, e.participantId)}: ${e.text}`,
           );
           break;
-        case "queued":
+        case "queued": {
+          const who = otherSender(state, e, me());
           line(
             `  (queued for ${nameOf(state, e.participantId)}` +
-              `${e.from ? `, from ${senderOf(state, e.from)}` : ""}) ${e.text}`,
+              `${who ? `, from ${who}` : ""}) ${e.text}`,
           );
           break;
+        }
         case "queue_cleared":
           line(`! ${e.count} queued message(s) dropped, unsent`);
           break;
@@ -220,7 +224,7 @@ async function chatPiped(
   }
 
   const state = chat ? newChatState(chat.agent.id) : newRoomState();
-  const printer = makePrinter(state);
+  const printer = makePrinter(state, () => d.person);
   /** The chat's agent's name now: a rename on the stream, else the DTO's. */
   const agentName = (c: ChatDto) =>
     state.participants.get(c.agent.id)?.name ?? c.agent.name;
@@ -586,7 +590,7 @@ async function showArchive(
   for (const { text } of archived.notices) console.log(`! ${printable(text)}`);
   // A chat line names no participant, so any id keys its one agent.
   const state = newChatState(archived.id);
-  const printer = makePrinter(state);
+  const printer = makePrinter(state, () => d.person);
   let opened = false;
   /** What cut the stream, for the error. */
   let cause = "";

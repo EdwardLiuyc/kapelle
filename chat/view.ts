@@ -157,9 +157,14 @@ export const messages = (entries: readonly Entry[]): Message[] =>
   entries.filter(isMessage);
 
 /** One history row: both ends of the message, then its text on one line
- *  (#362). The person's own reads `you → ana`, an order `po → ana`. */
-export const historyRow = (state: RoomState, e: Message) =>
-  `${senderOf(state, e.from)} → ${nameOf(state, e.participantId)}: ${printable(
+ *  (#362). The person's own reads `you → ana`, another person's
+ *  `bob → ana`, an order `po → ana`. `me` is `senderOf`'s. */
+export const historyRow = (
+  state: RoomState,
+  e: Message,
+  me: string | undefined,
+) =>
+  `${senderOf(state, e, me)} → ${nameOf(state, e.participantId)}: ${printable(
     e.text,
   )
     .replace(/\s+/g, " ")

@@ -15,7 +15,8 @@
  * the queue, then cancels the live turn; the session stays (S5a). A dropped
  * message is never sent, and `_client_queue_cleared` says how many. A
  * message may name the participant that sent it (M8-1); the harness then
- * reads `[from <name>]` first, and the log records the sender's id.
+ * reads `[from <name>]` first, and the log records the sender's id. The log
+ * also records the person whose key sent it (M11-9); the harness does not.
  *
  * **A fast-forward counts as busy** (M6-11a), so a message sent during it
  * queues behind it.
@@ -30,6 +31,7 @@ export interface Message {
   text: string;
   from?: Sender;
   kind?: MessageKind;
+  person?: string;
 }
 
 /** The turns of one participant. */
@@ -120,7 +122,7 @@ export function createTurns({
       if (!busy()) return start(message);
       // A reply or a copy is never refused (M8-2): a dropped one would leave
       // the loop waiting on nothing. Each comes from one finished turn.
-      const { text, from, kind } = message;
+      const { text, from, kind, person } = message;
       if (!kind && waiting.length >= QUEUE_BOUND) {
         throw new RoomRefusal(
           "queue_full",
@@ -135,10 +137,11 @@ export function createTurns({
           text,
           ...(from && { from: from.id }),
           ...(kind && { kind }),
+          ...(person && { person }),
         },
       });
       return new Promise<void>((done) =>
-        waiting.push({ text, from, kind, done }),
+        waiting.push({ text, from, kind, person, done }),
       );
     },
     drop,

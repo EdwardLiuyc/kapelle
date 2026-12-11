@@ -1123,8 +1123,35 @@ test("the history lists the messages someone meant to send, both ends named (#36
     { ...base, seq: 6, participantId: "p-ana", type: "answer", text: "fixed" },
   ];
   assert.deepEqual(
-    messages(all).map((e) => historyRow(state, e)),
+    messages(all).map((e) => historyRow(state, e, undefined)),
     ["you → po: ask ana to fix the login bug", "po → ana: fix the login bug"],
+  );
+});
+
+test("the history names another person, and the screen's own key as you (M11-9)", () => {
+  const state = room(["po", "ana"]);
+  const base = { at: "2026-12-11T09:00:00Z", type: "user" } as const;
+  const all: Entry[] = [
+    { ...base, seq: 1, participantId: "p-po", text: "a", person: "bob" },
+    { ...base, seq: 2, participantId: "p-po", text: "b", person: "al" },
+    { ...base, seq: 3, participantId: "p-po", text: "c" },
+    {
+      ...base,
+      seq: 4,
+      participantId: "p-ana",
+      text: "d",
+      from: "p-po",
+      person: "bob",
+    },
+  ];
+  assert.deepEqual(
+    messages(all).map((e) => historyRow(state, e, "al")),
+    ["bob → po: a", "you → po: b", "operator → po: c", "po → ana: d"],
+  );
+  // The operator's own screen: a line with no person is its own.
+  assert.deepEqual(
+    messages(all).map((e) => historyRow(state, e, "operator")),
+    ["bob → po: a", "al → po: b", "you → po: c", "po → ana: d"],
   );
 });
 

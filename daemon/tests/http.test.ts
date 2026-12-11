@@ -24,7 +24,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 
 import {
-  authorised,
+  callerOf,
   digest,
   existingDir,
   hostAllowed,
@@ -92,36 +92,39 @@ test("hostAllowed reads an absolute-form target over the Host line", () => {
   assert.equal(hostAllowed(loop), true);
 });
 
-test("authorised accepts any exact bearer token in the current set", () => {
-  const expected = [digest("s3cret"), digest("second-key")];
+test("callerOf names the person whose bearer token is in the current set", () => {
+  const expected = [
+    { person: "operator", digest: digest("s3cret") },
+    { person: "Alice", digest: digest("second-key") },
+  ];
   const with_ = (auth?: string) =>
-    authorised(
+    callerOf(
       fakeReq("/", auth === undefined ? [] : [["Authorization", auth]]),
       expected,
     );
-  assert.equal(with_("Bearer s3cret"), true);
-  assert.equal(with_("Bearer second-key"), true);
-  assert.equal(with_("Bearer s3cre"), false);
-  assert.equal(with_("bearer s3cret"), false);
-  assert.equal(with_("s3cret"), false);
-  assert.equal(with_(), false);
+  assert.equal(with_("Bearer s3cret"), "operator");
+  assert.equal(with_("Bearer second-key"), "Alice");
+  assert.equal(with_("Bearer s3cre"), undefined);
+  assert.equal(with_("bearer s3cret"), undefined);
+  assert.equal(with_("s3cret"), undefined);
+  assert.equal(with_(), undefined);
 
   // A hand-edited people file could hold the digest of the empty string. A
   // missing or empty bearer token still must not become a valid key.
-  const empty = [digest("")];
+  const empty = [{ person: "Mallory", digest: digest("") }];
   assert.equal(
-    authorised(fakeReq("/"), empty),
-    false,
+    callerOf(fakeReq("/"), empty),
+    undefined,
     "no Authorization header",
   );
   assert.equal(
-    authorised(fakeReq("/", [["Authorization", "Bearer"]]), empty),
-    false,
+    callerOf(fakeReq("/", [["Authorization", "Bearer"]]), empty),
+    undefined,
     "a bearer scheme with no space",
   );
   assert.equal(
-    authorised(fakeReq("/", [["Authorization", "Bearer "]]), empty),
-    false,
+    callerOf(fakeReq("/", [["Authorization", "Bearer "]]), empty),
+    undefined,
     "an empty bearer token",
   );
 });

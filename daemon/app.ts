@@ -38,7 +38,8 @@
  * line — `cmd`, or any harness under `auto`. `daemon/main.ts` makes the
  * operator token and publishes it; this file checks its digest first, then
  * reads person-key digests from `core/people.ts`, so a cancelled key stops
- * working without a restart.
+ * working without a restart. The key that passes names the caller, and every
+ * row gets that name as `person` (M11-9); a body never names it.
  *
  * **A `Host` outside loopback is refused before the token is read** (M2-8,
  * #38), which closes DNS rebinding — an attacker page gaining same-origin
@@ -59,11 +60,11 @@ import {
   type ErrorReply,
   type VersionReply,
 } from "../client/contract.ts";
-import { personKeyDigests } from "../core/people.ts";
+import { OPERATOR_NAME, personKeyDigests } from "../core/people.ts";
 import { createPermissionQueue } from "../core/permissions.ts";
 import { createChildren } from "./children.ts";
 import {
-  authorised,
+  callerOf,
   hostAllowed,
   Refusal,
   type Route,
@@ -139,10 +140,11 @@ export function createDaemonApp(deps: DaemonDeps) {
     {
       method: "GET",
       pattern: /^\/version$/,
-      handler: ({ res }) =>
+      handler: ({ res, person }) =>
         send(res, 200, {
           apiVersion: API_VERSION,
           capabilities: [...CAPABILITIES],
+          person,
         } satisfies VersionReply),
     },
     ...repoRoutes(repos),
@@ -160,14 +162,14 @@ export function createDaemonApp(deps: DaemonDeps) {
       throw refusal(403, "host_not_allowed", "host not allowed");
     }
     // The local operator takes the fast path and never reads the key file.
-    if (!authorised(req, [deps.expected])) {
-      // ponytail: every non-operator request re-reads and re-parses the file.
-      // A few local keys keep that cheap; cache on (ino, mtimeMs, size) if the
-      // key count or request rate grows.
-      const personKeys = personKeyDigests(deps.peopleFile);
-      if (!authorised(req, personKeys)) {
-        throw refusal(401, "unauthorized", "missing, wrong or cancelled token");
-      }
+    // ponytail: every non-operator request re-reads and re-parses the file.
+    // A few local keys keep that cheap; cache on (ino, mtimeMs, size) if the
+    // key count or request rate grows.
+    const person =
+      callerOf(req, [{ person: OPERATOR_NAME, digest: deps.expected }]) ??
+      callerOf(req, personKeyDigests(deps.peopleFile));
+    if (person === undefined) {
+      throw refusal(401, "unauthorized", "missing, wrong or cancelled token");
     }
     const { pathname, searchParams } = new URL(
       req.url ?? "/",
@@ -181,6 +183,7 @@ export function createDaemonApp(deps: DaemonDeps) {
           res,
           params: match.slice(1),
           query: searchParams,
+          person,
         });
         return;
       }

@@ -442,7 +442,7 @@ type Line = (update: Record<string, unknown>, participantId?: string) => void;
 
 /** ana's turn: a thought, an answer and a tool call, drawn in r1's
  *  timeline. `more` adds lines after it. */
-function look(more?: (line: Line) => void) {
+function look(more?: (line: Line) => void, me?: string) {
   const state = newRoomState();
   let seq = 0;
   const line = (update: Record<string, unknown>, participantId = "p-ana") =>
@@ -480,6 +480,7 @@ function look(more?: (line: Line) => void) {
     view: () => ({ roomId: "r1" }),
     setStatus() {},
     viewportRows: FULL_TRANSCRIPT,
+    me: () => me,
   });
   parts.redraw();
   return parts.transcript.render(80);
@@ -543,6 +544,39 @@ test("a message from the orchestrator reads po → ana, live and queued (M8-1)",
   assert.ok(plain.includes("▎ po → ana"), plain.join("\n"));
   assert.ok(
     plain.some((l) => l.includes("queued for ana from po: go")),
+    plain.join("\n"),
+  );
+});
+
+test("another person's message reads bob → ana, and the screen's own reads you (M11-9)", () => {
+  const rows = look((line) => {
+    line({ sessionUpdate: "_client_message_queued", text: "a", person: "bob" });
+    line({ sessionUpdate: "_client_message_queued", text: "b", person: "al" });
+    line({
+      sessionUpdate: "_client_user_message",
+      text: "a",
+      turn: 2,
+      person: "bob",
+    });
+    line({
+      sessionUpdate: "_client_user_message",
+      text: "b",
+      turn: 3,
+      person: "al",
+    });
+  }, "al");
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR codes
+  const plain = rows.map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trimEnd());
+  // The first line has no person: written before 2.3, so the operator's.
+  assert.ok(plain.includes("▎ operator → ana"), plain.join("\n"));
+  assert.ok(plain.includes("▎ bob → ana"), plain.join("\n"));
+  assert.ok(plain.includes("▎ you → ana"), plain.join("\n"));
+  assert.ok(
+    plain.some((l) => l.includes("queued for ana from bob: a")),
+    plain.join("\n"),
+  );
+  assert.ok(
+    plain.some((l) => l.endsWith("queued for ana: b")),
     plain.join("\n"),
   );
 });

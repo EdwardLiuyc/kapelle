@@ -38,7 +38,15 @@ interface PeopleFile {
   people: Person[];
 }
 
-const OPERATOR_NAME = "operator";
+/** One accepted key's digest and the person it names. */
+export interface KeyDigest {
+  person: string;
+  digest: Buffer;
+}
+
+/** The person the local operator token names. No person file entry can take
+ *  it, so a line that says `operator` came from that token. */
+export const OPERATOR_NAME = "operator";
 const KEY_ID = /^k-[0-9a-f]{16}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -293,12 +301,16 @@ export function cancelPersonKey(
   throw new Error(`key ${JSON.stringify(id)} does not exist.`);
 }
 
-/** Digests accepted from people keys. An unreadable or unsafe file contributes
- *  no keys, so it cannot accidentally authenticate anyone. */
-export function personKeyDigests(file = peopleFile()): Buffer[] {
+/** Digests accepted from people keys, each with its person's name, which the
+ *  daemon records on what the key does (M11-9). An unreadable or unsafe file
+ *  contributes no keys, so it cannot accidentally authenticate anyone. */
+export function personKeyDigests(file = peopleFile()): KeyDigest[] {
   try {
     return readPeople(file).people.flatMap((person) =>
-      person.keys.map((key) => Buffer.from(key.sha256, "hex")),
+      person.keys.map((key) => ({
+        person: person.name,
+        digest: Buffer.from(key.sha256, "hex"),
+      })),
     );
   } catch {
     return [];

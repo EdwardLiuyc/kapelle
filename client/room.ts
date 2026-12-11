@@ -79,8 +79,15 @@ export type Entry = {
       turn?: number;
       from?: string;
       kind?: MessageKind;
+      person?: string;
     }
-  | { type: "queued"; text: string; from?: string; kind?: MessageKind }
+  | {
+      type: "queued";
+      text: string;
+      from?: string;
+      kind?: MessageKind;
+      person?: string;
+    }
   | { type: "queue_cleared"; count: number }
   | { type: "answer"; text: string }
   /** One tool call. Its `tool_call_update`s change it in place (#240).
@@ -802,6 +809,7 @@ export function applyLine(
         ...(u.turn !== undefined && { turn: u.turn }),
         ...(u.from !== undefined && { from: u.from }),
         ...(u.kind !== undefined && { kind: u.kind }),
+        ...(u.person !== undefined && { person: u.person }),
       });
     }
     case "_client_message_queued": {
@@ -813,6 +821,7 @@ export function applyLine(
         text,
         ...(u.from !== undefined && { from: u.from }),
         ...(u.kind !== undefined && { kind: u.kind }),
+        ...(u.person !== undefined && { person: u.person }),
       });
     }
     case "_client_queue_cleared":
@@ -1105,9 +1114,33 @@ export const nameOf = (state: RoomState, id: string) =>
 export const fromPerson = (e: Entry) =>
   (e.type === "user" || e.type === "queued") && e.from === undefined;
 
-/** Who sent a message: `you`, or the participant that did (M8-1). */
-export const senderOf = (state: RoomState, from: string | undefined) =>
-  from === undefined ? "you" : nameOf(state, from);
+/** The person the daemon's local operator token names (`core/people.ts`).
+ *  A line with no `person` predates 2.3 and reads as theirs, and so does a
+ *  screen whose daemon did not name its key. */
+const OPERATOR = "operator";
+
+/** Who sent a message: the participant that did (M8-1), else the person
+ *  whose key sent it (M11-9), `you` when that is `me`, this screen's own. */
+export const senderOf = (
+  state: RoomState,
+  e: { from?: string; person?: string },
+  me: string | undefined,
+) => {
+  if (e.from !== undefined) return nameOf(state, e.from);
+  const who = e.person ?? OPERATOR;
+  return who === (me ?? OPERATOR) ? "you" : who;
+};
+
+/** A queued line's sender, or `undefined` for this screen's own message,
+ *  which needs no name. */
+export const otherSender = (
+  state: RoomState,
+  e: { from?: string; person?: string },
+  me: string | undefined,
+) => {
+  const who = senderOf(state, e, me);
+  return e.from === undefined && who === "you" ? undefined : who;
+};
 
 /** The person looked at this participant's thread. An open question still
  *  needs attention after this; only its answer clears it. */
