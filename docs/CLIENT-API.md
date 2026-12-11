@@ -1220,7 +1220,8 @@ request carried: `operator` for the local operator token, else the name
 - `person` and `from` are two things. `from` is the participant that sent a message, as
   before. `person` is whose key sent the request. An orchestrator's message has both.
 - A reply or a copy the daemon sent has no `person`, and nor does a line written before
-  2.3. Read a line with no `person` as the operator's.
+  2.3. When a line has no `from`, read a missing `person` as the operator's. With `from`,
+  the participant stays the sender.
 - The harness never reads `person`. What it gets is the same as before 2.3.
 - To tell your own lines, compare `person` with the `person` in the
   [`GET /version`](#get-version) reply. kapelle's screens show their own as `you → ana`,
@@ -1865,10 +1866,11 @@ One message to one participant. The daemon never reads the text. A client turns 
 
 - No `from` means the person sent it.
 - `from` must be the id of the participant whose `role` is `orchestrator`, and not the
-  target. It names the participant that sent the message, not the person. The daemon
-  records the person from the key, never from the body: see
-  [Who sent it](#who-sent-it). A body with a `person` field gets `400`, as any unknown
-  field does.
+  target. It names the participant that sent the message, not the person. It is
+  asserted by the request, not derived from the key: any accepted operator or person
+  key can set it, subject only to these checks. The daemon records the person from the
+  key, never from the body: see [Who sent it](#who-sent-it). A body with a `person`
+  field gets `400`, as any unknown field does.
 - With `from`, the harness gets one extra first line, `[from <name>]`, with the sender's
   name at that time. The log's `text` does not have that line, and `from` is on its
   `_client_message_queued` and `_client_user_message`.

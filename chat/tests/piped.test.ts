@@ -190,3 +190,41 @@ test("a message names another person, and the screen's own key as you (M11-9)", 
       "you → ann: b\n",
   );
 });
+
+test("a queued sender named you keeps its name (M11-9)", (t) => {
+  const state = newRoomState();
+  const printer = makePrinter(state, () => "al");
+  let out = "";
+  t.mock.method(process.stdout, "write", (s: string) => {
+    out += s;
+    return true;
+  });
+  let seq = 0;
+  const send = (participantId: string, update: Record<string, unknown>) => {
+    const e = applyLine(state, {
+      seq: ++seq,
+      at: "2026-12-11T00:00:00Z",
+      roomId: "r1",
+      participantId,
+      update: update as unknown as RoomEventLine["update"],
+    });
+    if (e) printer.show(e);
+  };
+  send("p-ann", { sessionUpdate: "_client_participant_added", name: "ann" });
+  send("p-you", { sessionUpdate: "_client_participant_added", name: "you" });
+  send("p-ann", {
+    sessionUpdate: "_client_message_queued",
+    text: "a",
+    from: "p-you",
+  });
+  send("p-ann", {
+    sessionUpdate: "_client_message_queued",
+    text: "b",
+    person: "you",
+  });
+  t.mock.restoreAll();
+  assert.equal(
+    out,
+    "  (queued for ann, from you) a\n" + "  (queued for ann, from you) b\n",
+  );
+});

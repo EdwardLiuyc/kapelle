@@ -64,9 +64,10 @@ type Mode = "ask" | "safe" | "auto";
 /** One thing the timeline shows, in the order it first appeared. An answer
  *  grows in place while its chunks arrive, and a permission question gets
  *  its answer in place. A message's `from` is the id of the participant
- *  that sent it; none is the person (M8-1). A message's `kind` says the
- *  daemon wrote it at the end of a turn (M8-2); none means someone meant to
- *  send it, which is what the history list shows (#362). */
+ *  that sent it; none means a person sent it, and `person` names their key
+ *  (M8-1, M11-9). A message's `kind` says the daemon wrote it at the end of
+ *  a turn (M8-2); none means someone meant to send it, which is what the
+ *  history list shows (#362). */
 export type Entry = {
   seq: number;
   participantId: string;
@@ -1112,17 +1113,19 @@ export const nameOf = (state: RoomState, id: string) =>
   state.participants.get(id)?.name ?? id;
 
 /** The person the daemon's local operator token names (`core/people.ts`).
- *  A line with no `person` predates 2.3 and reads as theirs, and so does a
- *  screen whose daemon did not name its key. */
+ *  A message with no `from` and no `person` predates 2.3 and reads as theirs,
+ *  and so does a screen whose daemon did not name its key. */
 const OPERATOR = "operator";
+
+/** The entry has no participant sender and its key is this screen's person. */
+const sentByMe = (e: { from?: string; person?: string }, me?: string) =>
+  e.from === undefined && (e.person ?? OPERATOR) === (me ?? OPERATOR);
 
 /** This screen's person wrote this entry: a message with no `from` (M8-1)
  *  whose key is `me`. A message the orchestrator sent, or another person's,
  *  counts as unread. */
 export const fromPerson = (e: Entry, me?: string) =>
-  (e.type === "user" || e.type === "queued") &&
-  e.from === undefined &&
-  (e.person ?? OPERATOR) === (me ?? OPERATOR);
+  (e.type === "user" || e.type === "queued") && sentByMe(e, me);
 
 /** Who sent a message: the participant that did (M8-1), else the person
  *  whose key sent it (M11-9), `you` when that is `me`, this screen's own. */
@@ -1142,10 +1145,7 @@ export const otherSender = (
   state: RoomState,
   e: { from?: string; person?: string },
   me: string | undefined,
-) => {
-  const who = senderOf(state, e, me);
-  return e.from === undefined && who === "you" ? undefined : who;
-};
+) => (sentByMe(e, me) ? undefined : senderOf(state, e, me));
 
 /** The person looked at this participant's thread. An open question still
  *  needs attention after this; only its answer clears it. */
