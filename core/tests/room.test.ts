@@ -2858,6 +2858,24 @@ test("a cancel drops the kept text: the reply is its first line only", async (t)
   ]);
 });
 
+test("a daemon reply or a copy carries no person (M11-9)", async (t) => {
+  const { po, dev, of, settled } = await loopRoom(t, "remember");
+  await dev.send("a", po, { person: "Alice" });
+  await settled();
+  await dev.send("hi", undefined, { person: "Alice" });
+  await settled();
+  const made = of(po, "_client_user_message").map(
+    (e) => e.update as ClientUserMessageEvent,
+  );
+  assert.deepEqual(
+    made.map((u) => [u.kind, u.person]),
+    [
+      ["reply", undefined],
+      ["copy", undefined],
+    ],
+  );
+});
+
 test("a person's cancel of a worker's turn says so in the copy too (#377)", async (t) => {
   const { po, dev, of, told, settled } = await loopRoom(t, "half");
   const order = dev.send("go", po);

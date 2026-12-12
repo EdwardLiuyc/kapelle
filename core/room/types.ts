@@ -189,8 +189,15 @@ export interface Participant {
    *
    * `kind` is only the room's own: a reply or a copy (M8-2). It replaces
    * the `[from <name>]` line, and `QUEUE_BOUND` does not apply to it.
+   *
+   * `person` names whose key sent the request (M11-9). The log records it;
+   * the harness never reads it.
    */
-  send(text: string, from?: Sender, kind?: MessageKind): Promise<void>;
+  send(
+    text: string,
+    from?: Sender,
+    opts?: { kind?: MessageKind; person?: string },
+  ): Promise<void>;
   /** Drops the queue, then asks the harness to end the live prompt. The
    *  session stays (S5a). False when no prompt is live: before it starts, or
    *  after it has settled even if the checkout read still runs. */
@@ -315,7 +322,7 @@ export interface Room {
   retitle(title: string): void;
   /** Sends an orchestrator's worker message, or refuses it at the room cap.
    *  An accepted message counts once, whether it starts or waits. */
-  send(id: string, text: string, from: Sender): Promise<void>;
+  send(id: string, text: string, from: Sender, person?: string): Promise<void>;
   /** Raises the room's cap. `touch` saves it. */
   raiseTurnCap(turnCap: number): void;
   /** Cancels the participant's turn, stops its harness and releases its

@@ -16,6 +16,7 @@
  *
  * Every settle path emits `_client_permission_answered` with the entry's id
  * and why it closed (M5-4, #136), and the entry stays readable through `get`.
+ * A person's answer also names whose key gave it (M11-9).
  * The run's signal names the reason for its abort — `"cancel"` or
  * `"run_end"`, passed to `abort()` by `daemon/routes/runs.ts` — and anything
  * else reads as `cancel`.
@@ -148,7 +149,11 @@ export function createPermissionQueue(timeoutMs: number) {
     string,
     {
       decision: PendingDecision;
-      settle: (allow: boolean, reason: PermissionReason) => void;
+      settle: (
+        allow: boolean,
+        reason: PermissionReason,
+        person?: string,
+      ) => void;
     }
   >();
   // ponytail: every settled decision is kept for the daemon's lifetime, so a
@@ -220,7 +225,11 @@ export function createPermissionQueue(timeoutMs: number) {
       ...(diff && { diff }),
     };
     return new Promise<boolean>((resolve) => {
-      const settle = (allow: boolean, reason: PermissionReason) => {
+      const settle = (
+        allow: boolean,
+        reason: PermissionReason,
+        person?: string,
+      ) => {
         // Once only, whoever calls: an answer, the timer, an abort, the end
         // of a task or a mode change.
         if (!pending.has(id)) return;
@@ -244,6 +253,7 @@ export function createPermissionQueue(timeoutMs: number) {
             id,
             allow,
             reason,
+            ...(person && { person }),
           },
         });
         resolve(allow);
@@ -330,10 +340,11 @@ export function createPermissionQueue(timeoutMs: number) {
       return pending.get(id)?.decision ?? settled.get(id);
     },
 
-    answer(id: string, allow: boolean): AnswerResult {
+    /** `person` is whose key answered (M11-9), for the log line. */
+    answer(id: string, allow: boolean, person?: string): AnswerResult {
       const entry = pending.get(id);
       if (entry) {
-        entry.settle(allow, "client");
+        entry.settle(allow, "client", person);
         return "ok";
       }
       return settled.has(id) ? "settled" : "unknown";

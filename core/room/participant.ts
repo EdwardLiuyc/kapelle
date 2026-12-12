@@ -760,7 +760,7 @@ export function createParticipant({
   };
 
   const begin = (
-    { text, from, kind }: Message,
+    { text, from, kind, person }: Message,
     ended: () => void,
   ): Promise<void> => {
     turns += 1;
@@ -780,6 +780,7 @@ export function createParticipant({
         turn: turns,
         ...(from && { from: from.id }),
         ...(kind && { kind }),
+        ...(person && { person }),
       },
     });
     const watch = watchdog.watch(id, limits);
@@ -1084,7 +1085,7 @@ export function createParticipant({
     get orderedBy() {
       return orderedBy;
     },
-    send(text, sender, kind) {
+    send(text, sender, { kind, person } = {}) {
       if (ownerStopped()) {
         throw new RoomRefusal("room_dismissed", stoppedMessage);
       }
@@ -1095,7 +1096,7 @@ export function createParticipant({
       // harness reads. A screen names `from` by the roster, so it shows the
       // new name: the id is what lasts.
       const from = sender && { id: sender.id, name: sender.name };
-      return queue.send({ text, from, kind });
+      return queue.send({ text, from, kind, person });
     },
     cancel() {
       if (!queue.live || promptSettled) return false;

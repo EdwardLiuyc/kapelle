@@ -652,10 +652,10 @@ export function roomRoutes({
    * which `_client_turn_ended` is its answer.
    *
    * The nested route also takes `from`: the id of the room's orchestrator,
-   * which sent the message (M8-1). No `from` means the person. Every accepted
-   * operator or person key is trusted the same way for now, so `from` is
-   * trusted as the rest of the body is; only a sender that is not the
-   * orchestrator, or the orchestrator to itself, is `invalid_sender`. Each
+   * which sent the message (M8-1). No `from` means the person. Only a sender
+   * that is not the orchestrator, or the orchestrator to itself, is
+   * `invalid_sender`. Who the person is comes from the key, never the body:
+   * the log records it as `person` beside `from` (M11-9). Each
    * accepted orchestrator message counts toward the room's cap; the next one
    * at the cap is `429 turn_cap` (M8-7). The room-wide
    * route goes to the orchestrator, which never sends to itself, so `from`
@@ -666,6 +666,7 @@ export function roomRoutes({
     agentId: string | undefined,
     req: IncomingMessage,
     res: ServerResponse,
+    person: string,
   ) {
     const entry = await roomEntry(id);
     const { text, from } = await readBody(
@@ -722,8 +723,8 @@ export function roomRoutes({
     let turn: Promise<void>;
     try {
       turn = sender
-        ? entry.room.send(target.id, text, sender)
-        : target.send(text);
+        ? entry.room.send(target.id, text, sender, person)
+        : target.send(text, undefined, { person });
     } catch (err) {
       throw roomRefused(err) ?? err;
     }
@@ -1036,8 +1037,8 @@ export function roomRoutes({
     {
       method: "POST",
       pattern: /^\/rooms\/([^/]+)\/messages$/,
-      handler: ({ req, res, params: [id] }) =>
-        postMessage(id, undefined, req, res),
+      handler: ({ req, res, params: [id], person }) =>
+        postMessage(id, undefined, req, res, person),
     },
     {
       method: "GET",
@@ -1081,8 +1082,8 @@ export function roomRoutes({
     {
       method: "POST",
       pattern: /^\/rooms\/([^/]+)\/agents\/([^/]+)\/messages$/,
-      handler: ({ req, res, params: [id, agentId] }) =>
-        postMessage(id, agentId, req, res),
+      handler: ({ req, res, params: [id, agentId], person }) =>
+        postMessage(id, agentId, req, res, person),
     },
     {
       method: "GET",

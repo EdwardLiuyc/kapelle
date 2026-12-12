@@ -299,6 +299,7 @@ export function chatRoutes({
     id: string,
     req: IncomingMessage,
     res: ServerResponse,
+    person: string,
   ) {
     const chat = chatOf(id);
     const { text } = await readBody(req, ["text"]);
@@ -314,7 +315,7 @@ export function chatRoutes({
     const queued = p.status() === "busy" ? p.queued + 1 : 0;
     let turn: Promise<void>;
     try {
-      turn = p.send(text);
+      turn = p.send(text, undefined, { person });
     } catch (err) {
       throw chatRefused(err, id);
     }
@@ -530,7 +531,8 @@ export function chatRoutes({
     {
       method: "POST",
       pattern: /^\/chats\/([^/]+)\/messages$/,
-      handler: ({ req, res, params: [id] }) => postMessage(id, req, res),
+      handler: ({ req, res, params: [id], person }) =>
+        postMessage(id, req, res, person),
     },
     {
       method: "POST",

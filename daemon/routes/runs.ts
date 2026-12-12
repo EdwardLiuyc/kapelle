@@ -227,6 +227,7 @@ export function runRoutes({
     id: string,
     req: IncomingMessage,
     res: ServerResponse,
+    person: string,
   ) {
     const { allow } = await readBody(req, ["allow"]);
     if (typeof allow !== "boolean") {
@@ -236,7 +237,7 @@ export function runRoutes({
         `"allow" must be true or false; got ${allow}`,
       );
     }
-    const result = permissions.answer(id, allow);
+    const result = permissions.answer(id, allow, person);
     if (result === "unknown") {
       throw refusal(404, "permission_not_found", `no permission ${id}`);
     }
@@ -333,7 +334,8 @@ export function runRoutes({
     {
       method: "POST",
       pattern: /^\/permissions\/([^/]+)$/,
-      handler: ({ req, res, params: [id] }) => postPermission(id, req, res),
+      handler: ({ req, res, params: [id], person }) =>
+        postPermission(id, req, res, person),
     },
   ];
 }

@@ -63,6 +63,7 @@ import {
 import {
   type Entry,
   nameOf,
+  otherSender,
   printable,
   type RoomState,
   senderOf,
@@ -747,6 +748,7 @@ function transcriptParts({
   view,
   setStatus,
   viewportRows,
+  me = () => undefined,
 }: {
   tui: TuiAltScreen;
   rooms: ReadonlyMap<string, Followed>;
@@ -754,6 +756,8 @@ function transcriptParts({
   setStatus: () => void;
   /** Live row count, or an explicit full-window sentinel in tests. */
   viewportRows: () => number;
+  /** Whose key this screen uses (M11-9): `senderOf`'s `me`. */
+  me?: () => string | undefined;
 }) {
   let scroll: ScrollView;
   const transcript = new Transcript(viewportRows, () => tui.requestRender());
@@ -909,7 +913,7 @@ function transcriptParts({
     e: Entry & { type: "user" },
   ): ItemSpec => {
     const name = nameOf(state, e.participantId);
-    const text = `${bold(cyan(`${senderOf(state, e.from)} → ${name}`))}\n${e.text}`;
+    const text = `${bold(cyan(`${senderOf(state, e, me())} → ${name}`))}\n${e.text}`;
     return {
       anchor: 1,
       make: () => ({
@@ -1061,15 +1065,14 @@ function transcriptParts({
         speaker = undefined;
         current.add(e, userSpec(state, e));
         return;
-      case "queued":
+      case "queued": {
+        const who = otherSender(state, e, me());
         current.add(
           e,
-          textSpec(
-            `queued for ${name}` +
-              `${e.from ? ` from ${senderOf(state, e.from)}` : ""}: ${e.text}`,
-          ),
+          textSpec(`queued for ${name}${who ? ` from ${who}` : ""}: ${e.text}`),
         );
         return;
+      }
       case "queue_cleared":
         current.add(
           e,

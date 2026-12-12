@@ -64,9 +64,10 @@ type Mode = "ask" | "safe" | "auto";
 /** One thing the timeline shows, in the order it first appeared. An answer
  *  grows in place while its chunks arrive, and a permission question gets
  *  its answer in place. A message's `from` is the id of the participant
- *  that sent it; none is the person (M8-1). A message's `kind` says the
- *  daemon wrote it at the end of a turn (M8-2); none means someone meant to
- *  send it, which is what the history list shows (#362). */
+ *  that sent it; none means a person sent it, and `person` names their key
+ *  (M8-1, M11-9). A message's `kind` says the daemon wrote it at the end of
+ *  a turn (M8-2); none means someone meant to send it, which is what the
+ *  history list shows (#362). */
 export type Entry = {
   seq: number;
   participantId: string;
@@ -79,8 +80,15 @@ export type Entry = {
       turn?: number;
       from?: string;
       kind?: MessageKind;
+      person?: string;
     }
-  | { type: "queued"; text: string; from?: string; kind?: MessageKind }
+  | {
+      type: "queued";
+      text: string;
+      from?: string;
+      kind?: MessageKind;
+      person?: string;
+    }
   | { type: "queue_cleared"; count: number }
   | { type: "answer"; text: string }
   /** One tool call. Its `tool_call_update`s change it in place (#240).
@@ -689,13 +697,15 @@ const fromHarness = (kind: string) =>
 /**
  * Applies one line. Returns the timeline entry it added or changed, or
  * `undefined` when the timeline did not change: a repeated `seq`, a roster
- * line, or an event no screen draws.
+ * line, or an event no screen draws. `me` is this screen's person, as
+ * `GET /version` named it (M11-9); absent reads as the operator.
  */
 // One switch over the event kinds is the reducer's shape.
 // pi-lens-ignore: high-complexity, high-fan-out
 export function applyLine(
   state: RoomState,
   line: RoomEventLine | ChatEventLine,
+  me?: string,
 ): Entry | undefined {
   const { seq, at: time, update: u } = line;
   const participantId =
@@ -715,7 +725,7 @@ export function applyLine(
     state.timeline.push(entry);
     if (p) {
       p.answer = undefined;
-      if (!fromPerson(entry)) p.unread += 1;
+      if (!fromPerson(entry, me)) p.unread += 1;
     }
     return entry;
   };
@@ -802,6 +812,7 @@ export function applyLine(
         ...(u.turn !== undefined && { turn: u.turn }),
         ...(u.from !== undefined && { from: u.from }),
         ...(u.kind !== undefined && { kind: u.kind }),
+        ...(u.person !== undefined && { person: u.person }),
       });
     }
     case "_client_message_queued": {
@@ -813,6 +824,7 @@ export function applyLine(
         text,
         ...(u.from !== undefined && { from: u.from }),
         ...(u.kind !== undefined && { kind: u.kind }),
+        ...(u.person !== undefined && { person: u.person }),
       });
     }
     case "_client_queue_cleared":
@@ -1100,14 +1112,47 @@ export const roster = (state: RoomState) =>
 export const nameOf = (state: RoomState, id: string) =>
   state.participants.get(id)?.name ?? id;
 
-/** The person wrote this entry: a message with no `from` (M8-1). A message
- *  the orchestrator sent counts as unread, since nobody watched it go. */
-export const fromPerson = (e: Entry) =>
-  (e.type === "user" || e.type === "queued") && e.from === undefined;
+/** The person the daemon's local operator token names (`core/people.ts`).
+ *  A message with no `from` and no `person` predates 2.3 and reads as theirs,
+ *  and so does a screen whose daemon did not name its key. */
+const OPERATOR = "operator";
 
-/** Who sent a message: `you`, or the participant that did (M8-1). */
-export const senderOf = (state: RoomState, from: string | undefined) =>
-  from === undefined ? "you" : nameOf(state, from);
+/** The entry has no participant sender and its key is this screen's person. */
+const sentByMe = (e: { from?: string; person?: string }, me?: string) =>
+  e.from === undefined && (e.person ?? OPERATOR) === (me ?? OPERATOR);
+
+/** This screen's person wrote this entry: a message with no `from` (M8-1)
+ *  whose key is `me`. A message the orchestrator sent, or another person's,
+ *  counts as unread. */
+export const fromPerson = (e: Entry, me?: string) =>
+  (e.type === "user" || e.type === "queued") && sentByMe(e, me);
+
+/** Who sent a message: the participant that did (M8-1), else the person
+ *  whose key sent it (M11-9), `you` when that is `me`, this screen's own.
+ *  Another sender named `you`, in any case, reads `you (name)`, so it is
+ *  never taken for the screen's own. A participant named `operator` reads
+ *  `operator (name)` too, so it is never taken for the operator; no person
+ *  can take that name. */
+export const senderOf = (
+  state: RoomState,
+  e: { from?: string; person?: string },
+  me: string | undefined,
+) => {
+  if (sentByMe(e, me)) return "you";
+  const who =
+    e.from === undefined ? (e.person ?? OPERATOR) : nameOf(state, e.from);
+  const lower = who.toLowerCase();
+  const taken = lower === "you" || (e.from !== undefined && lower === OPERATOR);
+  return taken ? `${who} (name)` : who;
+};
+
+/** A queued line's sender, or `undefined` for this screen's own message,
+ *  which needs no name. */
+export const otherSender = (
+  state: RoomState,
+  e: { from?: string; person?: string },
+  me: string | undefined,
+) => (sentByMe(e, me) ? undefined : senderOf(state, e, me));
 
 /** The person looked at this participant's thread. An open question still
  *  needs attention after this; only its answer clears it. */

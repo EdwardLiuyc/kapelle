@@ -507,7 +507,7 @@ async function buildRoom(
       if (a.body) text += `\n\n[answer]\n${a.body}`;
     }
     try {
-      void target.send(text, as, kind);
+      void target.send(text, as, { kind });
     } catch (err) {
       log(
         `room ${roomId}: the ${kind} from ${worker.name} to ${target.name} ` +
@@ -753,7 +753,7 @@ async function buildRoom(
         if (ended()) throw dismissed();
         meta.title = title;
       },
-      send(id, text, from) {
+      send(id, text, from, person) {
         if (ended()) throw dismissed();
         const target = participants.find((p) => p.id === id);
         if (!target) {
@@ -773,7 +773,7 @@ async function buildRoom(
               "raise it with /cap <n>",
           );
         }
-        const turn = target.send(text, from);
+        const turn = target.send(text, from, { person });
         meta.turnCount += 1;
         return turn;
       },

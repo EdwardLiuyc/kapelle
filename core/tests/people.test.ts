@@ -64,7 +64,10 @@ test("a key is shown once, stored as a digest, and listed without secrets", (t) 
     ],
   });
   assert.deepEqual(personKeyDigests(file), [
-    createHash("sha256").update(added.clearKey).digest(),
+    {
+      person: "Alice",
+      digest: createHash("sha256").update(added.clearKey).digest(),
+    },
   ]);
   assert.deepEqual(listPeople(file), readPeople(file).people);
 });
@@ -151,7 +154,10 @@ test("a cancelled key disappears immediately and leaves the other key alone", (t
     [first.key.id],
   );
   assert.deepEqual(personKeyDigests(file), [
-    createHash("sha256").update(first.clearKey).digest(),
+    {
+      person: "Alice",
+      digest: createHash("sha256").update(first.clearKey).digest(),
+    },
   ]);
   assert.throws(() => cancelPersonKey(second.key.id, file), /does not exist/);
 });
@@ -188,7 +194,10 @@ test("a key on a later person is cancelled without changing an earlier person", 
     { name: "Bob", keys: [] },
   ]);
   assert.deepEqual(personKeyDigests(file), [
-    createHash("sha256").update(alice.clearKey).digest(),
+    {
+      person: "Alice",
+      digest: createHash("sha256").update(alice.clearKey).digest(),
+    },
   ]);
 });
 

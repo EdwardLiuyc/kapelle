@@ -447,12 +447,14 @@ export type PermissionReason =
 /** A queued decision closed (M5-4, #136). Same `id` as its
  *  `_client_permission_queued`, so every reader of the stream can match the
  *  answer to the question and say why it closed. Emitted by the daemon's
- *  queue only, once per id. */
+ *  queue only, once per id. `person` names whose key answered, on a
+ *  `client` reason only (M11-9). */
 export interface ClientPermissionAnsweredEvent extends Meta {
   sessionUpdate: "_client_permission_answered";
   id: string;
   allow: boolean;
   reason: PermissionReason;
+  person?: string;
 }
 
 export interface ClientPermissionEvent extends Meta {
@@ -575,13 +577,17 @@ export interface ClientHarnessExitedEvent extends Meta {
  *  `kind` marks a message the daemon sent (M8-2): a worker's reply to its
  *  sender, or the orchestrator's copy of a person's message and its answer.
  *  Its `from` is the worker, and `text` is all the harness reads, first line
- *  included. A turn that starts from one sends no reply or copy. */
+ *  included. A turn that starts from one sends no reply or copy.
+ *  `person` names whose key sent the request (M11-9): `operator` for the
+ *  local token. The daemon takes it from the key, never from the body. A
+ *  reply or copy has none, and nor does a line written before 2.3. */
 export interface ClientUserMessageEvent extends Meta {
   sessionUpdate: "_client_user_message";
   text: string;
   turn?: number;
   from?: string;
   kind?: MessageKind;
+  person?: string;
 }
 
 /** A message the daemon sent at the end of a turn (M8-2). */
@@ -590,13 +596,14 @@ export type MessageKind = "reply" | "copy";
 /** A message reached a busy participant and waits in its queue (M6-4, R32).
  *  `_client_user_message` follows when its turn starts. A queued message with
  *  no `_client_user_message` after it was dropped: by `_client_queue_cleared`,
- *  or by a daemon restart, which loses the queue (R41). `from` and `kind` as
- *  on `_client_user_message`. */
+ *  or by a daemon restart, which loses the queue (R41). `from`, `kind` and
+ *  `person` as on `_client_user_message`. */
 export interface ClientMessageQueuedEvent extends Meta {
   sessionUpdate: "_client_message_queued";
   text: string;
   from?: string;
   kind?: MessageKind;
+  person?: string;
 }
 
 /** A participant's queued messages were dropped, unsent: a cancel of its

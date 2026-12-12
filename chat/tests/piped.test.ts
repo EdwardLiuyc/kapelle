@@ -12,7 +12,7 @@ import { makePrinter } from "../piped.ts";
 
 test("a tool call prints again only when its title, detail or failure changed", (t) => {
   const state = newRoomState();
-  const printer = makePrinter(state);
+  const printer = makePrinter(state, () => undefined);
   let out = "";
   t.mock.method(process.stdout, "write", (s: string) => {
     out += s;
@@ -62,7 +62,7 @@ test("a tool call prints again only when its title, detail or failure changed", 
 
 test("a multi-line command lines up under the first line (#351)", (t) => {
   const state = newRoomState();
-  const printer = makePrinter(state);
+  const printer = makePrinter(state, () => undefined);
   let out = "";
   t.mock.method(process.stdout, "write", (s: string) => {
     out += s;
@@ -111,7 +111,7 @@ test("a multi-line command lines up under the first line (#351)", (t) => {
 
 test("a message from the orchestrator prints po → ann, live and queued (M8-1)", (t) => {
   const state = newRoomState();
-  const printer = makePrinter(state);
+  const printer = makePrinter(state, () => undefined);
   let out = "";
   t.mock.method(process.stdout, "write", (s: string) => {
     out += s;
@@ -155,4 +155,112 @@ test("a message from the orchestrator prints po → ann, live and queued (M8-1)"
     out,
     "you → ann: a\n  (queued for ann, from po) b\npo → ann: b\n",
   );
+});
+
+test("a message names another person, and the screen's own key as you (M11-9)", (t) => {
+  const state = newRoomState();
+  const printer = makePrinter(state, () => "al");
+  let out = "";
+  t.mock.method(process.stdout, "write", (s: string) => {
+    out += s;
+    return true;
+  });
+  let seq = 0;
+  const send = (update: Record<string, unknown>) => {
+    const e = applyLine(state, {
+      seq: ++seq,
+      at: "2026-12-11T00:00:00Z",
+      roomId: "r1",
+      participantId: "p-ann",
+      update: update as unknown as RoomEventLine["update"],
+    });
+    if (e) printer.show(e);
+  };
+  send({ sessionUpdate: "_client_participant_added", name: "ann" });
+  send({ sessionUpdate: "_client_message_queued", text: "a", person: "bob" });
+  send({ sessionUpdate: "_client_message_queued", text: "b", person: "al" });
+  send({ sessionUpdate: "_client_user_message", text: "a", person: "bob" });
+  send({ sessionUpdate: "_client_user_message", text: "b", person: "al" });
+  t.mock.restoreAll();
+  assert.equal(
+    out,
+    "  (queued for ann, from bob) a\n" +
+      "  (queued for ann) b\n" +
+      "bob → ann: a\n" +
+      "you → ann: b\n",
+  );
+});
+
+test("a queued sender named you keeps its name (M11-9)", (t) => {
+  const state = newRoomState();
+  const printer = makePrinter(state, () => "al");
+  let out = "";
+  t.mock.method(process.stdout, "write", (s: string) => {
+    out += s;
+    return true;
+  });
+  let seq = 0;
+  const send = (participantId: string, update: Record<string, unknown>) => {
+    const e = applyLine(state, {
+      seq: ++seq,
+      at: "2026-12-11T00:00:00Z",
+      roomId: "r1",
+      participantId,
+      update: update as unknown as RoomEventLine["update"],
+    });
+    if (e) printer.show(e);
+  };
+  send("p-ann", { sessionUpdate: "_client_participant_added", name: "ann" });
+  send("p-you", { sessionUpdate: "_client_participant_added", name: "you" });
+  send("p-ann", {
+    sessionUpdate: "_client_message_queued",
+    text: "a",
+    from: "p-you",
+  });
+  send("p-ann", {
+    sessionUpdate: "_client_message_queued",
+    text: "b",
+    person: "you",
+  });
+  t.mock.restoreAll();
+  assert.equal(
+    out,
+    "  (queued for ann, from you (name)) a\n" +
+      "  (queued for ann, from you (name)) b\n",
+  );
+});
+
+test("an agent named operator is never taken for the operator (M11-9)", (t) => {
+  const state = newRoomState();
+  const printer = makePrinter(state, () => "al");
+  let out = "";
+  t.mock.method(process.stdout, "write", (s: string) => {
+    out += s;
+    return true;
+  });
+  let seq = 0;
+  const send = (participantId: string, update: Record<string, unknown>) => {
+    const e = applyLine(state, {
+      seq: ++seq,
+      at: "2026-12-11T00:00:00Z",
+      roomId: "r1",
+      participantId,
+      update: update as unknown as RoomEventLine["update"],
+    });
+    if (e) printer.show(e);
+  };
+  send("p-ann", { sessionUpdate: "_client_participant_added", name: "ann" });
+  send("p-op", {
+    sessionUpdate: "_client_participant_added",
+    name: "Operator",
+    role: "orchestrator",
+  });
+  send("p-ann", { sessionUpdate: "_client_user_message", text: "a" });
+  send("p-ann", {
+    sessionUpdate: "_client_user_message",
+    text: "b",
+    from: "p-op",
+  });
+  t.mock.restoreAll();
+  assert.equal(out, "operator → ann: a\nOperator (name) → ann: b\n");
 });
