@@ -100,6 +100,7 @@ from the milestone number. The PR that changes a milestone's status also changes
 | [M10 — First steps](stories/M10.md) | done |
 | [M11 — The house](stories/M11.md) | active |
 | [M12 — A smaller, safer core](stories/M12.md) | done |
+| [M13 — Windows, the core features](stories/M13.md) | active |
 
 ---
 
@@ -197,6 +198,17 @@ M12-4 ─ M12-9
 M12-7a ─ M12-7b ─ M11-8
 M12-8a ─ M12-8b ─ M12-8c ─ M11-12
 M12-10a ─ M12-10b
+```
+
+**M13 (added 2026-12-12)** needs nothing that is open. Its build order is in
+`docs/stories/M13.md`.
+
+```text
+M13-0 ─ M13-1 ─┬─ M13-2 ─ M13-6a ─ M13-6b ──────┐
+               ├─ M13-3 ─ M13-5 ────────────────┤
+               └─ M13-7a, M13-7c, M13-8, M13-9 ─┴─ M13-10 ─ M13-11 ─┬─ M13-12
+                                                                    └─ M13-13
+M13-4, M13-7b   (need nothing; M13-10 needs them)
 ```
 
 Three things are worth pulling forward, because everything queues behind them:
