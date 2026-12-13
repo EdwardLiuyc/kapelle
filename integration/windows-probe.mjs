@@ -32,7 +32,8 @@ const [, , mode, ...rest] = process.argv;
 
 // The `--other` mode can only answer with its exit code: Start-Process with
 // another account's credential gives no output back. 0 is success, 14 a
-// timeout and 15 any other error.
+// timeout, 99 no process and 15 any other error. The parent runs a self-test
+// first, so a helper that cannot start is not read as a pipe refusal.
 const OTHER_EXIT = { EACCES: 10, EPERM: 11, ENOENT: 12, EADDRINUSE: 13 };
 
 const pipeName = () => `\\\\.\\pipe\\kapelle-probe-${randomUUID()}`;
@@ -74,12 +75,18 @@ if (mode === "--hold-pipe") {
   process.stdin.resume();
 } else if (mode === "--other") {
   const [what, name] = rest;
-  const result =
-    what === "connect" ? (await tryConnect(name)).what : await tryListen(name);
-  const ok = result === "connected" || result === "listening";
-  process.exit(
-    ok ? 0 : (OTHER_EXIT[result] ?? (result === "timeout" ? 14 : 15)),
-  );
+  if (what === "self-test") process.exit(0);
+  let result;
+  if (what === "connect") {
+    ({ what: result } = await tryConnect(name));
+  } else {
+    result = await tryListen(name);
+  }
+  let code;
+  if (result === "connected" || result === "listening") code = 0;
+  else if (result === "timeout") code = 14;
+  else code = OTHER_EXIT[result] ?? 15;
+  process.exit(code);
 } else {
   await probe();
 }
@@ -196,13 +203,16 @@ async function probe() {
     }
   };
   async function check(area, fn) {
-    const limit = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("no answer in 60 s")), 60_000).unref(),
-    );
+    let timer;
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("no answer in 60 s")), 60_000);
+    });
     try {
       await Promise.race([fn(), limit]);
     } catch (e) {
       say(area, `probe error: ${e.code ?? ""} ${e.message}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -354,9 +364,17 @@ async function probe() {
       },
     );
     const short = (r.stdout ?? "").trim();
-    if (!short || short === real)
+    if (r.error || r.status !== 0) {
+      const why =
+        r.error?.code ??
+        r.signal ??
+        (oneLine(r.stderr || r.stdout) || "no output");
+      say("8.3 name", `probe error: ${why}`);
+    } else if (!short || short === real) {
       say("8.3 name", "none, 8.3 names are off here");
-    else say(`realpath.native, 8.3 name ${short}`, native(short));
+    } else {
+      say(`realpath.native, 8.3 name ${short}`, native(short));
+    }
     say("realpath.native, \\\\?\\ prefix", native(`\\\\?\\${real}`));
   });
 
@@ -430,32 +448,47 @@ async function probe() {
     await exited(worker);
   });
 
-  // Starts a process as PROBE_OTHER_USER and reads its exit code (OTHER_EXIT).
-  function otherAccount(what, name) {
-    if (!process.env.PROBE_OTHER_USER || !process.env.PROBE_OTHER_PASSWORD) {
-      return "not measured, PROBE_OTHER_USER is not set";
-    }
+  function runAsOther(what, name = "") {
     const script = [
+      "$ErrorActionPreference = 'Stop'",
       "$pw = ConvertTo-SecureString $env:PROBE_OTHER_PASSWORD -AsPlainText -Force",
       "$c = New-Object System.Management.Automation.PSCredential($env:PROBE_OTHER_USER, $pw)",
-      "$p = Start-Process -FilePath $env:PROBE_NODE -ArgumentList $env:PROBE_ARGS -Credential $c -WorkingDirectory $env:SystemRoot -WindowStyle Hidden -Wait -PassThru",
+      "$p = Start-Process -FilePath $env:PROBE_NODE -ArgumentList $env:PROBE_ARGS -Credential $c -WorkingDirectory $env:SystemRoot -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop",
+      "if ($null -eq $p) { exit 99 }",
       "exit $p.ExitCode",
     ].join("; ");
     const args = [self, "--other", what, name].map((a) => `"${a}"`).join(" ");
-    const r = run(
+    return run(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", script],
       {
         env: { ...process.env, PROBE_NODE: node, PROBE_ARGS: args },
       },
     );
+  }
+
+  // Starts a process as PROBE_OTHER_USER and reads its exit code (OTHER_EXIT).
+  function otherAccount(what, name) {
+    if (!process.env.PROBE_OTHER_USER || !process.env.PROBE_OTHER_PASSWORD) {
+      return "not measured, PROBE_OTHER_USER or PROBE_OTHER_PASSWORD is not set";
+    }
+    const control = runAsOther("self-test");
+    if (control.error)
+      return `not measured, powershell could not start: ${control.error.code ?? control.error.message}`;
+    if (control.status !== 0)
+      return `not measured, the other account could not run the probe: exit ${control.status}`;
+    const r = runAsOther(what, name);
+    if (r.error) return `probe error: ${r.error.code ?? r.error.message}`;
     if (r.status === 0) return what === "connect" ? "connected" : "listening";
     if (r.status === 14) return "timeout";
+    if (r.status === 99)
+      return "not measured, the other account process did not start";
     const code = Object.keys(OTHER_EXIT).find(
       (k) => OTHER_EXIT[k] === r.status,
     );
     return (
-      code ?? `exit ${r.status}, ${oneLine(r.stderr || r.stdout).slice(0, 300)}`
+      code ??
+      `probe error: exit ${r.status}, ${oneLine(r.stderr || r.stdout).slice(0, 300)}`
     );
   }
 
@@ -516,12 +549,29 @@ async function probe() {
       });
       const kid = Number(await firstLine(parent));
       started.push(kid);
-      taskkill("/PID", String(parent.pid), "/F");
-      const ms = await waitFor(() => !alive(kid), 5000);
-      say(
-        `agent that ${kind}, after taskkill /F on its parent`,
-        ms === null ? "still alive after 5 s" : `ended in ${ms} ms`,
+      const wasAlive = alive(kid);
+      const killed = taskkill("/PID", String(parent.pid), "/F");
+      const parentGone = await waitFor(
+        () => parent.exitCode !== null || parent.signalCode !== null,
+        5000,
       );
+      if (!wasAlive) {
+        say(
+          `agent that ${kind}, after taskkill /F on its parent`,
+          "not measured: the agent was not running before the kill",
+        );
+      } else if (parentGone === null) {
+        say(
+          `agent that ${kind}, after taskkill /F on its parent`,
+          `not measured: the parent stayed alive after 5 s (${killed})`,
+        );
+      } else {
+        const ms = await waitFor(() => !alive(kid), 5000);
+        say(
+          `agent that ${kind}, after taskkill /F on its parent`,
+          ms === null ? "still alive after 5 s" : `ended in ${ms} ms`,
+        );
+      }
     }
   });
 
