@@ -18,7 +18,7 @@ do not restate it. A restated fact goes stale in one place and stays right in th
 | a module: what it does, its invariants and why | the comment at the top of its file. Read it before you change the file. |
 | the daemon's API, for client authors | `docs/CLIENT-API.md` |
 | the config keys | `docs/CONFIG.md` |
-| what each harness was measured to do | `docs/FINDINGS.md`. A section such as `§M0-4` or `§Multi-turn`, named in this file or a source comment, is a section there. |
+| what each harness was measured to do, and what kapelle measured about a system it runs on | `docs/FINDINGS.md`. A section such as `§M0-4` or `§Multi-turn`, named in this file or a source comment, is a section there. |
 | the work breakdown, and the reason for each decision | `docs/STORIES.md`, the index and each milestone's status; a milestone's stories are in `docs/stories/<milestone>.md` |
 | what three runs of an orchestrator agent showed, the evidence for M8 | `docs/ORCHESTRATOR-SPIKES.md` |
 | how a release is made, and the credential scan's record | `docs/RELEASING.md` |

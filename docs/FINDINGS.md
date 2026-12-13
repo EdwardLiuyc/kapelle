@@ -2,11 +2,12 @@
 
 What the harnesses actually do, measured. It began as the answers to the M0 spikes, and
 later measurements (pi-acp, M2-4's stop, multi-turn) join it here; it was
-`M0-FINDINGS.md` until 2026-09-24. This note is the input to M1a-4's containment labels
+`M0-FINDINGS.md` until 2026-09-24. §Windows (M13-0) adds facts about a system kapelle
+runs on, not about a harness. This note is the input to M1a-4's containment labels
 and env list, M1c-1's TTL default, and M3-5's terminal scope — where a story asks "what do
 the harnesses actually do", this file is the answer, not the plan.
 
-All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop). Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
+All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop) and §Windows, which ran on Windows. Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
 
 | section | run | client at | spike tooling |
 | --- | --- | --- | --- |
@@ -22,6 +23,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M9-1: Codex, Kimi Code, and the four again | 2026-10-21 | `80cac13` + launch-only `codex` and `kimi` entries | `spike/m9-1-measure` (`turn-probe.mjs`, with `load-probe-simple.mjs` and `models-probe.mjs` from the branches above) |
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
+| Windows (M13-0) | pending | pending | `integration/windows-probe.mjs` |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -1958,6 +1960,24 @@ the WSL2 reverse-tunnel variant.
 **Coverage.** One server/laptop pair on one LAN, one daemon, one pi build and model, and
 three trials per action. The three sent-message trials included one 264 ms outlier; this
 is not a distribution study.
+
+## Windows · the facts M13 rests on — M13-0 (#605)
+
+**Question.** Do the Windows facts that M13's decisions (`docs/stories/M13.md`, D1–D17)
+assume hold on a real Windows machine?
+
+**Method.** `node integration/windows-probe.mjs` prints one line per fact. It writes only
+in a temp folder and starts no agent. It ran in two places:
+
+- **CI (admin).** The `windows-probe` job in `.github/workflows/code_checks.yml`, on
+  GitHub's `windows-latest`. The runner is an admin, so its link results do not stand for
+  a normal user. Only this run tries the pipe from another account: the job makes a
+  temporary local user for it.
+- **Normal user.** The environment of D16: a normal user, Developer Mode off, copilot
+  installed with npm.
+
+**Results.** Pending: the CI run of the M13-0 pull request, and the person's normal-user
+run.
 
 ## What this note does not cover
 
