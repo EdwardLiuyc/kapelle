@@ -23,7 +23,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M9-1: Codex, Kimi Code, and the four again | 2026-10-21 | `80cac13` + launch-only `codex` and `kimi` entries | `spike/m9-1-measure` (`turn-probe.mjs`, with `load-probe-simple.mjs` and `models-probe.mjs` from the branches above) |
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
-| Windows (M13-0) | 2026-12-15 (normal user, run 2); CI pending | `7c47cf3` (run 2, D16-valid), `3670b17` (run 1, not D16-valid); CI pending | `integration/windows-probe.mjs` |
+| Windows (M13-0) | 2026-12-15 (normal user, run 2); CI pending | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI pending | `integration/windows-probe.mjs` |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -1976,12 +1976,12 @@ in a temp folder and starts no agent. It ran in two places:
 - **Normal user.** The environment of D16: a normal user, Developer Mode off, copilot
   installed with npm.
 
-**Environment (normal user).** Run 2, 2026-12-15, at `7c47cf3`, is the D16-valid run:
-Windows 11 Pro 10.0.26200, x64, Node 24.24.0, a normal user, Developer Mode off
-(`0x0`), `LongPathsEnabled` off (`0x0`), and copilot installed with npm. Run 1, the same
-day at `3670b17`, is not the D16-valid run: Developer Mode was on (`0x1`), so its file
-symlink line was `ok`; copilot was not yet installed with npm, and the `\\?\` spawn line
-did not exist yet.
+**Environment (normal user).** Run 2, 2026-12-15, at `7c47cf3`, is the D16 run: Windows
+11 Pro 10.0.26200, x64, Node 24.24.0, a normal user, Developer Mode off (`0x0`),
+`LongPathsEnabled` off (`0x0`), and copilot installed with npm. Run 1, the same day at
+`3670b17` on the same machine and settings, gave the same results except two: copilot was
+not yet installed with npm, so it did not meet D16 in full, and the `\\?\` spawn line did
+not exist yet.
 
 **Results (normal user).** CI (admin): pending, as no pull request has run yet.
 
@@ -2011,7 +2011,7 @@ did not exist yet.
 | `taskkill /F` on a pid that is gone | exit 128, "not found" | M13-5 holds |
 | a parent killed with `taskkill /F`: its child that stops at the end of its input | ended in 1 ms | D1, D4 amended |
 | the same, a child that ignores the end of its input | ended in 0 ms: Windows ended it, most likely through the job object Node puts each child in | D1, D4 amended |
-| a detached spawn, `windowsHide` false and true | lives after its starter exits, has a console; the probe cannot observe a window | no decision change: M13-3 still sets `windowsHide` |
+| a detached spawn, `windowsHide` false and true | lives after its starter exits, has a console; the probe cannot see a window, and the person saw none in run 1 | no decision change: M13-3 still sets `windowsHide` |
 | `process.kill(process.pid, "SIGINT")` with a listener | no output, exit 1: the process ended | D17 holds |
 | `process.emit("SIGINT")` with a listener | the listener ran | D17 holds |
 
