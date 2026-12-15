@@ -23,7 +23,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M9-1: Codex, Kimi Code, and the four again | 2026-10-21 | `80cac13` + launch-only `codex` and `kimi` entries | `spike/m9-1-measure` (`turn-probe.mjs`, with `load-probe-simple.mjs` and `models-probe.mjs` from the branches above) |
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
-| Windows (M13-0) | pending | pending | `integration/windows-probe.mjs` |
+| Windows (M13-0) | 2026-12-15 (normal user); CI pending | `7c47cf3` (run 1: `3670b17`); CI pending | `integration/windows-probe.mjs` |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -1976,8 +1976,42 @@ in a temp folder and starts no agent. It ran in two places:
 - **Normal user.** The environment of D16: a normal user, Developer Mode off, copilot
   installed with npm.
 
-**Results.** Pending: the CI run of the M13-0 pull request, and the person's normal-user
-run.
+**Environment (normal user).** Windows 11 Pro 10.0.26200, x64, Node 24.24.0, a normal
+user, Developer Mode off (`0x0`), `LongPathsEnabled` off (`0x0`). Run 2, 2026-12-15, at
+`7c47cf3`. Run 1, the same day at `3670b17`, gave the same results except two: copilot
+was not yet installed with npm, and the `\\?\` spawn line did not exist yet.
+
+**Results (normal user).** CI (admin): pending, as no pull request has run yet.
+
+| Fact | Result | Decision |
+| --- | --- | --- |
+| `npm ci` on a project whose `"os"` leaves out `win32` | exit 1, `EBADPLATFORM`; with `--force`, exit 0 | D10 holds |
+| `npm-cli.js` beside `node.exe` | yes, `C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js` | D6 holds |
+| `npm.cmd` | not `cmd-shim`: npm's own launcher, which prefers a newer npm in the global prefix (`npm-prefix.js`) | D6 starts the bundled npm, so it ignores a user-updated npm; M13-3 decides |
+| a package's `bin` launcher, and copilot's from npm | `cmd-shim` format: `"%_prog%" "%dp0%\node_modules\<pkg>\<script>" %*`, with `node.exe` beside it or else `node` | D6 holds |
+| the extensionless launchers | shell scripts: `#!/bin/sh` (packages), `#!/usr/bin/env bash` (npm) | D6 holds: skipped |
+| copilot on the `PATH`, in order | `AppData\Roaming\npm\copilot.cmd` (npm), then VS Code's `bin\copilot-shim\copilot.exe`, then `AppData\Local\GitHubCopilotCLI\copilot.exe` | the npm folder wins here only because it comes first |
+| file symlink, hard link, junction | `EPERM`, ok, ok | D12 holds |
+| file copy with `COPYFILE_EXCL`, then again onto it | ok, then `EEXIST` | D12 holds |
+| `rmSync` with `recursive` on a junction | the target's file stays | D12 holds |
+| `os.tmpdir()` | an 8.3 short path: `C:\Users\YONGCH~1.LIU\...` | M13-7a must normalize it |
+| `realpathSync.native` with a changed case, an 8.3 name, a `\\?\` prefix | the disk's long spelling each time, with no prefix | M13-7a holds |
+| `mkdir` and a file write past 260 characters (312) | ok, ok | D9 amended |
+| a spawn `cwd` past 260 characters | `ENOENT` | D9 amended |
+| the same `cwd` with a `\\?\` prefix | exit 0, but the child's `process.cwd()` has 112 characters, most likely the 8.3 short spelling | D9 amended |
+| pipe: live, missing | connected in 1 ms; `ENOENT` in 0 ms | D11 holds |
+| pipe: the same name from a second process | `EADDRINUSE` | D11 holds |
+| pipe: after a normal exit, after `taskkill /F` | `ENOENT` both times | D11 holds |
+| pipe: while its process is busy for 3 s | connected in 1 ms | D11 holds |
+| pipe from another account | not measured here: CI only (decision 1A of #605) | — |
+| `taskkill /T /F`, parent alive | exit 0; parent and child stopped | M13-5 holds |
+| `taskkill /T /F`, parent already exited | exit 128, "not found"; the child it left stays alive | M13-5 holds: its stated limit |
+| `taskkill /F` on a pid that is gone | exit 128, "not found" | M13-5 holds |
+| a parent killed with `taskkill /F`: its child that stops at the end of its input | ended in 1 ms | D1, D4 amended |
+| the same, a child that ignores the end of its input | ended in 0 ms: Windows ended it, most likely through the job object Node puts each child in | D1, D4 amended |
+| a detached spawn, `windowsHide` false and true | lives after its starter exits, has a console; no window seen either way | as M13-3 expects |
+| `process.kill(process.pid, "SIGINT")` with a listener | no output, exit 1: the process ended | D17 holds |
+| `process.emit("SIGINT")` with a listener | the listener ran | D17 holds |
 
 ## What this note does not cover
 
