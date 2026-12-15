@@ -23,7 +23,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M9-1: Codex, Kimi Code, and the four again | 2026-10-21 | `80cac13` + launch-only `codex` and `kimi` entries | `spike/m9-1-measure` (`turn-probe.mjs`, with `load-probe-simple.mjs` and `models-probe.mjs` from the branches above) |
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
-| Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `c1db0b5` | `integration/windows-probe.mjs` |
+| Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -1972,8 +1972,8 @@ in a temp folder and starts no agent. It ran in two places:
 - **CI (admin).** The `windows-probe` job in `.github/workflows/code_checks.yml`, on
   GitHub's `windows-latest`. The runner is an admin, so its link results do not stand for
   a normal user. Only this run was to try the pipe from another account, as a temporary
-  local user that the job makes. It could not start the probe as that user, so that
-  test was not measured.
+  local user that the job makes. PowerShell failed before it used that account, so that
+  test was not measured (see the CI results).
 - **Normal user.** The environment of D16: a normal user, Developer Mode off, copilot
   installed with npm.
 
@@ -2016,10 +2016,11 @@ not exist yet.
 | `process.kill(process.pid, "SIGINT")` with a listener | no output, exit 1: the process ended | D17 holds |
 | `process.emit("SIGINT")` with a listener | the listener ran | D17 holds |
 
-**Results (CI, admin).** 2026-12-15, the `windows-probe` job of #624 at `c1db0b5` (its
-merge commit with `master`, `9f86dd4`): Windows Server 2025 Datacenter 10.0.26100, x64,
+**Results (CI, admin).** 2026-12-15, the `windows-probe` job of #624 at `24969ae` (its
+merge commit with `master`, `a2fc4a4`): Windows Server 2025 Datacenter 10.0.26100, x64,
 Node 24.23.0, `runneradmin`, an admin, with Developer Mode on (`0x1`) and
-`LongPathsEnabled` on (`0x1`). Every row above gave the same result, except these:
+`LongPathsEnabled` on (`0x1`). Every row above gave the same result, apart from timings
+within 2 ms, except these:
 
 - **File symlink:** `ok`. The runner is an admin with Developer Mode on, so this does not
   stand for a normal user.
@@ -2028,15 +2029,16 @@ Node 24.23.0, `runneradmin`, an admin, with Developer Mode on (`0x1`) and
 - **Long path:** 308 characters. A spawn `cwd` past 260 still fails with `ENOENT`, even
   with `LongPathsEnabled` on. With a `\\?\` prefix it works, and the child sees a
   108-character working folder.
-- **The pipe from another account:** not measured. CI could not start the probe as the
-  temporary user: the control run, which starts it as that user with no pipe at all,
-  exited 1, and the probe did not keep its error text. So both lines said "not measured",
-  and neither is a result about the pipe. Whether another account can connect to a pipe
-  with Node's default access is still unknown. The person decided on 2026-12-15 to leave
-  it so: no decision depends on it, because D5 stops the daemon over HTTP and the D11
-  pipe carries no message and no key. After the review of #624 the probe has no "listen
-  from another account" line: Node opens a pipe's first instance only, so a second
-  listen fails whatever the account, and that line could not measure access.
+- **The pipe from another account:** not measured. PowerShell failed before it used any
+  account: on the first line of the launch script, `ConvertTo-SecureString` could not
+  load its module, `Microsoft.PowerShell.Security`, and PowerShell exited 1. So no
+  process ran as the temporary user, and the line is not a result about the pipe.
+  Whether another account can connect to a pipe with Node's default access is still
+  unknown. The person decided on 2026-12-15 to leave it so: no decision depends on it,
+  because D5 stops the daemon over HTTP and the D11 pipe carries no message and no key.
+  The probe has no "listen from another account" line: Node opens a pipe's first
+  instance only, so a second listen fails whatever the account, and that line could not
+  measure access.
 
 ## What this note does not cover
 
