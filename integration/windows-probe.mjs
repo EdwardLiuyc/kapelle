@@ -397,14 +397,16 @@ async function probe() {
       "file write past 260",
       attempt(() => fs.writeFileSync(path.join(deep, "f.txt"), "x")),
     );
-    const r = run(node, ["-e", "console.log(process.cwd().length)"], {
-      cwd: deep,
-    });
-    const out = oneLine(r.stdout || r.stderr).slice(0, 200);
-    say(
-      "spawn cwd past 260",
-      r.error ? r.error.code : `exit ${r.status}, ${out}`,
-    );
+    // The `\\?\` form tells M13-7c whether that fix can work for a spawn.
+    const cwds = { "": deep, ", \\\\?\\ prefix": `\\\\?\\${deep}` };
+    for (const [label, cwd] of Object.entries(cwds)) {
+      const r = run(node, ["-e", "console.log(process.cwd().length)"], { cwd });
+      const out = oneLine(r.stdout || r.stderr).slice(0, 200);
+      say(
+        `spawn cwd past 260${label}`,
+        r.error ? r.error.code : `exit ${r.status}, ${out}`,
+      );
+    }
   });
 
   // D11: the pipe that ties a record to its process.
