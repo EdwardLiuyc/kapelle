@@ -31,10 +31,11 @@ const node = process.execPath;
 const [, , mode, ...rest] = process.argv;
 
 // The `--other` mode can only answer with its exit code: Start-Process with
-// another account's credential gives no output back. 0 is success, 14 a
-// timeout, 99 no process and 15 any other error. The parent runs a self-test
-// first, so a helper that cannot start is not read as a pipe refusal.
-const OTHER_EXIT = { EACCES: 10, EPERM: 11, ENOENT: 12, EADDRINUSE: 13 };
+// another account's credential gives no output back. 0 is a connection, 14 a
+// timeout, 15 any other error, 98 no exit code and 99 no process. The parent
+// runs a self-test first, so a helper that cannot start is not read as a pipe
+// refusal.
+const OTHER_EXIT = { EACCES: 10, EPERM: 11, ENOENT: 12 };
 
 const pipeName = () => `\\\\.\\pipe\\kapelle-probe-${randomUUID()}`;
 
@@ -76,14 +77,9 @@ if (mode === "--hold-pipe") {
 } else if (mode === "--other") {
   const [what, name] = rest;
   if (what === "self-test") process.exit(0);
-  let result;
-  if (what === "connect") {
-    ({ what: result } = await tryConnect(name));
-  } else {
-    result = await tryListen(name);
-  }
+  const { what: result } = await tryConnect(name);
   let code;
-  if (result === "connected" || result === "listening") code = 0;
+  if (result === "connected") code = 0;
   else if (result === "timeout") code = 14;
   else code = OTHER_EXIT[result] ?? 15;
   process.exit(code);
@@ -427,9 +423,10 @@ async function probe() {
     say("pipe, live", await connect(name));
     say("pipe, missing", await connect(pipeName()));
     say("pipe, the same name from a second process", await tryListen(name));
-    for (const what of ["connect", "listen"]) {
-      say(`pipe, ${what} from another account`, otherAccount(what, name));
-    }
+    // No "listen from another account" line: Node opens a pipe's first
+    // instance only, so a second listen fails whatever the account, as the
+    // line above shows for this account.
+    say("pipe, connect from another account", otherAccount(name));
     holder.stdin.end();
     await exited(holder);
     say("pipe, after a normal exit", await connect(name));
@@ -457,6 +454,8 @@ async function probe() {
       "$c = New-Object System.Management.Automation.PSCredential($env:PROBE_OTHER_USER, $pw)",
       "$p = Start-Process -FilePath $env:PROBE_NODE -ArgumentList $env:PROBE_ARGS -Credential $c -WorkingDirectory $env:SystemRoot -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop",
       "if ($null -eq $p) { exit 99 }",
+      // `exit $null` exits 0, which would read as a connection.
+      "if ($null -eq $p.ExitCode) { exit 98 }",
       "exit $p.ExitCode",
     ].join("; ");
     const args = [self, "--other", what, name].map((a) => `"${a}"`).join(" ");
@@ -470,7 +469,7 @@ async function probe() {
   }
 
   // Starts a process as PROBE_OTHER_USER and reads its exit code (OTHER_EXIT).
-  function otherAccount(what, name) {
+  function otherAccount(name) {
     if (!process.env.PROBE_OTHER_USER || !process.env.PROBE_OTHER_PASSWORD) {
       return "not measured, PROBE_OTHER_USER or PROBE_OTHER_PASSWORD is not set";
     }
@@ -479,10 +478,12 @@ async function probe() {
       return `not measured, powershell could not start: ${control.error.code ?? control.error.message}`;
     if (control.status !== 0)
       return `not measured, the other account could not run the probe: exit ${control.status}`;
-    const r = runAsOther(what, name);
+    const r = runAsOther("connect", name);
     if (r.error) return `probe error: ${r.error.code ?? r.error.message}`;
-    if (r.status === 0) return what === "connect" ? "connected" : "listening";
+    if (r.status === 0) return "connected";
     if (r.status === 14) return "timeout";
+    if (r.status === 98)
+      return "not measured, the other account's process gave no exit code";
     if (r.status === 99)
       return "not measured, the other account process did not start";
     const code = Object.keys(OTHER_EXIT).find(

@@ -2030,11 +2030,13 @@ Node 24.23.0, `runneradmin`, an admin, with Developer Mode on (`0x1`) and
   108-character working folder.
 - **The pipe from another account:** not measured. CI could not start the probe as the
   temporary user: the control run, which starts it as that user with no pipe at all,
-  exited 1, and the probe did not keep its error text. So both lines say "not measured",
-  and neither is a result about the pipe. Whether another account can open or connect
-  to a pipe with Node's default access is still unknown. The person decided on 2026-12-15
-  to leave it so: no decision depends on it, because D5 stops the daemon over HTTP and
-  the D11 pipe carries no message and no key.
+  exited 1, and the probe did not keep its error text. So both lines said "not measured",
+  and neither is a result about the pipe. Whether another account can connect to a pipe
+  with Node's default access is still unknown. The person decided on 2026-12-15 to leave
+  it so: no decision depends on it, because D5 stops the daemon over HTTP and the D11
+  pipe carries no message and no key. After the review of #624 the probe has no "listen
+  from another account" line: Node opens a pipe's first instance only, so a second
+  listen fails whatever the account, and that line could not measure access.
 
 ## What this note does not cover
 
