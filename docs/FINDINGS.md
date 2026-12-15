@@ -1971,8 +1971,9 @@ in a temp folder and starts no agent. It ran in two places:
 
 - **CI (admin).** The `windows-probe` job in `.github/workflows/code_checks.yml`, on
   GitHub's `windows-latest`. The runner is an admin, so its link results do not stand for
-  a normal user. Only this run tries the pipe from another account: the job makes a
-  temporary local user for it.
+  a normal user. Only this run was to try the pipe from another account, as a temporary
+  local user that the job makes. It could not start the probe as that user, so that
+  test was not measured.
 - **Normal user.** The environment of D16: a normal user, Developer Mode off, copilot
   installed with npm.
 
@@ -2005,7 +2006,7 @@ not exist yet.
 | pipe: the same name from a second process | `EADDRINUSE` | D11 holds |
 | pipe: after a normal exit, after `taskkill /F` | `ENOENT` both times | D11 holds |
 | pipe: while its process is busy for 3 s | connected in 1 ms | D11 holds |
-| pipe from another account | not measured here: CI only (decision 1A of #605) | — |
+| pipe from another account | not measured: planned for CI only (decision 1A of #605), and CI could not run it (below) | — |
 | `taskkill /T /F`, parent alive | exit 0; parent and child stopped | M13-5 holds |
 | `taskkill /T /F`, parent already exited | exit 128, "not found"; the child it left stays alive | M13-5 holds: its stated limit |
 | `taskkill /F` on a pid that is gone | exit 128, "not found" | M13-5 holds |
@@ -2027,9 +2028,13 @@ Node 24.23.0, `runneradmin`, an admin, with Developer Mode on (`0x1`) and
 - **Long path:** 308 characters. A spawn `cwd` past 260 still fails with `ENOENT`, even
   with `LongPathsEnabled` on. With a `\\?\` prefix it works, and the child sees a
   108-character working folder.
-- **The pipe from another account:** not measured. The control run, which starts the
-  probe as the temporary user with no pipe at all, exited 1. So the cause is the launch as
-  that user, not the pipe. The probe did not keep that run's error text.
+- **The pipe from another account:** not measured. CI could not start the probe as the
+  temporary user: the control run, which starts it as that user with no pipe at all,
+  exited 1, and the probe did not keep its error text. So both lines say "not measured",
+  and neither is a result about the pipe. Whether another account can open or connect
+  to a pipe with Node's default access is still unknown. The person decided on 2026-12-15
+  to leave it so: no decision depends on it, because D5 stops the daemon over HTTP and
+  the D11 pipe carries no message and no key.
 
 ## What this note does not cover
 
