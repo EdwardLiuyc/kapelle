@@ -22,7 +22,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { processIdentity as coreIdentity } from "../../core/sweep.ts";
-import { REPO } from "../../integration/helpers.ts";
+import { needs, REPO } from "../../integration/helpers.ts";
 import { checkVersion } from "../daemon.ts";
 import {
   processIdentity as clientIdentity,
@@ -136,7 +136,7 @@ function alive(pid: number): boolean {
 }
 
 test("no daemon: starts one in its own session, logs it and answers", {
-  skip: process.platform === "win32",
+  skip: needs("ps"),
 }, async (t) => {
   const d = await dirs(t);
   const opts = options(d);
@@ -654,9 +654,7 @@ setInterval(() => {}, 1000);
   assert.equal(alive(record.pid), true);
 });
 
-test("a daemon start that cannot listen fails promptly and names the log", {
-  skip: process.platform === "win32",
-}, async (t) => {
+test("a daemon start that cannot listen fails promptly and names the log", async (t) => {
   const d = await dirs(t);
   const base = options(d);
   const occupied = createServer();
@@ -943,7 +941,7 @@ server.listen(0, "127.0.0.1", () => {
 });
 
 test("the two process identity readers agree", {
-  skip: process.platform === "win32",
+  skip: needs("ps"),
 }, async () => {
   // `client/lifecycle.ts` cannot import `core/sweep.ts`; a drift in the `ps`
   // flags or locale env would make every identity read as stale.

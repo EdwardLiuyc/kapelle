@@ -42,6 +42,7 @@ import {
   gitRepo,
   listRooms,
   MOCK_AGENT,
+  needs,
   only,
   REMEMBER,
   REPO,
@@ -52,6 +53,7 @@ import {
   runCli,
   spawnCli,
   tempDir,
+  unixOnly,
   until,
   withAgent,
 } from "../integration/helpers.ts";
@@ -378,7 +380,9 @@ test("chat.ts scratch lists, previews, then removes only stale chat folders (#52
   assert.ok(existsSync(join(scratch, ann.body.id)), "the live folder stays");
 });
 
-test("chat.ts archive lists and shows a removed chat, until retention reaps it (M11-16)", async (t) => {
+test("chat.ts archive lists and shows a removed chat, until retention reaps it (M11-16)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -1099,7 +1103,9 @@ test("piped chat.ts takes /leave after an @name, as the screen does", async (t) 
   assert.doesNotMatch(r.stdout, /you → /);
 });
 
-test("chat.ts new and /new send a local folder or the daemon's home path (M11-5)", async (t) => {
+test("chat.ts new and /new send a local folder or the daemon's home path (M11-5)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const home = await realpath(await tempDir(t));
   const repo = await realpath(await gitRepo(t));
@@ -1196,7 +1202,9 @@ test("kapelle chat takes the global --quiet and --verbose", async (t) => {
 
 // --- room commands (M4-5) -----------------------------------------------------
 
-test("the piped chat prints the setup list on /setup, and /setup done says done (M9-3)", async (t) => {
+test("the piped chat prints the setup list on /setup, and /setup done says done (M9-3)", {
+  skip: needs("sh"),
+}, async (t) => {
   // The fake agents, and only the tools the room needs: node for the mock
   // harness, git for the repository.
   const bin = await fakePath(t);
@@ -1314,7 +1322,9 @@ test("piped /delete waits for the next line, then keeps a dismissed room open af
   assert.equal((await api(d, "GET", `/rooms/${room.id}`)).status, 410);
 });
 
-test("piped attach exits 0 when another client deletes its paused room", async (t) => {
+test("piped attach exits 0 when another client deletes its paused room", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, id, again, runtime } = await roomToRestart(t, REMEMBER);
   process.kill(first.pid, "SIGTERM");
   assert.equal((await first.done).code, 0);
@@ -1627,7 +1637,9 @@ test("piped chat.ts lists an agent's thinking levels, and changes its level (M9-
 
 // --- a room across a restart (M6-7a, #151) ----------------------------------
 
-test("chat.ts on a pipe rides out a restart: the participant reads paused, and a message is answered", async (t) => {
+test("chat.ts on a pipe rides out a restart: the participant reads paused, and a message is answered", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, again, runtime } = await roomToRestart(t, REMEMBER);
   const c = spawnCli(t, ["attach", id], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
@@ -1657,7 +1669,9 @@ test("chat.ts on a pipe rides out a restart: the participant reads paused, and a
   ]);
 });
 
-test("chat.ts on a pipe: a diff while the daemon is away says so, and the screen stays", async (t) => {
+test("chat.ts on a pipe: a diff while the daemon is away says so, and the screen stays", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, id, again, runtime, alice } = await roomToRestart(t, REMEMBER);
   const c = spawnCli(t, ["attach", id], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,

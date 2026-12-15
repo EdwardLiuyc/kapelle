@@ -15,9 +15,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import xterm from "@xterm/headless";
+import { needs } from "../../integration/helpers.ts";
 import { keyBytes, rowOf, type Shell, startShell } from "../tui/term.ts";
 
 test("a kitty or modifyOtherKeys key reaches the shell as its legacy bytes", () => {
@@ -202,7 +203,7 @@ exec '${real}' "$@"
   );
   await chmod(join(bin, "stty"), 0o755);
   const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path}`;
+  process.env.PATH = `${bin}${delimiter}${path}`;
   t.after(() => {
     process.env.PATH = path;
   });
@@ -226,7 +227,7 @@ printf %s "$path"
   );
   await chmod(join(bin, "tty"), 0o755);
   const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path}`;
+  process.env.PATH = `${bin}${delimiter}${path}`;
   t.after(() => {
     process.env.PATH = path;
   });
@@ -267,7 +268,9 @@ test("a throw while drawing ends the shell, not the chat (PR #286)", {
   assert.equal(await ended(), "screen failed: a bad release");
 });
 
-test("a script that refuses to start says why (PR #286)", async (t) => {
+test("a script that refuses to start says why (PR #286)", {
+  skip: needs("sh"),
+}, async (t) => {
   // A script(1) that takes none of our flags, as busybox's might not.
   const bin = await mkdtemp(join(tmpdir(), "bin-"));
   t.after(() => rm(bin, { recursive: true, force: true }));
@@ -278,7 +281,7 @@ test("a script that refuses to start says why (PR #286)", async (t) => {
   );
   await chmod(join(bin, "script"), 0o755);
   const { ended } = await shellIn(t, undefined, {
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
   });
   assert.equal(
     await ended(),

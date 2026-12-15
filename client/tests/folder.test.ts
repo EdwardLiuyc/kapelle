@@ -17,6 +17,7 @@ import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { unixOnly } from "../../integration/helpers.ts";
 import type { DaemonAddress } from "../daemon.ts";
 import {
   absoluteFolder,
@@ -38,7 +39,9 @@ test("a bare ~ completes like ~/", () => {
   assert.ok(completeFolder("~", "/").value.startsWith("~/"), "not ~/");
 });
 
-test("Tab completes folders only, as far as they agree", async (t) => {
+test("Tab completes folders only, as far as they agree", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "folder-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const d of ["agent-team", "agent-notes", "apps", ".hidden"]) {

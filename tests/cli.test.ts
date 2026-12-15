@@ -31,7 +31,7 @@ import {
 } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 
@@ -48,11 +48,13 @@ import {
   gitRepo,
   HOSTILE_AGENT,
   MOCK_AGENT,
+  needs,
   REPO,
   runCli,
   settled,
   spawnCli,
   tempDir,
+  unixOnly,
 } from "../integration/helpers.ts";
 
 const MOCK = ["--cmd", `node ${MOCK_AGENT}`];
@@ -143,7 +145,7 @@ test("--version beside a prompt is a usage error, not a harness run", async (t) 
   );
 
   const r = await spawnCli(t, ["summarise this", "--version"], "cli.ts", {
-    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     PI_MARKER: marker,
   }).done;
 
@@ -403,7 +405,9 @@ test("a configured remote daemon accepts run --file --detach", async (t) => {
   );
 });
 
-test("run --file --detach takes its folder from the client locally, and from the daemon's home with an address set (M11-5)", async (t) => {
+test("run --file --detach takes its folder from the client locally, and from the daemon's home with an address set (M11-5)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const repo = await realpath(await gitRepo(t));
   const home = await realpath(await tempDir(t));
   await symlink(repo, join(home, "app"));
@@ -1086,7 +1090,9 @@ test("a task whose harness cannot start fails alone, and fails the run", async (
   assert.match(r.stdout, /failed — 2 tasks, 1 turn/);
 });
 
-test("a logged-out run names its login step in the task error", async (t) => {
+test("a logged-out run names its login step in the task error", {
+  skip: needs("sh"),
+}, async (t) => {
   // M10-2: the run path must pass the registry setup, not just the helper.
   const bin = await tempDir(t);
   await writeFile(
@@ -1104,7 +1110,7 @@ test("a logged-out run names its login step in the task error", async (t) => {
     ["run", "--file", file, "--cwd", cwd, "--quiet"],
     "cli.ts",
     {
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     },
   ).done;
 
@@ -1192,7 +1198,9 @@ test("with no --agent and no --cmd, one prompt starts pi", async (t) => {
   );
 });
 
-test("a logged-out agent's start names its login step", async (t) => {
+test("a logged-out agent's start names its login step", {
+  skip: needs("sh"),
+}, async (t) => {
   // M10-2: a fake pi-acp, so the hint is pi's own from the registry.
   const bin = await tempDir(t);
   await writeFile(
@@ -1206,7 +1214,7 @@ test("a logged-out agent's start names its login step", async (t) => {
     ["hi", "--cwd", cwd, "--mode", "auto"],
     "cli.ts",
     {
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     },
   ).done;
 

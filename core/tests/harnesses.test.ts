@@ -7,11 +7,16 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { fakePath, tempDir } from "../../integration/helpers.ts";
+import {
+  fakePath,
+  needs,
+  tempDir,
+  unixOnly,
+} from "../../integration/helpers.ts";
 import { AGENTS } from "../../protocol/registry.ts";
 import {
   describe,
@@ -39,7 +44,9 @@ async function waitGone(pid: number): Promise<boolean> {
   return !running(pid);
 }
 
-test("the find gives each agent its state from PATH, the agent first", async (t) => {
+test("the find gives each agent its state from PATH, the agent first", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   const found = await findAgents(bin);
   const byId = new Map(
@@ -85,7 +92,9 @@ test("the find gives each agent its state from PATH, the agent first", async (t)
   assert.equal(byId.get("copilot")?.state, "not_installed");
 });
 
-test("the saved find reads back, and a file missing an agent reads as none", async (t) => {
+test("the saved find reads back, and a file missing an agent reads as none", {
+  skip: needs("sh"),
+}, async (t) => {
   const home = await tempDir(t);
   const before = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = home;
@@ -113,7 +122,9 @@ test("the saved find reads back, and a file missing an agent reads as none", asy
   assert.equal(readSetup(), undefined);
 });
 
-test("a version probe gets the secret-free harness environment", async (t) => {
+test("a version probe gets the secret-free harness environment", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await tempDir(t);
   const bin = join(root, "bin");
   const seen = join(root, "env.txt");
@@ -147,7 +158,9 @@ echo 1.2.3
   );
 });
 
-test("a version probe that ignores TERM cannot wedge the find", async (t) => {
+test("a version probe that ignores TERM cannot wedge the find", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await tempDir(t);
   const bin = join(root, "bin");
   const pidFile = join(root, "probe.pid");
@@ -214,7 +227,9 @@ wait
   }
 });
 
-test("a version probe stops reading and kills a child that floods stdout", async (t) => {
+test("a version probe stops reading and kills a child that floods stdout", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await tempDir(t);
   const bin = join(root, "bin");
   const pidFile = join(root, "probe.pid");
@@ -287,7 +302,9 @@ wait
   }
 });
 
-test("pi-acp's package version is extracted, not trusted as arbitrary text", async (t) => {
+test("pi-acp's package version is extracted, not trusted as arbitrary text", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await tempDir(t);
   const bin = join(root, "bin");
   const pkg = join(root, "lib", "pi-acp");
@@ -348,7 +365,9 @@ test("the warning compares the ACP version, never the main version", () => {
   );
 });
 
-test("a version probe gets the entry's own env: claude's drops its parent session's variables", async (t) => {
+test("a version probe gets the entry's own env: claude's drops its parent session's variables", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await tempDir(t);
   const bin = join(root, "bin");
   const seen = join(root, "claudecode.txt");
@@ -386,7 +405,9 @@ test("only a ready agent gets a version warning", () => {
   assert.equal(codex?.warning, undefined);
 });
 
-test("a broken package.json gives pi-acp no version, never its parent's", async (t) => {
+test("a broken package.json gives pi-acp no version, never its parent's", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await tempDir(t);
   const bin = join(root, "bin");
   const pkg = join(root, "lib", "pi-acp");
@@ -436,7 +457,7 @@ async function withNpm(
   }
   // The fake npm needs `sleep`; with no npm, PATH holds nothing else.
   const path = process.env.PATH;
-  process.env.PATH = body === undefined ? bin : `${bin}:${path}`;
+  process.env.PATH = body === undefined ? bin : `${bin}${delimiter}${path}`;
   t.after(() => {
     process.env.PATH = path;
   });
@@ -451,7 +472,9 @@ async function withNpm(
   return { error, out, bin };
 }
 
-test("runNpm passes npm's argv and output on, and names a failure (M9-3b)", async (t) => {
+test("runNpm passes npm's argv and output on, and names a failure (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const ok = await withNpm(t, 'echo "argv: $*"; echo warn >&2');
   assert.equal(ok.error, undefined);
   assert.match(ok.out, /argv: i -g pi-acp@0\.0\.34\n/);
@@ -465,7 +488,9 @@ test("runNpm passes npm's argv and output on, and names a failure (M9-3b)", asyn
   assert.equal(missing.error, "no npm on the daemon's PATH");
 });
 
-test("runNpm kills an npm that takes too long, with its whole group (M9-3b)", async (t) => {
+test("runNpm kills an npm that takes too long, with its whole group (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const r = await withNpm(t, "sleep 30 & echo $! ; wait", 300);
   assert.equal(r.error, "npm took longer than 0.3 s");
   const pid = Number(r.out.trim());
@@ -473,7 +498,9 @@ test("runNpm kills an npm that takes too long, with its whole group (M9-3b)", as
   assert.ok(await waitGone(pid), "the child npm left behind is gone");
 });
 
-test("runNpm stops forwarding output once its time limit ends (M9-3b)", async (t) => {
+test("runNpm stops forwarding output once its time limit ends (M9-3b)", {
+  skip: unixOnly("a shebang script"),
+}, async (t) => {
   const bin = await tempDir(t);
   await writeFile(
     join(bin, "npm"),
@@ -487,7 +514,7 @@ test("runNpm stops forwarding output once its time limit ends (M9-3b)", async (t
     { mode: 0o755 },
   );
   const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path}`;
+  process.env.PATH = `${bin}${delimiter}${path}`;
   t.after(() => {
     process.env.PATH = path;
   });

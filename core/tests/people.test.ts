@@ -19,7 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-
+import { unixOnly } from "../../integration/helpers.ts";
 import {
   addPerson,
   addPersonKey,
@@ -36,7 +36,9 @@ function fixture(t: TestContext): string {
   return join(dir, "people.json");
 }
 
-test("a key is shown once, stored as a digest, and listed without secrets", (t) => {
+test("a key is shown once, stored as a digest, and listed without secrets", {
+  skip: unixOnly("a Unix mode"),
+}, (t) => {
   const file = fixture(t);
   const person = addPerson("Alice", file);
   assert.deepEqual(person, { name: "Alice", keys: [] });

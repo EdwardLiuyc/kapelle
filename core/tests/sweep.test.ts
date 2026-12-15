@@ -19,8 +19,10 @@ import { promisify } from "node:util";
 import {
   gitRepo,
   isolateStateHome,
+  needs,
   scriptedGit,
   tempDir,
+  unixOnly,
 } from "../../integration/helpers.ts";
 import { archivedChatDir, chatDir } from "../chat.ts";
 import { DEFAULT_RETENTION_MS } from "../config.ts";
@@ -848,7 +850,9 @@ test("an unreadable record counts as absent", async (t) => {
   assert.equal(existsSync(join(dir, "run.json")), true, "the record stays");
 });
 
-test("an unreadable runs directory skips reap and orphan cleanup", async (t) => {
+test("an unreadable runs directory skips reap and orphan cleanup", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const path = await addWorktree(root, "a");
   const dir = await writeRun(root, {
@@ -889,7 +893,9 @@ test("an unreadable runs directory skips reap and orphan cleanup", async (t) => 
   );
 });
 
-test("an unreadable runs directory skips an expired reap too", async (t) => {
+test("an unreadable runs directory skips an expired reap too", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const path = await addWorktree(root, "a");
   const dir = await writeRun(root, {
@@ -1208,7 +1214,9 @@ test("worktrees that cannot be listed stop the reap, not just the list", async (
   assert.ok(notices.some((n) => n.includes("skipping reap")));
 });
 
-test("an unsupported worktree -z keeps an expired run and its branch", async (t) => {
+test("an unsupported worktree -z keeps an expired run and its branch", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   const path = await addWorktree(root, "a");
   const dir = await writeRun(root, {
@@ -1287,7 +1295,9 @@ test("a failed worktree removal keeps the run and its checkout", async (t) => {
   }
 });
 
-test("one unwritable record does not stop the rest of the repository", async (t) => {
+test("one unwritable record does not stop the rest of the repository", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const kept = await addWorktree(root, "a", RUN_ID);
   const orphan = await addWorktree(root, "a", ORPHAN_ID);
@@ -1325,7 +1335,9 @@ test("one unwritable record does not stop the rest of the repository", async (t)
   assert.equal(existsSync(orphan), false, "the orphan pass still ran");
 });
 
-test("a reap that cannot finish does not stop the rest of the repository", async (t) => {
+test("a reap that cannot finish does not stop the rest of the repository", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const orphan = await addWorktree(root, "a", ORPHAN_ID);
   const dir = await writeRun(root, {
@@ -2187,7 +2199,9 @@ test("a chat remove does not read the project config", async (t) => {
   assert.equal(JSON.parse(await readFile(file, "utf8")).lifecycle, "archived");
 });
 
-test("a chats folder that cannot be read skips orphan cleanup in every repository", async (t) => {
+test("a chats folder that cannot be read skips orphan cleanup in every repository", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const a = await gitRepo(t);
   const b = await gitRepo(t);
   const orphans = [await addWorktree(a, "x"), await addWorktree(b, "x")];

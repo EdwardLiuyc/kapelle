@@ -33,6 +33,7 @@ import {
   roomIdle,
   spawnCli,
   tempDir,
+  unixOnly,
 } from "../integration/helpers.ts";
 import { AGENTS } from "../protocol/registry.ts";
 
@@ -228,6 +229,7 @@ test("kapelle demo refuses an extra command word before it starts a daemon", asy
 });
 
 test("kapelle demo keeps the notes made before a revive: the write after it reads notes.md first", {
+  skip: unixOnly("SIGTERM"),
   timeout: 90_000,
 }, async (t) => {
   const runtime = await realpath(await tempDir(t));
@@ -269,7 +271,9 @@ test("kapelle demo keeps the notes made before a revive: the write after it read
   );
 });
 
-test("the demo agent answers a turn that throws with an error, and stays up", async (t) => {
+test("the demo agent answers a turn that throws with an error, and stays up", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const agent = spawn(process.execPath, [join(REPO, "demo-agent.mjs")]);
   t.after(() => agent.kill());
   const lines = createInterface({ input: agent.stdout });

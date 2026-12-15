@@ -4,7 +4,7 @@
  * helpers' budgets (#442): a spent budget still checks once. `roomLog` ignores
  * an unterminated last line (#572), `liveRoomLog` treats only a missing file
  * as empty, and `countedGit`'s log (#322) keeps every new call after a
- * snapshot.
+ * snapshot. And the Windows skip reasons of `needs` and `unixOnly` (M13 D15).
  */
 
 import assert from "node:assert/strict";
@@ -23,14 +23,26 @@ import {
   gone,
   liveRoomLog,
   MOCK_AGENT,
+  needs,
   roomLog,
   spawnCli,
   stopProcess,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
-test("spawnCli cleanup stops a daemon gracefully", async (t) => {
+const sigterm = { skip: unixOnly("SIGTERM") };
+
+test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", () => {
+  assert.equal(needs("sh", "win32"), "needs sh (Unix only)");
+  assert.equal(needs("sh", "linux"), false);
+  assert.equal(unixOnly("a FIFO", "win32"), "needs a FIFO (Unix only)");
+  assert.equal(unixOnly("a FIFO", "linux"), false);
+  assert.equal(unixOnly("a FIFO", "darwin"), false);
+});
+
+test("spawnCli cleanup stops a daemon gracefully", sigterm, async (t) => {
   const runtime = await tempDir(t);
   let d: Awaited<ReturnType<typeof bootDaemon>> | undefined;
   await t.test("the daemon is running", async (t) => {
@@ -96,65 +108,73 @@ test("spawnCli cleanup ends a room harness waiting for its test file", async (t)
   assert.equal(await gone(harness), true, "the harness outlived its daemon");
 });
 
-test("spawnCli cleanup bounds a descendant's inherited stdio drain", async (t) => {
-  const dir = await tempDir(t);
-  const script = join(dir, "pipe-holder.mjs");
-  const pidFile = join(dir, "descendant.pid");
-  await writeFile(
-    script,
-    `import { spawn } from "node:child_process";
+test(
+  "spawnCli cleanup bounds a descendant's inherited stdio drain",
+  sigterm,
+  async (t) => {
+    const dir = await tempDir(t);
+    const script = join(dir, "pipe-holder.mjs");
+    const pidFile = join(dir, "descendant.pid");
+    await writeFile(
+      script,
+      `import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: ["ignore", "inherit", "inherit"] });
 writeFileSync(process.argv[2], String(child.pid));
 console.log("ready");
 setInterval(() => {}, 1000);
 `,
-  );
-  let descendant = 0;
-  let spawned: ReturnType<typeof spawnCli> | undefined;
-  t.after(async () => {
-    if (descendant > 0) await stopProcess(descendant);
-  });
+    );
+    let descendant = 0;
+    let spawned: ReturnType<typeof spawnCli> | undefined;
+    t.after(async () => {
+      if (descendant > 0) await stopProcess(descendant);
+    });
 
-  await t.test(
-    "a descendant keeps both output pipes open",
-    { timeout: 5_000 },
-    async (t) => {
-      spawned = spawnCli(t, [pidFile], script);
+    await t.test(
+      "a descendant keeps both output pipes open",
+      { timeout: 5_000 },
+      async (t) => {
+        spawned = spawnCli(t, [pidFile], script);
+        await spawned.waitFor("ready");
+        descendant = Number(await readFile(pidFile, "utf8"));
+        assert.ok(descendant > 0);
+      },
+    );
+
+    assert.ok(spawned);
+    assert.equal(spawned.child.signalCode, "SIGTERM");
+    assert.equal(
+      alive(descendant),
+      true,
+      "the descendant outlived its parent with the inherited pipes",
+    );
+  },
+);
+
+test(
+  "spawnCli cleanup SIGKILLs a child that ignores SIGTERM",
+  sigterm,
+  async (t) => {
+    const dir = await tempDir(t);
+    const script = join(dir, "ignore-term.mjs");
+    await writeFile(
+      script,
+      'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);\n',
+    );
+    let spawned: ReturnType<typeof spawnCli> | undefined;
+    await t.test("the child is running", async (t) => {
+      spawned = spawnCli(t, [], script);
       await spawned.waitFor("ready");
-      descendant = Number(await readFile(pidFile, "utf8"));
-      assert.ok(descendant > 0);
-    },
-  );
+    });
 
-  assert.ok(spawned);
-  assert.equal(spawned.child.signalCode, "SIGTERM");
-  assert.equal(
-    alive(descendant),
-    true,
-    "the descendant outlived its parent with the inherited pipes",
-  );
-});
-
-test("spawnCli cleanup SIGKILLs a child that ignores SIGTERM", async (t) => {
-  const dir = await tempDir(t);
-  const script = join(dir, "ignore-term.mjs");
-  await writeFile(
-    script,
-    'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);\n',
-  );
-  let spawned: ReturnType<typeof spawnCli> | undefined;
-  await t.test("the child is running", async (t) => {
-    spawned = spawnCli(t, [], script);
-    await spawned.waitFor("ready");
-  });
-
-  assert.ok(spawned);
-  assert.equal((await spawned.done).code, null);
-  assert.equal(spawned.child.signalCode, "SIGKILL");
-  assert.ok(spawned.child.pid);
-  assert.equal(alive(spawned.child.pid), false);
-});
+    assert.ok(spawned);
+    assert.equal((await spawned.done).code, null);
+    assert.equal(spawned.child.signalCode, "SIGKILL");
+    assert.ok(spawned.child.pid);
+    assert.equal(alive(spawned.child.pid), false);
+  },
+);
 
 test("until checks once even when its budget is already spent (#442)", async () => {
   let checks = 0;
@@ -241,7 +261,9 @@ test("liveRoomLog treats only a missing log as empty (#572)", async (t) => {
   );
 });
 
-test("countedGit keeps the first call after a snapshot (#322)", async (t) => {
+test("countedGit keeps the first call after a snapshot (#322)", {
+  skip: needs("sh"),
+}, async (t) => {
   const git = await countedGit(t);
   const cwd = await gitRepo(t);
   const env = { ...process.env, PATH: git.path };

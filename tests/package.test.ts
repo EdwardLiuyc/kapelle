@@ -35,6 +35,7 @@ import {
   spawnCli,
   stopProcess,
   tempDir,
+  unixOnly,
 } from "../integration/helpers.ts";
 
 const execFile = promisify(execFileCb);
@@ -57,7 +58,10 @@ const pack = async (args: string[], cwd: string): Promise<PackResult[]> => {
   return Array.isArray(parsed) ? parsed : Object.values(parsed);
 };
 
-test("the packed package runs from dist", { timeout: 120_000 }, async (t) => {
+test("the packed package runs from dist", {
+  skip: unixOnly("the Unix prepack"),
+  timeout: 120_000,
+}, async (t) => {
   await rm(DIST, { recursive: true, force: true });
   t.after(() => rm(DIST, { recursive: true, force: true }));
   // A stale build file must not survive prepack and reach the tarball.

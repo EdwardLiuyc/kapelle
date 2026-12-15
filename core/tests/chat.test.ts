@@ -27,6 +27,7 @@ import {
   gitRepo,
   isolateStateHome,
   loadingMock,
+  needs,
   tempDir,
 } from "../../integration/helpers.ts";
 import {
@@ -635,7 +636,9 @@ test("a new chat never takes a live or an archived chat's id (M11-12)", async (t
 
 // This end-to-end test owns the harness, archive, sweep and notice checks.
 // pi-lens-ignore: high-fan-out
-test("an open whose harness wrote and failed is archived with its stderr log, and the boot sweep keeps it (M11-14)", async (t) => {
+test("an open whose harness wrote and failed is archived with its stderr log, and the boot sweep keeps it (M11-14)", {
+  skip: needs("sh"),
+}, async (t) => {
   const repo = await gitRepo(t);
   // A harness that writes into its checkout, says why on stderr, and dies
   // before its session.
@@ -693,7 +696,9 @@ test("an open whose harness wrote and failed is archived with its stderr log, an
   );
 });
 
-test("an open whose harness fails without work is still archived with its stderr log (M11-14)", async (t) => {
+test("an open whose harness fails without work is still archived with its stderr log (M11-14)", {
+  skip: needs("sh"),
+}, async (t) => {
   const repo = await gitRepo(t);
   const script = join(await tempDir(t), "agent.sh");
   writeFileSync(script, "#!/bin/sh\necho 'no login' >&2\nexit 1\n");
@@ -728,7 +733,9 @@ test("an open whose harness fails without work is still archived with its stderr
 
 // This end-to-end test owns the archive fallback, error and sweep checks.
 // pi-lens-ignore: high-fan-out
-test("an open that cannot be archived keeps its stderr log and the sweep keeps its checkout (M11-14)", async (t) => {
+test("an open that cannot be archived keeps its stderr log and the sweep keeps its checkout (M11-14)", {
+  skip: needs("sh"),
+}, async (t) => {
   const repo = await gitRepo(t);
   // A file where the archive folder belongs makes the move fail.
   mkdirSync(join(stateDir(), "chats"), { recursive: true });

@@ -18,10 +18,12 @@ import {
 import { join } from "node:path";
 import test from "node:test";
 
-import { tempDir } from "../../integration/helpers.ts";
+import { tempDir, unixOnly } from "../../integration/helpers.ts";
 import { cleanScratch, listScratch } from "../scratch.ts";
 
-test("listScratch shows contents and live owners, and never follows symlinks", async (t) => {
+test("listScratch shows contents and live owners, and never follows symlinks", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const base = await tempDir(t);
   const root = join(base, "scratch", "chats");
   await mkdir(root, { recursive: true });
@@ -64,7 +66,9 @@ test("listScratch shows contents and live owners, and never follows symlinks", a
   assert.equal(await readFile(join(outside, "secret.txt"), "utf8"), "secret\n");
 });
 
-test("cleanScratch protects live folders and reports each folder's failure", async (t) => {
+test("cleanScratch protects live folders and reports each folder's failure", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const base = await tempDir(t);
   const root = join(base, "scratch", "chats");
   await mkdir(root, { recursive: true });
@@ -104,7 +108,9 @@ test("cleanScratch protects live folders and reports each folder's failure", asy
   assert.equal(await readFile(join(outside, "secret.txt"), "utf8"), "secret\n");
 });
 
-test("a scratch root that is a symlink is refused, and a missing one is empty", async (t) => {
+test("a scratch root that is a symlink is refused, and a missing one is empty", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const base = await tempDir(t);
   const real = join(base, "real");
   await mkdir(real, { recursive: true });

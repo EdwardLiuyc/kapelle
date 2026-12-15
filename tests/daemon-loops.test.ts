@@ -21,6 +21,7 @@ import {
   gitRepo,
   REPO,
   tempDir,
+  unixOnly,
 } from "../integration/helpers.ts";
 
 const SHIPPED = join(REPO, "assets", "loops");
@@ -157,7 +158,9 @@ test("the loop routes accept a folder outside every added repository (M11-6)", a
 });
 
 test("an unreadable recipe or its folder is internal, not no_recipe (M11-6)", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const { d, repo } = await fixture(t);
   const loops = join(repo, ".kapelle", "loops");
@@ -245,7 +248,9 @@ test("POST /loops/message treats an empty note as no note (M11-6)", async (t) =>
 });
 
 test("GET /loops reports a recipe folder it cannot read (M11-6)", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const { d, repo } = await fixture(t);
   const loops = join(repo, ".kapelle", "loops");

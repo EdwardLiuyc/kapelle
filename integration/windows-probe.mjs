@@ -6,7 +6,8 @@
 // machine. An error is a result: the check prints it and the next one runs.
 //
 // The pipe test from another account runs only when PROBE_OTHER_USER and
-// PROBE_OTHER_PASSWORD name a local account. The CI job makes a temporary one.
+// PROBE_OTHER_PASSWORD name a local account. The M13-0 CI job made a temporary
+// one; M13-1 replaced that job, so now a person runs the probe by hand.
 // The password reaches the helper process's environment, so use only a
 // throwaway account.
 //

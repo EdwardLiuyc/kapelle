@@ -7,7 +7,7 @@ import { readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
-import { tempDir } from "../../integration/helpers.ts";
+import { tempDir, unixOnly } from "../../integration/helpers.ts";
 import {
   type AgentEventEnvelope,
   KEPT_TITLE,
@@ -358,7 +358,9 @@ test("a question about an edit carries its diff, built only once it waits for a 
   assert.deepEqual(queue.list(), []);
 });
 
-test("a question whose diff path escapes the temp folder writes nothing before the answer", async (t) => {
+test("a question whose diff path escapes the temp folder writes nothing before the answer", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const dir = await tempDir(t);
   const victim = join(dir, "victim.txt");
   await writeFile(victim, "VICTIM\n");

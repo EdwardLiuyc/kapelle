@@ -62,10 +62,29 @@ export const REPO = join(import.meta.dirname, "..");
  * Reason to skip, or `false` to run. Sync because `test(name, { skip })` is
  * decided when the file loads, not when the test runs. A machine missing one
  * harness skips its file and stays green — a partial install is not a failure.
+ *
+ * On Windows it skips without asking `sh` (M13 D15): a Git Bash on the `PATH`
+ * must not make a test that needs Unix tools run there.
  */
-export function needs(bin: string): false | string {
+export function needs(
+  bin: string,
+  platform: NodeJS.Platform = process.platform,
+): false | string {
+  if (platform === "win32") return `needs ${bin} (Unix only)`;
   const found = spawnSync("sh", ["-c", `command -v ${bin}`]).status === 0;
   return found ? false : `${bin} is not installed`;
+}
+
+/**
+ * The skip reason for what Windows does not have and is not a program on the
+ * `PATH`: a Unix mode, a file symlink, a FIFO, SIGTERM, the Unix `prepack`
+ * (M13 D15). `false` elsewhere. A program uses `needs(bin)`.
+ */
+export function unixOnly(
+  what: string,
+  platform: NodeJS.Platform = process.platform,
+): false | string {
+  return platform === "win32" ? `needs ${what} (Unix only)` : false;
 }
 
 /** The path is absent: assert a spawn or command left no marker behind. */
@@ -129,7 +148,7 @@ export async function gatedGit(t: TestContext) {
   });
   return {
     dir,
-    path: `${dir}:${process.env.PATH ?? ""}`,
+    path: `${dir}${delimiter}${process.env.PATH ?? ""}`,
     entered,
     arm: () => writeFile(armed, ""),
     release: () => writeFile(release, ""),
@@ -178,7 +197,7 @@ export async function countedGit(t: TestContext) {
     { mode: 0o755 },
   );
   return {
-    path: `${dir}:${process.env.PATH ?? ""}`,
+    path: `${dir}${delimiter}${process.env.PATH ?? ""}`,
     calls: async () =>
       existsSync(log)
         ? (await readFile(log, "utf8")).split("\n").filter(Boolean)
@@ -293,9 +312,24 @@ const STDIO_DRAIN_MS = 250;
  * Stop a subprocess by pid: SIGTERM, a bounded wait, then SIGKILL. A clean
  * exit lets Node flush V8 coverage, and the fallback still reaps a child that
  * ignores SIGTERM.
+ *
+ * On Windows SIGTERM ends one process at once and leaves its children, so it
+ * is not sent: `taskkill /T /F` stops the whole tree, and its exit 128 ("not
+ * found") means the process is already gone (`docs/FINDINGS.md` §Windows).
  */
 export async function stopProcess(pid: number): Promise<void> {
   if (!alive(pid)) return;
+  if (process.platform === "win32") {
+    const r = spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (r.status !== 0 && r.status !== 128) {
+      throw new Error(`taskkill ${pid} exited ${r.status}: ${r.stderr}`);
+    }
+    if (!(await gone(pid))) throw new Error(`process ${pid} survived taskkill`);
+    return;
+  }
   try {
     process.kill(pid, "SIGTERM");
   } catch (err) {

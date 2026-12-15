@@ -5,7 +5,7 @@ import { mkdir, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { tempDir } from "../../integration/helpers.ts";
+import { tempDir, unixOnly } from "../../integration/helpers.ts";
 import { guardPathOnDisk } from "../path-guard.ts";
 
 test("the root and a missing in-root tail are allowed", async (t) => {
@@ -59,7 +59,9 @@ test("a root-name prefix does not make a sibling path part of the root", async (
   );
 });
 
-test("a symlink escape is refused, while an in-root link keeps its requested name", async (t) => {
+test("a symlink escape is refused, while an in-root link keeps its requested name", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await realpath(await tempDir(t));
   const outside = await realpath(await tempDir(t));
   await symlink(outside, join(root, "escape"), "dir");
@@ -76,7 +78,9 @@ test("a symlink escape is refused, while an in-root link keeps its requested nam
   );
 });
 
-test("an unresolved symlink is refused even when its target would be in-root", async (t) => {
+test("an unresolved symlink is refused even when its target would be in-root", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await realpath(await tempDir(t));
   await symlink(join(root, "missing-target"), join(root, "dangling"), "file");
 

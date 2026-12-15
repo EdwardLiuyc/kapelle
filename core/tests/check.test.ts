@@ -20,7 +20,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { MOCK_AGENT, tempDir, until } from "../../integration/helpers.ts";
+import {
+  MOCK_AGENT,
+  tempDir,
+  unixOnly,
+  until,
+} from "../../integration/helpers.ts";
 import { AGENTS, type SetupSpec } from "../../protocol/registry.ts";
 import {
   type AgentCheck,
@@ -318,7 +323,9 @@ test("a temporary folder that cannot be made is unknown, not a throw", async (t)
 
 // `chmod` does not stop root, so as root the folder is removed after all.
 test("a temporary folder that cannot be removed does not fail the check", {
-  skip: process.getuid?.() === 0 && "root can remove any folder",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root can remove any folder"),
 }, async (t) => {
   const dir = await tempDir(t);
   const record = join(dir, "requests.jsonl");

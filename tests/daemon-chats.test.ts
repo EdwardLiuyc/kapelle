@@ -42,6 +42,7 @@ import {
   pendingOne,
   REMEMBER,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
@@ -254,7 +255,9 @@ test("a chat's routes: add, list, get, message, stream, change, cancel, diff, re
   }
 });
 
-test("POST /chats resolves ~ and a relative cwd from the daemon user's home (M11-5)", async (t) => {
+test("POST /chats resolves ~ and a relative cwd from the daemon user's home (M11-5)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const home = await realpath(await tempDir(t));
   const repo = await realpath(await gitRepo(t));
   await symlink(repo, join(home, "app"));
@@ -550,7 +553,9 @@ test("a chat's question is {chatId, turn}: answered by a person, then by a mode 
   );
 });
 
-test("a restart keeps every chat, skips a folder with no chat.json or an unreadable record, and archives a chat whose agent is no longer known", async (t) => {
+test("a restart keeps every chat, skips a folder with no chat.json or an unreadable record, and archives a chat whose agent is no longer known", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const stateHome = await tempDir(t);
   const first = await bootDaemon(t, runtime, [], stateHome);
@@ -646,7 +651,9 @@ test("a restart keeps every chat, skips a folder with no chat.json or an unreada
   assert.ok(hasBranch(root, kept.body.agent.branch ?? ""));
 });
 
-test("a chat's stall warnings follow its repository's config on add and restore, and one with no folder uses the defaults", async (t) => {
+test("a chat's stall warnings follow its repository's config on add and restore, and one with no folder uses the defaults", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const stateHome = await tempDir(t);
   const first = await bootDaemon(t, runtime, [], stateHome);

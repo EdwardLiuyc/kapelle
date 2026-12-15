@@ -17,6 +17,7 @@ import {
   daemonApi as api,
   bootDaemon as boot,
   gitRepo,
+  unixOnly,
 } from "../../integration/helpers.ts";
 
 /** Every key `ConfigView` declares; a reply may not carry any other. */
@@ -56,7 +57,9 @@ function assertConfigReply(reply: ConfigView, label: string): void {
   assert.equal("invalid" in reply, false, `${label} carries an absent gap`);
 }
 
-test("GET, PATCH and PUT /config carry only contract keys", async (t) => {
+test("GET, PATCH and PUT /config carry only contract keys", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const d = await boot(t);
   const root = await gitRepo(t, {
     files: { ".kapelle/config.json": '{"maxConcurrency": 2}\n' },

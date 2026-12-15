@@ -36,7 +36,7 @@ import {
 } from "node:fs/promises";
 import { createServer, request } from "node:http";
 import { userInfo } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type {
   ConfigView,
@@ -60,11 +60,13 @@ import {
   gone,
   MOCK_AGENT,
   mockRun,
+  needs,
   REPO,
   type RoomReply,
   spawnCli,
   startDaemon as start,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 import { AGENTS } from "../protocol/registry.ts";
@@ -185,7 +187,9 @@ test("a Host outside loopback is refused, token or no token", async (t) => {
   }
 });
 
-test("daemon.json holds port, pid and a random token, and only the owner can read it", async (t) => {
+test("daemon.json holds port, pid and a random token, and only the owner can read it", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const d = await boot(t);
   const other = await boot(t);
 
@@ -247,7 +251,9 @@ test("a pid 0 record is replaced, not obeyed", async (t) => {
   assert.equal(d.pid, d.childPid);
 });
 
-test("a runtime directory other users can enter is refused", async (t) => {
+test("a runtime directory other users can enter is refused", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const dir = join(runtime, "kapelle");
   await mkdir(dir);
@@ -279,7 +285,9 @@ test("a missing absolute XDG_RUNTIME_DIR is refused before bind", async (t) => {
   assert.equal(existsSync(runtime), false, "the base was not created");
 });
 
-test("a state directory other users can enter is refused", async (t) => {
+test("a state directory other users can enter is refused", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const dir = join(state, "kapelle");
@@ -299,7 +307,9 @@ test("a state directory other users can enter is refused", async (t) => {
 });
 
 for (const stale of ["null", "[]", "42"]) {
-  test(`a daemon.json holding ${stale} is replaced, like any dead daemon's`, async (t) => {
+  test(`a daemon.json holding ${stale} is replaced, like any dead daemon's`, {
+    skip: unixOnly("SIGTERM"),
+  }, async (t) => {
     const runtime = await tempDir(t);
     const dir = join(runtime, "kapelle");
     await mkdir(dir, { mode: 0o700 });
@@ -385,7 +395,9 @@ for (const loss of [
 }
 
 test("an unreadable daemon.json is not record loss", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const d = await boot(t);
 
@@ -402,7 +414,9 @@ test("an unreadable daemon.json is not record loss", {
 });
 
 test("shutdown does not delete an unreadable daemon.json", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const d = await boot(t);
   const before = await readFile(d.file, "utf8");
@@ -425,7 +439,9 @@ test("shutdown does not delete an unreadable daemon.json", {
 });
 
 test("shutdown does not delete an unreadable identity", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const d = await boot(t);
   const identity = `${d.file}.identity`;
@@ -499,7 +515,9 @@ test("a lost daemon.json keeps a replacement daemon's children record", async (t
   );
 });
 
-test("an unrecorded Kapelle listener gets a manual-stop diagnostic", async (t) => {
+test("an unrecorded Kapelle listener gets a manual-stop diagnostic", {
+  skip: needs("sh"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const ready = join(state, "listener-ready.json");
@@ -552,7 +570,7 @@ esac
   const attempted = await exitOf(
     spawnCli(t, ["--port", String(port)], "daemon.ts", {
       ...dirs(runtime, state),
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     }),
   );
 
@@ -581,7 +599,9 @@ esac
   );
 });
 
-test("a real daemon's unauthorized reply needs no host pid tools", async (t) => {
+test("a real daemon's unauthorized reply needs no host pid tools", {
+  skip: needs("sh"),
+}, async (t) => {
   const first = await boot(t);
   const port = Number(new URL(first.url).port);
   const runtime = await tempDir(t);
@@ -595,7 +615,7 @@ test("a real daemon's unauthorized reply needs no host pid tools", async (t) => 
   const attempted = await exitOf(
     spawnCli(t, ["--port", String(port)], "daemon.ts", {
       ...dirs(runtime, state),
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     }),
   );
 
@@ -655,7 +675,9 @@ async function stalledHarness(t: TestContext, d: Daemon): Promise<number> {
 }
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  test(`${signal} cancels every run, stops its harness, removes daemon.json and exits 0`, async (t) => {
+  test(`${signal} cancels every run, stops its harness, removes daemon.json and exits 0`, {
+    skip: unixOnly(signal),
+  }, async (t) => {
     const d = await boot(t);
     const harness = await stalledHarness(t, d);
 
@@ -717,7 +739,9 @@ test("daemons started together on a stale daemon.json: exactly one listens", asy
   );
 });
 
-test("the strict lock refuses a start while held, and is gone once a start succeeds", async (t) => {
+test("the strict lock refuses a start while held, and is gone once a start succeeds", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const dir = join(runtime, "kapelle");
   await mkdir(dir, { mode: 0o700 });
@@ -894,7 +918,9 @@ test("POST /repos registers the repository root, once, and GET /repos lists it",
   ]);
 });
 
-test("a folder path starts from the daemon user's home, and GET /folders lists one (M11-5)", async (t) => {
+test("a folder path starts from the daemon user's home, and GET /folders lists one (M11-5)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const home = await realpath(await tempDir(t));
   const repo = await realpath(await gitRepo(t));
   await mkdir(join(home, "src"));
@@ -931,7 +957,9 @@ test("a folder path starts from the daemon user's home, and GET /folders lists o
 });
 
 test("GET /folders refuses a folder it cannot read (M11-5)", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const home = await realpath(await tempDir(t));
   const locked = join(home, "locked");
@@ -1102,7 +1130,9 @@ test("GET /config shows a safe invalid file, and PUT replaces it (#504)", async 
   );
 });
 
-test("PUT /config refuses bad content, links and unsafe paths, and writes nothing (#504)", async (t) => {
+test("PUT /config refuses bad content, links and unsafe paths, and writes nothing (#504)", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const d = await boot(t);
   const root = await realpath(await gitRepo(t));
   await added(d, root);
@@ -1157,7 +1187,9 @@ test("PUT /config refuses bad content, links and unsafe paths, and writes nothin
 });
 
 test("PUT /config refuses a file it cannot read before writing (#504)", {
-  skip: process.getuid?.() === 0 && "root reads any mode",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root reads any mode"),
 }, async (t) => {
   const d = await boot(t);
   const root = await realpath(await gitRepo(t));
@@ -1207,7 +1239,9 @@ test("POST /runs checks membership before the run body: 403, not 400", async (t)
 
 // --- across a restart (M2-6, #36) -------------------------------------------
 
-test("a relative XDG_RUNTIME_DIR falls back to the temp dir, never the cwd", async (t) => {
+test("a relative XDG_RUNTIME_DIR falls back to the temp dir, never the cwd", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const tmp = await tempDir(t);
   const state = await tempDir(t);
   // `TMPDIR` so the fallback lands here and not in the developer's real
@@ -1231,7 +1265,9 @@ test("a relative XDG_RUNTIME_DIR falls back to the temp dir, never the cwd", asy
   );
 });
 
-test("an empty XDG_STATE_HOME falls back to ~/.local/state", async (t) => {
+test("an empty XDG_STATE_HOME falls back to ~/.local/state", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const home = await tempDir(t);
   // `XDG_STATE_HOME=""` is unset per the XDG spec. A nullish check would
@@ -1253,7 +1289,9 @@ test("an empty XDG_STATE_HOME falls back to ~/.local/state", async (t) => {
   assert.equal((await d.done).code, 0);
 });
 
-test("a user-level config supplies the port when no flag does", async (t) => {
+test("a user-level config supplies the port when no flag does", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const config = await tempDir(t);
   await mkdir(join(config, "kapelle"), { recursive: true });
@@ -1279,7 +1317,9 @@ test("a user-level config supplies the port when no flag does", async (t) => {
   assert.equal((await d.done).code, 0);
 });
 
-test("a --port flag still wins over the user config", async (t) => {
+test("a --port flag still wins over the user config", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const config = await tempDir(t);
   await mkdir(join(config, "kapelle"), { recursive: true });
@@ -1304,7 +1344,9 @@ test("a --port flag still wins over the user config", async (t) => {
   assert.equal((await d.done).code, 0);
 });
 
-test("KAPELLE_PORT wins over the user config", async (t) => {
+test("KAPELLE_PORT wins over the user config", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const config = await tempDir(t);
   await mkdir(join(config, "kapelle"), { recursive: true });
@@ -1329,7 +1371,9 @@ test("KAPELLE_PORT wins over the user config", async (t) => {
   assert.equal((await d.done).code, 0);
 });
 
-test("a --port flag wins over KAPELLE_PORT", async (t) => {
+test("a --port flag wins over KAPELLE_PORT", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const d = spawnCli(t, ["--port", "0"], "daemon.ts", {
     ...dirs(runtime),
@@ -1375,7 +1419,9 @@ test("a bad KAPELLE_* value refuses the start", async (t) => {
   assert.match(exit.stderr, /KAPELLE_TTL_MS must be a number/);
 });
 
-test("an unknown KAPELLE_* name warns but does not stop the start", async (t) => {
+test("an unknown KAPELLE_* name warns but does not stop the start", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const d = spawnCli(t, ["--port", "0"], "daemon.ts", {
     ...dirs(runtime),
@@ -1499,7 +1545,9 @@ test("a linkPaths entry tracked after add refuses a room's open", async (t) => {
   assert.match(refused.body.error.message, /tracked by git/);
 });
 
-test("an escaping link entry refuses add, run and room as invalid_config (#311)", async (t) => {
+test("an escaping link entry refuses add, run and room as invalid_config (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const d = await boot(t);
   const outside = await tempDir(t);
   const config = `${JSON.stringify({ linkPaths: ["node_modules"] })}\n`;
@@ -1592,7 +1640,9 @@ test("GET /harnesses lists every harness the daemon can launch, and which were m
 const stateOf = (r: HarnessesReply, id: string) =>
   r.harnesses.find((h) => h.id === id)?.state;
 
-test("the daemon finds the agents on its own PATH, saves the find, and keeps done (M9-3)", async (t) => {
+test("the daemon finds the agents on its own PATH, saves the find, and keeps done (M9-3)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   const { d, runtime } = await bootFinding(t, bin);
   const r = await api<HarnessesReply>(d, "GET", "/harnesses");
@@ -1652,7 +1702,9 @@ test("the daemon finds the agents on its own PATH, saves the find, and keeps don
   assert.equal(after.body.done, true);
 });
 
-test("a find keeps done when an incomplete saved file forces it (M9-3)", async (t) => {
+test("a find keeps done when an incomplete saved file forces it (M9-3)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   const { d, runtime } = await bootFinding(t, bin);
   const first = await api<HarnessesReply>(d, "GET", "/harnesses");
@@ -1718,7 +1770,9 @@ const absolute = (cmd: string) =>
 
 const CLAUDE_PIN = "npm i -g @agentclientprotocol/claude-agent-acp@0.89.1";
 
-test("POST /harnesses/install runs the pinned npm command, streams its output, and finds again (M9-3b)", async (t) => {
+test("POST /harnesses/install runs the pinned npm command, streams its output, and finds again (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin);
   const { d } = await bootFinding(t, bin);
@@ -1745,7 +1799,9 @@ test("POST /harnesses/install runs the pinned npm command, streams its output, a
   );
 });
 
-test("POST /harnesses/install runs the checked agents one after the other (M9-3b)", async (t) => {
+test("POST /harnesses/install runs the checked agents one after the other (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await writeFile(join(bin, "codex"), "#!/bin/sh\necho 1.0.0\n", {
     mode: 0o755,
@@ -1783,7 +1839,9 @@ test("POST /harnesses/install runs the checked agents one after the other (M9-3b
   );
 });
 
-test("the install's find starts after npm, not with one already in flight (M9-3b)", async (t) => {
+test("the install's find starts after npm, not with one already in flight (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin, { hold: true });
   // The last setup entry's probe can start only after every onPath lookup.
@@ -1820,7 +1878,9 @@ test("the install's find starts after npm, not with one already in flight (M9-3b
   assert.equal(stateOf(r.last?.setup as HarnessesReply, "claude"), "ready");
 });
 
-test("the install stream reaches a chat before npm ends, and a chat that leaves does not stop npm (M9-3b)", async (t) => {
+test("the install stream reaches a chat before npm ends, and a chat that leaves does not stop npm (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin, { hold: true });
   const { d } = await bootFinding(t, bin);
@@ -1871,7 +1931,9 @@ test("the install stream reaches a chat before npm ends, and a chat that leaves 
   assert.equal(stateOf(found as HarnessesReply, "claude"), "ready");
 });
 
-test("an install error after its headers cuts the stream and leaves the daemon up (M9-3b)", async (t) => {
+test("an install error after its headers cuts the stream and leaves the daemon up (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin, { hold: true });
   const { d, runtime } = await bootFinding(t, bin);
@@ -1904,7 +1966,9 @@ test("an install error after its headers cuts the stream and leaves the daemon u
   }
 });
 
-test("an npm that exits 0 but leaves the ACP program off the daemon's PATH is a failure (M9-3b)", async (t) => {
+test("an npm that exits 0 but leaves the ACP program off the daemon's PATH is a failure (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   // npm's global bin folder is not on the daemon's PATH: npm says it added
   // the package, and the find still sees no claude-agent-acp.
@@ -1926,7 +1990,9 @@ test("an npm that exits 0 but leaves the ACP program off the daemon's PATH is a 
   assert.equal(stateOf(r.last?.setup as HarnessesReply, "claude"), "main_only");
 });
 
-test("an agent the find calls ready is not a failure, whatever npm said (M9-3b)", async (t) => {
+test("an agent the find calls ready is not a failure, whatever npm said (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   // npm links the program, then fails, as one its time limit kills late does.
   await writeFile(
@@ -1941,7 +2007,9 @@ test("an agent the find calls ready is not a failure, whatever npm said (M9-3b)"
   assert.equal(stateOf(r.last?.setup as HarnessesReply, "claude"), "ready");
 });
 
-test("a ready agent with a warning keeps npm's error when npm failed (M9-3b)", async (t) => {
+test("a ready agent with a warning keeps npm's error when npm failed (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   // npm links a program whose version cannot be read, then dies: the find
   // calls it ready with "version unknown", and npm's error must not be lost.
@@ -1962,7 +2030,9 @@ test("a ready agent with a warning keeps npm's error when npm failed (M9-3b)", a
   ]);
 });
 
-test("POST /harnesses/install takes agent ids only, and only main-only ones (M9-3b)", async (t) => {
+test("POST /harnesses/install takes agent ids only, and only main-only ones (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin);
   const { d } = await bootFinding(t, bin);
@@ -1989,7 +2059,9 @@ test("POST /harnesses/install takes agent ids only, and only main-only ones (M9-
   assert.equal(existsSync(join(bin, "npm.argv")), false);
 });
 
-test("a failed install names the error and the command, and the agent stays main-only (M9-3b)", async (t) => {
+test("a failed install names the error and the command, and the agent stays main-only (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin, { fail: true });
   const { d } = await bootFinding(t, bin);
@@ -2002,7 +2074,9 @@ test("a failed install names the error and the command, and the agent stays main
   assert.equal(stateOf(r.last?.setup as HarnessesReply, "claude"), "main_only");
 });
 
-test("a second install while one runs is refused (M9-3b)", async (t) => {
+test("a second install while one runs is refused (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await fakeNpm(bin, { hold: true });
   const { d } = await bootFinding(t, bin);
@@ -2021,7 +2095,9 @@ test("a second install while one runs is refused (M9-3b)", async (t) => {
   assert.equal((await install(d, { ids: ["claude"] })).status, 400);
 });
 
-test("a daemon stop kills an npm that is still installing (M9-3b)", async (t) => {
+test("a daemon stop kills an npm that is still installing (M9-3b)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   const pidFile = join(bin, "npm.pid");
   const go = join(bin, "go");
@@ -2070,7 +2146,9 @@ const mockOnPath = (
 const entryOf = (r: HarnessesReply, id: string) =>
   r.harnesses.find((h) => h.id === id);
 
-test("the check saves each ready agent's models and login, and POST checks again (M9-4)", async (t) => {
+test("the check saves each ready agent's models and login, and POST checks again (M9-4)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await fakePath(t);
   await mockOnPath(bin, "opencode", "2.0.18", "models");
   await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
@@ -2130,7 +2208,9 @@ test("the check saves each ready agent's models and login, and POST checks again
   assert.match(cli.stdout, /^! kimi is not logged in: kimi login$/m);
 });
 
-test("a real room session updates the saved models and login (M9-4)", async (t) => {
+test("a real room session updates the saved models and login (M9-4)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await tempDir(t);
   await mockOnPath(bin, "opencode", "2.0.18", "models");
   await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
@@ -2138,7 +2218,7 @@ test("a real room session updates the saved models and login (M9-4)", async (t) 
   // Every agent is saved as checked, so no GET below starts a check: what
   // changes is the room's own doing.
   const d = await boot(t, runtime, [], runtime, {
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
   });
   const root = await added(d, await gitRepo(t));
   const before = await api<HarnessesReply>(d, "GET", "/harnesses");
@@ -2171,7 +2251,9 @@ test("a real room session updates the saved models and login (M9-4)", async (t) 
   assert.equal(entryOf(out.body, "kimi")?.loginHint, "kimi login");
 });
 
-test("daemon stop cancels a check and removes its temporary folder (M9-4)", async (t) => {
+test("daemon stop cancels a check and removes its temporary folder (M9-4)", {
+  skip: unixOnly("a shebang script"),
+}, async (t) => {
   const bin = await tempDir(t);
   const pidFile = join(bin, "check.pid");
   const cwdFile = join(bin, "check.cwd");
@@ -2251,7 +2333,9 @@ test("daemon stop cancels a check and removes its temporary folder (M9-4)", asyn
   await listing;
 });
 
-test("a room does not wait for claude's auth notice, and saves it when it comes (M9-4)", async (t) => {
+test("a room does not wait for claude's auth notice, and saves it when it comes (M9-4)", {
+  skip: needs("sh"),
+}, async (t) => {
   const bin = await tempDir(t);
   const gate = join(bin, "auth.go");
   await mockOnPath(bin, "claude", "2.1.307", "auth-account");
@@ -2264,7 +2348,7 @@ test("a room does not wait for claude's auth notice, and saves it when it comes 
   );
   const runtime = await tempDir(t);
   const d = await boot(t, runtime, [], runtime, {
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
   });
   const root = await added(d, await gitRepo(t));
 

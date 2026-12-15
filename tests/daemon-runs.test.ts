@@ -51,6 +51,7 @@ import {
   spawnCli,
   startDaemon as start,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
@@ -437,7 +438,9 @@ test("DELETE cancels a live run, and refuses a settled or unknown one", async (t
   assert.equal((await api(d, "GET", "/runs/nope")).status, 404);
 });
 
-test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", async (t) => {
+test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const env = dirs(runtime, state);
@@ -855,7 +858,9 @@ test("a stream attached mid-run gets the history then the live tail, contiguousl
   );
 });
 
-test("a stream-only client learns the run is over and its status, live and after a restart", async (t) => {
+test("a stream-only client learns the run is over and its status, live and after a restart", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   // M5-5 (#137): `_client_run_finished` is the last frame, and a `GET` sent
   // after it has arrived already agrees with it — never `running`.
   const runtime = await tempDir(t);
@@ -902,7 +907,9 @@ test("a stream-only client learns the run is over and its status, live and after
   assert.equal(replayed.body.status, replayEnd?.data.update.status);
 });
 
-test("a run whose preflight throws after its 202 keeps a record, a log and its error across a restart (#317)", async (t) => {
+test("a run whose preflight throws after its 202 keeps a record, a log and its error across a restart (#317)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   // A corrupt index passes every check before the 202, then fails the
   // preflight's `git status`. The record and the log are written before the
   // preflight, so the failure has a record that a restart can read.
@@ -1002,7 +1009,9 @@ test("events for an unknown run are 404, a bad Last-Event-ID is 400, and the tok
   );
 });
 
-test("a restored run whose event log is gone answers no_event_log", async (t) => {
+test("a restored run whose event log is gone answers no_event_log", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -1448,7 +1457,9 @@ test("a task the watchdog cuts drops its pending decision at once, while its sib
 
 // --- across a restart (M2-6, #36) -------------------------------------------
 
-test("a restarted daemon keeps its repositories and serves the runs from before", async (t) => {
+test("a restarted daemon keeps its repositories and serves the runs from before", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const runtime = await tempDir(t);
   // State outlives the runtime dir (a reboot), so keep them distinct: the
   // list must land in the state dir, not beside `daemon.json`.
@@ -1542,7 +1553,9 @@ test("a restarted daemon keeps its repositories and serves the runs from before"
   assert.equal(pastEnd.status, 400);
 });
 
-test("a boot skips a record it cannot trust with a notice, and answers anyway", async (t) => {
+test("a boot skips a record it cannot trust with a notice, and answers anyway", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const first = await boot(t, runtime);
   const root = await realpath(await added(first, await gitRepo(t)));
@@ -1687,7 +1700,9 @@ test("a boot skips a record it cannot trust with a notice, and answers anyway", 
   );
 });
 
-test("kill -9 then restart rewrites the run, keeps queued tasks queued, and keeps its worktree", async (t) => {
+test("kill -9 then restart rewrites the run, keeps queued tasks queued, and keeps its worktree", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -1830,7 +1845,9 @@ test("kill -9 then restart rewrites the run, keeps queued tasks queued, and keep
   assert.equal((await second.done).code, 0);
 });
 
-test("kill -9 with a harness that ignores stdin and SIGTERM: the next boot kills it", async (t) => {
+test("kill -9 with a harness that ignores stdin and SIGTERM: the next boot kills it", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -1905,7 +1922,9 @@ test("kill -9 with a harness that ignores stdin and SIGTERM: the next boot kills
   assert.match(out.stderr, new RegExp(`killed harness pid ${harness}`));
 });
 
-test("a boot reaps expired runs in every added repository and serves the in-window one", async (t) => {
+test("a boot reaps expired runs in every added repository and serves the in-window one", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -1952,7 +1971,9 @@ test("a boot reaps expired runs in every added repository and serves the in-wind
   assert.equal(out.stderr.includes(`reaped run ${RECENT}`), false);
 });
 
-test("boot reconciles record-less worktrees: clean removed, dirty kept and noticed", async (t) => {
+test("boot reconciles record-less worktrees: clean removed, dirty kept and noticed", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);

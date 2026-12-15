@@ -17,7 +17,7 @@ import { join, relative } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { gitRepo, tempDir } from "../../integration/helpers.ts";
+import { gitRepo, tempDir, unixOnly } from "../../integration/helpers.ts";
 import {
   capDiff,
   checkoutDiff,
@@ -89,7 +89,9 @@ test("editDiff reads the old text from disk, shows a missing file as new, and gi
   assert.equal(same, undefined);
 });
 
-test("editDiff cannot write through a path that leaves its temporary folder", async (t) => {
+test("editDiff cannot write through a path that leaves its temporary folder", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const dir = await tempDir(t);
   const victim = join(dir, "victim.txt");
   await writeFile(victim, "VICTIM\n");

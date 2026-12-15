@@ -15,7 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { promisify } from "node:util";
-import { isolateStateHome, scriptedGit } from "../../integration/helpers.ts";
+import {
+  isolateStateHome,
+  needs,
+  scriptedGit,
+} from "../../integration/helpers.ts";
 import { createEventBus } from "../events.ts";
 import { mergeRun } from "../merge.ts";
 import { runRun, type TaskExecutor } from "../run.ts";
@@ -208,7 +212,9 @@ test("a two-task run writes run.json, then merge lands both changes unstaged", a
   assert.doesNotMatch(status, /^A /m);
 });
 
-test("an unexpected exit 1 from the changed-files diff is refused", async (t) => {
+test("an unexpected exit 1 from the changed-files diff is refused", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await repo(t);
   const report = await runRun(
     runOf(["a"]),
