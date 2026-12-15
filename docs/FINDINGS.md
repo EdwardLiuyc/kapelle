@@ -2011,7 +2011,7 @@ not exist yet.
 | `taskkill /T /F`, parent already exited | exit 128, "not found"; the child it left stays alive | M13-5 holds: its stated limit |
 | `taskkill /F` on a pid that is gone | exit 128, "not found" | M13-5 holds |
 | a parent killed with `taskkill /F`: its child that stops at the end of its input | ended in 1 ms | D1, D4 amended |
-| the same, a child that ignores the end of its input | ended in 0 ms: Windows ended it, most likely through the job object Node puts each child in | D1, D4 amended |
+| the same, a child that ignores the end of its input | ended in 0 ms. Only a Node child was measured, and the cause was not measured; M13-10 checks a real copilot | D1, D4 amended |
 | a detached spawn, `windowsHide` false and true | lives after its starter exits, has a console; the probe cannot see a window, and the person saw none in run 1 | no decision change: M13-3 still sets `windowsHide` |
 | `process.kill(process.pid, "SIGINT")` with a listener | no output, exit 1: the process ended | D17 holds |
 | `process.emit("SIGINT")` with a listener | the listener ran | D17 holds |
