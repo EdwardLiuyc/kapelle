@@ -23,7 +23,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M9-1: Codex, Kimi Code, and the four again | 2026-10-21 | `80cac13` + launch-only `codex` and `kimi` entries | `spike/m9-1-measure` (`turn-probe.mjs`, with `load-probe-simple.mjs` and `models-probe.mjs` from the branches above) |
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
-| Windows (M13-0) | 2026-12-15 (normal user, run 2); CI pending | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI pending | `integration/windows-probe.mjs` |
+| Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `c1db0b5` | `integration/windows-probe.mjs` |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -1983,7 +1983,7 @@ in a temp folder and starts no agent. It ran in two places:
 not yet installed with npm, so it did not meet D16 in full, and the `\\?\` spawn line did
 not exist yet.
 
-**Results (normal user).** CI (admin): pending, as no pull request has run yet.
+**Results (normal user).** The CI results follow this table.
 
 | Fact | Result | Decision |
 | --- | --- | --- |
@@ -2014,6 +2014,22 @@ not exist yet.
 | a detached spawn, `windowsHide` false and true | lives after its starter exits, has a console; the probe cannot see a window, and the person saw none in run 1 | no decision change: M13-3 still sets `windowsHide` |
 | `process.kill(process.pid, "SIGINT")` with a listener | no output, exit 1: the process ended | D17 holds |
 | `process.emit("SIGINT")` with a listener | the listener ran | D17 holds |
+
+**Results (CI, admin).** 2026-12-15, the `windows-probe` job of #624 at `c1db0b5` (its
+merge commit with `master`, `9f86dd4`): Windows Server 2025 Datacenter 10.0.26100, x64,
+Node 24.23.0, `runneradmin`, an admin, with Developer Mode on (`0x1`) and
+`LongPathsEnabled` on (`0x1`). Every row above gave the same result, except these:
+
+- **File symlink:** `ok`. The runner is an admin with Developer Mode on, so this does not
+  stand for a normal user.
+- **copilot:** not installed. Only the npm and `probe-bin` launchers were read, with the
+  same texts as above.
+- **Long path:** 308 characters. A spawn `cwd` past 260 still fails with `ENOENT`, even
+  with `LongPathsEnabled` on. With a `\\?\` prefix it works, and the child sees a
+  108-character working folder.
+- **The pipe from another account:** not measured. The control run, which starts the
+  probe as the temporary user with no pipe at all, exited 1. So the cause is the launch as
+  that user, not the pipe. The probe did not keep that run's error text.
 
 ## What this note does not cover
 
