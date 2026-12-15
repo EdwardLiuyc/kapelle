@@ -221,7 +221,7 @@ async function probe() {
     cwd: path.dirname(self),
   });
   say("probe run", new Date().toISOString());
-  say("commit", process.env.GITHUB_SHA ?? (head.stdout.trim() || "unknown"));
+  say("commit", process.env.GITHUB_SHA ?? (head.stdout?.trim() || "unknown"));
   say("system", `${os.version()} ${os.release()} ${os.arch()}`);
   say("node", process.version);
   const admin = run("net", ["session"]).status === 0;
