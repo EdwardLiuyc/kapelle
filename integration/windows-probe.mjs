@@ -33,8 +33,9 @@ const node = process.execPath;
 const [, , mode, ...rest] = process.argv;
 
 // The `--other` mode can only answer with its exit code: Start-Process with
-// another account's credential gives no output back. 0 is a connection, 14 a
-// timeout, 15 any other error, 98 no exit code and 99 no process. The parent
+// another account's credential gives no output back. 0 is a connection, 10-12
+// a named error (OTHER_EXIT), 14 a timeout, 15 any other error, 98 no exit
+// code and 99 no process. The parent
 // runs a self-test first, so a helper that cannot start is not read as a pipe
 // refusal.
 const OTHER_EXIT = { EACCES: 10, EPERM: 11, ENOENT: 12 };
@@ -233,13 +234,14 @@ async function probe() {
   say("node", process.version);
   // An elevated token has the High (or System) mandatory level. The SID is the
   // same in every language, and unlike `net session` it does not need the
-  // Server service.
-  const groups = run("whoami", ["/groups"]).stdout ?? "";
-  const admin = /S-1-16-(12288|16384)\b/.test(groups);
-  say(
-    "account",
-    `${os.userInfo().username}, ${admin ? "admin" : "normal user"}`,
-  );
+  // Server service. A whoami that did not run is not read as a normal user.
+  const who = run("whoami", ["/groups"]);
+  let elevation = "elevation unknown";
+  if (!who.error && who.status === 0) {
+    const admin = /S-1-16-(12288|16384)\b/.test(who.stdout);
+    elevation = admin ? "admin" : "normal user";
+  }
+  say("account", `${os.userInfo().username}, ${elevation}`);
   say(
     "developer mode",
     reg(
