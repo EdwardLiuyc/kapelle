@@ -276,7 +276,9 @@ Run state is outside the repository, in `$XDG_STATE_HOME/kapelle/repos/<name>-<h
 - `integration/*.itest.ts` drives the real harnesses. `node --test` does not discover the
   `.itest.ts` suffix, and that is the only thing that keeps them out of CI, so do not
   rename them. Assert on what the client controls (exit code, our notice lines), never
-  on the agent's prose. A missing harness skips.
+  on the agent's prose. A missing harness skips. `integration/windows-probe.mjs` is a
+  probe, not a test: the `windows-probe` CI job runs it, and its top comment says what it
+  measures.
 - `--mode ask` needs a TTY. Without one it becomes `safe`, so tests cannot reach it.
 
 ## When something fails

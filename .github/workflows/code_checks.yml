@@ -54,7 +54,8 @@ jobs:
               with:
                   node-version: 24
             # A throwaway account, so the probe can try its pipe from another
-            # account. The runner is admin and is deleted after the job.
+            # account. The runner is an admin, and GitHub throws the whole
+            # machine away after the job, so nothing deletes the account.
             - shell: pwsh
               run: |
                   $pw = "Aa1!" + [guid]::NewGuid().ToString("N")

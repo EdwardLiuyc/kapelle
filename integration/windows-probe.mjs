@@ -7,6 +7,8 @@
 //
 // The pipe test from another account runs only when PROBE_OTHER_USER and
 // PROBE_OTHER_PASSWORD name a local account. The CI job makes a temporary one.
+// The password reaches the helper process's environment, so use only a
+// throwaway account.
 //
 //   node integration/windows-probe.mjs
 //
@@ -153,10 +155,19 @@ async function probe() {
     child.exitCode !== null || child.signalCode !== null
       ? Promise.resolve()
       : new Promise((r) => child.once("exit", r));
+  // Waits for a whole line: a pid cut in two chunks would name another
+  // process. It fails on "close", not "exit", which can come before the output.
   const firstLine = (child) =>
     new Promise((resolve, reject) => {
-      child.stdout.once("data", (d) => resolve(String(d).split(/\r?\n/)[0]));
-      child.once("exit", (code) => reject(new Error(`exited ${code} early`)));
+      let text = "";
+      child.stdout.on("data", (d) => {
+        text += d;
+        const end = text.indexOf("\n");
+        if (end >= 0) resolve(text.slice(0, end).replace(/\r$/, ""));
+      });
+      child.stdout.once("close", () =>
+        reject(new Error("its output closed before a whole line")),
+      );
     });
   const start = (args, opts) => {
     const child = spawn(node, args, { windowsHide: true, ...opts });
@@ -220,7 +231,11 @@ async function probe() {
   say("commit", process.env.GITHUB_SHA ?? (head.stdout?.trim() || "unknown"));
   say("system", `${os.version()} ${os.release()} ${os.arch()}`);
   say("node", process.version);
-  const admin = run("net", ["session"]).status === 0;
+  // An elevated token has the High (or System) mandatory level. The SID is the
+  // same in every language, and unlike `net session` it does not need the
+  // Server service.
+  const groups = run("whoami", ["/groups"]).stdout ?? "";
+  const admin = /S-1-16-(12288|16384)\b/.test(groups);
   say(
     "account",
     `${os.userInfo().username}, ${admin ? "admin" : "normal user"}`,
@@ -476,8 +491,12 @@ async function probe() {
     const control = runAsOther("self-test");
     if (control.error)
       return `not measured, powershell could not start: ${control.error.code ?? control.error.message}`;
-    if (control.status !== 0)
-      return `not measured, the other account could not run the probe: exit ${control.status}`;
+    // Exit 1 can be PowerShell's own error, so name only the launch, and keep
+    // the error text.
+    if (control.status !== 0) {
+      const why = oneLine(control.stderr || control.stdout).slice(0, 300);
+      return `not measured, the launch as the other account failed: exit ${control.status}, ${why}`;
+    }
     const r = runAsOther("connect", name);
     if (r.error) return `probe error: ${r.error.code ?? r.error.message}`;
     if (r.status === 0) return "connected";
