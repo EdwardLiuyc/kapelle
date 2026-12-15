@@ -39,6 +39,32 @@ jobs:
             - run: npm run selftest
             - run: npm run knip
 
+    windows-probe:
+        # M13-0: prints the Windows facts M13 rests on (docs/stories/M13.md,
+        # D16); docs/FINDINGS.md §Windows records them. It fails only when the
+        # probe itself breaks, and it is not a required check. The probe uses
+        # only Node's built-ins, so there is no npm ci. M13-1 replaces it.
+        runs-on: windows-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+              with:
+                  node-version: 24
+            # A throwaway account, so the probe can try its pipe from another
+            # account. The runner is an admin, and GitHub throws the whole
+            # machine away after the job, so nothing deletes the account.
+            - shell: pwsh
+              run: |
+                  $pw = "Aa1!" + [guid]::NewGuid().ToString("N")
+                  $secure = ConvertTo-SecureString $pw -AsPlainText -Force
+                  New-LocalUser -Name probe-other -Password $secure | Out-Null
+                  $env:PROBE_OTHER_USER = "$env:COMPUTERNAME\probe-other"
+                  $env:PROBE_OTHER_PASSWORD = $pw
+                  node integration/windows-probe.mjs
+
     package-macos:
         # package.json claims macOS, so pack and run the package there too.
         # Pinned to GitHub's runner, not RUNNER, which can point at our own

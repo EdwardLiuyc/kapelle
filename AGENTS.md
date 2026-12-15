@@ -18,7 +18,7 @@ do not restate it. A restated fact goes stale in one place and stays right in th
 | a module: what it does, its invariants and why | the comment at the top of its file. Read it before you change the file. |
 | the daemon's API, for client authors | `docs/CLIENT-API.md` |
 | the config keys | `docs/CONFIG.md` |
-| what each harness was measured to do | `docs/FINDINGS.md`. A section such as `§M0-4` or `§Multi-turn`, named in this file or a source comment, is a section there. |
+| what each harness was measured to do, and what kapelle measured about a system it runs on | `docs/FINDINGS.md`. A section such as `§M0-4` or `§Multi-turn`, named in this file or a source comment, is a section there. |
 | the work breakdown, and the reason for each decision | `docs/STORIES.md`, the index and each milestone's status; a milestone's stories are in `docs/stories/<milestone>.md` |
 | what three runs of an orchestrator agent showed, the evidence for M8 | `docs/ORCHESTRATOR-SPIKES.md` |
 | how a release is made, and the credential scan's record | `docs/RELEASING.md` |
@@ -276,7 +276,9 @@ Run state is outside the repository, in `$XDG_STATE_HOME/kapelle/repos/<name>-<h
 - `integration/*.itest.ts` drives the real harnesses. `node --test` does not discover the
   `.itest.ts` suffix, and that is the only thing that keeps them out of CI, so do not
   rename them. Assert on what the client controls (exit code, our notice lines), never
-  on the agent's prose. A missing harness skips.
+  on the agent's prose. A missing harness skips. `integration/windows-probe.mjs` is a
+  probe, not a test: the `windows-probe` CI job runs it, and its top comment says what it
+  measures.
 - `--mode ask` needs a TTY. Without one it becomes `safe`, so tests cannot reach it.
 
 ## When something fails

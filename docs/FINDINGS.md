@@ -2,11 +2,12 @@
 
 What the harnesses actually do, measured. It began as the answers to the M0 spikes, and
 later measurements (pi-acp, M2-4's stop, multi-turn) join it here; it was
-`M0-FINDINGS.md` until 2026-09-24. This note is the input to M1a-4's containment labels
+`M0-FINDINGS.md` until 2026-09-24. §Windows (M13-0) adds facts about a system kapelle
+runs on, not about a harness. This note is the input to M1a-4's containment labels
 and env list, M1c-1's TTL default, and M3-5's terminal scope — where a story asks "what do
 the harnesses actually do", this file is the answer, not the plan.
 
-All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop). Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
+All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop) and §Windows, which ran on Windows. Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
 
 | section | run | client at | spike tooling |
 | --- | --- | --- | --- |
@@ -22,6 +23,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M9-1: Codex, Kimi Code, and the four again | 2026-10-21 | `80cac13` + launch-only `codex` and `kimi` entries | `spike/m9-1-measure` (`turn-probe.mjs`, with `load-probe-simple.mjs` and `models-probe.mjs` from the branches above) |
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
+| Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -1958,6 +1960,85 @@ the WSL2 reverse-tunnel variant.
 **Coverage.** One server/laptop pair on one LAN, one daemon, one pi build and model, and
 three trials per action. The three sent-message trials included one 264 ms outlier; this
 is not a distribution study.
+
+## Windows · the facts M13 rests on — M13-0 (#605)
+
+**Question.** Do the Windows facts that M13's decisions (`docs/stories/M13.md`, D1–D17)
+assume hold on a real Windows machine?
+
+**Method.** `node integration/windows-probe.mjs` prints one line per fact. It writes only
+in a temp folder and starts no agent. It ran in two places:
+
+- **CI (admin).** The `windows-probe` job in `.github/workflows/code_checks.yml`, on
+  GitHub's `windows-latest`. The runner is an admin, so its link results do not stand for
+  a normal user. Only this run was to try the pipe from another account, as a temporary
+  local user that the job makes. PowerShell failed before it used that account, so that
+  test was not measured (see the CI results).
+- **Normal user.** The environment of D16: a normal user, Developer Mode off, copilot
+  installed with npm.
+
+**Environment (normal user).** Run 2, 2026-12-15, at `7c47cf3`, is the D16 run: Windows
+11 Pro 10.0.26200, x64, Node 24.24.0, a normal user, Developer Mode off (`0x0`),
+`LongPathsEnabled` off (`0x0`), and copilot installed with npm. Run 1, the same day at
+`3670b17` on the same machine and settings, gave the same results except two: copilot was
+not yet installed with npm, so it did not meet D16 in full, and the `\\?\` spawn line did
+not exist yet.
+
+**Results (normal user).** The CI results follow this table.
+
+| Fact | Result | Decision |
+| --- | --- | --- |
+| `npm ci` on a project whose `"os"` leaves out `win32` | exit 1, `EBADPLATFORM`; with `--force`, exit 0 | D10 holds |
+| `npm-cli.js` beside `node.exe` | yes, `C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js` | D6 holds |
+| `npm.cmd` | not `cmd-shim`: npm's own launcher, which prefers an npm in the global prefix (`npm-prefix.js`) when one is present | D6 holds: M13-3 starts the bundled npm, so a user-updated npm is ignored |
+| a package's `bin` launcher, and copilot's from npm | `cmd-shim` format: `"%_prog%" "%dp0%\node_modules\<pkg>\<script>" %*`, with `node.exe` beside it or else `node` | D6 holds |
+| the extensionless launchers | shell scripts: `#!/bin/sh` (packages), `#!/usr/bin/env bash` (npm) | D6 holds: skipped |
+| copilot on the `PATH`, in order | `AppData\Roaming\npm\copilot.cmd` (npm), then VS Code's `bin\copilot-shim\copilot.exe`, then `AppData\Local\GitHubCopilotCLI\copilot.exe` | the npm folder wins here only because it comes first |
+| file symlink, hard link, junction | `EPERM`, ok, ok | D12 holds |
+| file copy with `COPYFILE_EXCL`, then again onto it | ok, then `EEXIST` | D12 holds |
+| `rmSync` with `recursive` on a junction | the target's file stays | D12 holds |
+| `os.tmpdir()` | an 8.3 short path: `C:\Users\YONGCH~1.LIU\...` | M13-7a must normalize it |
+| `realpathSync.native` with a changed case, an 8.3 name, a `\\?\` prefix | the disk's long spelling each time, with no prefix | M13-7a holds |
+| `mkdir` and a file write past 260 characters (312) | ok, ok | D9 amended |
+| a spawn `cwd` past 260 characters | `ENOENT` | D9 amended |
+| the same `cwd` with a `\\?\` prefix | exit 0, but the child's `process.cwd()` has 112 characters, most likely the 8.3 short spelling | D9 amended |
+| pipe: live, missing | connected in 1 ms; `ENOENT` in 0 ms | D11 holds |
+| pipe: the same name from a second process | `EADDRINUSE` | D11 holds |
+| pipe: after a normal exit, after `taskkill /F` | `ENOENT` both times | D11 holds |
+| pipe: while its process is busy for 3 s | connected in 1 ms | D11 holds |
+| pipe from another account | not measured: planned for CI only (decision 1A of #605), and CI could not run it (below) | — |
+| `taskkill /T /F`, parent alive | exit 0; parent and child stopped | M13-5 holds |
+| `taskkill /T /F`, parent already exited | exit 128, "not found"; the child it left stays alive | M13-5 holds: its stated limit |
+| `taskkill /F` on a pid that is gone | exit 128, "not found" | M13-5 holds |
+| a parent killed with `taskkill /F`: its child that stops at the end of its input | ended in 1 ms | D1, D4 amended |
+| the same, a child that ignores the end of its input | ended in 0 ms. Only a Node child was measured, and the cause was not measured; M13-10 checks a real copilot | D1, D4 amended |
+| a detached spawn, `windowsHide` false and true | lives after its starter exits, has a console; the probe cannot see a window, and the person saw none in run 1 | no decision change: M13-3 still sets `windowsHide` |
+| `process.kill(process.pid, "SIGINT")` with a listener | no output, exit 1: the process ended | D17 holds |
+| `process.emit("SIGINT")` with a listener | the listener ran | D17 holds |
+
+**Results (CI, admin).** 2026-12-15, the `windows-probe` job of #624 at `24969ae` (its
+merge commit with `master`, `a2fc4a4`): Windows Server 2025 Datacenter 10.0.26100, x64,
+Node 24.23.0, `runneradmin`, an admin, with Developer Mode on (`0x1`) and
+`LongPathsEnabled` on (`0x1`). Every row above gave the same result, apart from timings
+within 2 ms, except these:
+
+- **File symlink:** `ok`. The runner is an admin with Developer Mode on, so this does not
+  stand for a normal user.
+- **copilot:** not installed. Only the npm and `probe-bin` launchers were read, with the
+  same texts as above.
+- **Long path:** 308 characters. A spawn `cwd` past 260 still fails with `ENOENT`, even
+  with `LongPathsEnabled` on. With a `\\?\` prefix it works, and the child sees a
+  108-character working folder.
+- **The pipe from another account:** not measured. PowerShell failed before it used any
+  account: on the first line of the launch script, `ConvertTo-SecureString` could not
+  load its module, `Microsoft.PowerShell.Security`, and PowerShell exited 1. So no
+  process ran as the temporary user, and the line is not a result about the pipe.
+  Whether another account can connect to a pipe with Node's default access is still
+  unknown. The person decided on 2026-12-15 to leave it so: no decision depends on it,
+  because D5 stops the daemon over HTTP and the D11 pipe carries no message and no key.
+  The probe has no "listen from another account" line: Node opens a pipe's first
+  instance only, so a second listen fails whatever the account, and that line could not
+  measure access.
 
 ## What this note does not cover
 
