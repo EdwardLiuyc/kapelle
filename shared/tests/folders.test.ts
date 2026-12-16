@@ -37,16 +37,16 @@ test("on Windows, uid -1 and mode 0666 pass, and a link is refused", () => {
   assert.equal(notOwned("f", file(-1, 0o666), want, true), undefined);
   assert.match(
     notOwned("f", link, want, true) ?? "",
-    /f must be a plain file, not a link/,
+    /f must be a plain file, not a link or a folder\./,
   );
   const folder = { ...want, kind: "folder" as const };
   assert.match(
     notOwned("d", link, folder, true) ?? "",
-    /d must be a real folder, not a link/,
+    /d must be a real folder, not a link or a file\./,
   );
   assert.match(
     notOwned("d", file(-1, 0o666), folder, true) ?? "",
-    /real folder/,
+    /d must be a real folder, not a link or a file\./,
   );
 });
 

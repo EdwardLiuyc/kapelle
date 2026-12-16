@@ -55,7 +55,8 @@ export function runtimeDir(platform = process.platform): string {
     const local =
       envFolder(process.env, "LOCALAPPDATA") ??
       join(homedir(), "AppData", "Local");
-    return made(join(made(join(local, "kapelle")), "run"));
+    const kapelle = made(join(local, "kapelle"));
+    return made(join(kapelle, "run"));
   }
   const dir =
     base !== undefined

@@ -65,8 +65,11 @@ export function notOwned(
   const kindOk = want.kind === "folder" ? st.isDirectory() : st.isFile();
   if (win32) {
     if (kindOk) return undefined;
-    const kind = want.kind === "folder" ? "a real folder" : "a plain file";
-    return `${where} must be ${kind}, not a link. Fix or remove it, then try again.`;
+    const [kind, other] =
+      want.kind === "folder"
+        ? ["a real folder", "file"]
+        : ["a plain file", "folder"];
+    return `${where} must be ${kind}, not a link or a ${other}. Fix or remove it, then try again.`;
   }
   if (kindOk && st.uid === userInfo().uid && want.unix.mode(st.mode & 0o777)) {
     return undefined;
