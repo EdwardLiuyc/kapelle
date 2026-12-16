@@ -129,10 +129,11 @@ node chat.ts attach <roomId|@name> | list | dismiss <roomId> | scratch [clean [-
 ## Where things are
 
 Dependencies point one way: `cli.ts` and `daemon.ts` → `core/` → `protocol/`.
-`cli.ts` is the composition root: it may also use `client/`, `render.ts`, `chat.ts`
-and `daemon.ts`, but not `chat/`, `daemon/` internals or a package. `daemon.ts` and
-`daemon/` may use `core/`, `protocol/`, `client/contract.ts` and files under
-`daemon/`, but never `chat.ts`, `chat/` or a package.
+`cli.ts` is the composition root: it may also use `client/`, `shared/`, `render.ts`,
+`chat.ts` and `daemon.ts`, but not `chat/`, `daemon/` internals or a package.
+`daemon.ts` and `daemon/` may use `core/`, `protocol/`, `shared/`,
+`client/contract.ts` and files under `daemon/`, but never `chat.ts`, `chat/` or a
+package.
 
 **`core/` may import `protocol/`. `protocol/` never imports `core/`.** That is why
 `AcpAgent`'s default policy refuses everything instead of being `safePolicy`.
