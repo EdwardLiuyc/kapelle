@@ -2,10 +2,13 @@
  * The import rules for the whole source tree (M12-2).
  *
  * `chat.ts` and `chat/` stay on the client side of the daemon, `protocol/`
- * stays below `core/`, and `client/` may depend only on itself and the wire
- * types. `cli.ts` is the composition root. `daemon.ts` and `daemon/` may use
- * `core/`, `protocol/`, `client/contract.ts` and daemon files, but never chat.
- * Tests and integration helpers are allowed to import anything.
+ * stays below `core/`, and `client/` may depend only on itself, the wire
+ * types and `shared/`. `cli.ts` is the composition root. `daemon.ts` and
+ * `daemon/` may use `core/`, `protocol/`, `shared/`, `client/contract.ts` and
+ * daemon files, but never chat. `shared/` (D13) imports only `shared/` and
+ * Node's built-in modules. `protocol/`, `core/`, `client/`, `daemon.ts`,
+ * `daemon/` and `cli.ts` may import it; the chat and `render.ts` keep their
+ * closed lists. Tests and integration helpers are allowed to import anything.
  *
  * Inside `core/`, no file in `core/room/` imports `core/room.ts`, not even a
  * type: the agent parts work with no room (M12-8c). `core/chat.ts` does not
@@ -41,7 +44,14 @@ interface ImportEdge {
 
 type SourceGraph = Map<string, ImportEdge[]>;
 
-const SOURCE_DIRS = ["protocol", "core", "client", "chat", "daemon"] as const;
+const SOURCE_DIRS = [
+  "protocol",
+  "core",
+  "client",
+  "chat",
+  "daemon",
+  "shared",
+] as const;
 const ROOT_SOURCE_FILES = [
   "chat.ts",
   "cli.ts",
@@ -203,7 +213,8 @@ const hasRule = (file: string): boolean =>
   file === "render.ts" ||
   file.startsWith("protocol/") ||
   file.startsWith("core/") ||
-  file.startsWith("client/");
+  file.startsWith("client/") ||
+  file.startsWith("shared/");
 
 const topLevelViolation = (
   file: TopLevelSource,
@@ -217,11 +228,12 @@ const topLevelViolation = (
       target === "render.ts" ||
       target.startsWith("client/") ||
       target.startsWith("core/") ||
-      target.startsWith("protocol/")
+      target.startsWith("protocol/") ||
+      target.startsWith("shared/")
     ) {
       return undefined;
     }
-    return "cli.ts may import only client/, core/, protocol/, render.ts, chat.ts and daemon.ts";
+    return "cli.ts may import only client/, core/, protocol/, shared/, render.ts, chat.ts and daemon.ts";
   }
 
   if (target === undefined) return "daemon may not import packages";
@@ -229,11 +241,12 @@ const topLevelViolation = (
     target.startsWith("daemon/") ||
     target.startsWith("core/") ||
     target.startsWith("protocol/") ||
+    target.startsWith("shared/") ||
     target === "client/contract.ts"
   ) {
     return undefined;
   }
-  return "daemon may import only daemon/, core/, protocol/ and client/contract.ts";
+  return "daemon may import only daemon/, core/, protocol/, shared/ and client/contract.ts";
 };
 
 // Keeping the rule branches together makes the rule book readable.
@@ -305,11 +318,20 @@ const checkGraph = (graph: SourceGraph): string[] => {
         continue;
       }
 
-      if (file.startsWith("protocol/")) {
+      if (file.startsWith("shared/")) {
+        // D13: shared/ cannot carry one layer into another. An edge inside
+        // shared/ carries none, and the loop check still covers it.
+        if (target === undefined || !target.startsWith("shared/")) {
+          fail("shared/ may import only shared/ and Node's built-in modules");
+        }
+      } else if (file.startsWith("protocol/")) {
         if (target === undefined) {
           fail("protocol/ may not import packages");
-        } else if (!target.startsWith("protocol/")) {
-          fail("protocol/ may import only protocol/");
+        } else if (
+          !target.startsWith("protocol/") &&
+          !target.startsWith("shared/")
+        ) {
+          fail("protocol/ may import only protocol/ and shared/");
         }
       } else if (file.startsWith("core/")) {
         if (target === undefined) {
@@ -319,18 +341,22 @@ const checkGraph = (graph: SourceGraph): string[] => {
           }
         } else if (
           !target.startsWith("core/") &&
-          !target.startsWith("protocol/")
+          !target.startsWith("protocol/") &&
+          !target.startsWith("shared/")
         ) {
-          fail("core/ may import only core/ or protocol/");
+          fail("core/ may import only core/, protocol/ or shared/");
         }
       } else if (file.startsWith("client/")) {
         if (target === undefined) {
           fail("client/ may not import packages");
         } else if (
           !target.startsWith("client/") &&
+          !target.startsWith("shared/") &&
           target !== "protocol/types.ts"
         ) {
-          fail("client/ may import only client/ and protocol/types.ts");
+          fail(
+            "client/ may import only client/, shared/ and protocol/types.ts",
+          );
         }
       }
     }
@@ -360,6 +386,7 @@ test("the whole source tree follows the import rules", async () => {
   }
   assert.ok(graph.has("chat.ts"), "the walk reached chat.ts");
   assert.ok(graph.has("render.ts"), "the walk reached render.ts");
+  assert.ok(graph.has("shared/process.ts"), "the walk reached shared/");
   assert.deepEqual(checkGraph(graph), []);
 });
 
@@ -470,7 +497,7 @@ test("the checker rejects each layer rule", () => {
         "protocol/a.ts": [["../core/b.ts"]],
         "core/b.ts": [],
       }),
-      "protocol/a.ts imports ../core/b.ts: protocol/ may import only protocol/",
+      "protocol/a.ts imports ../core/b.ts: protocol/ may import only protocol/ and shared/",
     ],
     [
       "core",
@@ -478,7 +505,7 @@ test("the checker rejects each layer rule", () => {
         "core/a.ts": [["../client/b.ts"]],
         "client/b.ts": [],
       }),
-      "core/a.ts imports ../client/b.ts: core/ may import only core/ or protocol/",
+      "core/a.ts imports ../client/b.ts: core/ may import only core/, protocol/ or shared/",
     ],
     [
       "client",
@@ -486,7 +513,7 @@ test("the checker rejects each layer rule", () => {
         "client/a.ts": [["../core/b.ts"]],
         "core/b.ts": [],
       }),
-      "client/a.ts imports ../core/b.ts: client/ may import only client/ and protocol/types.ts",
+      "client/a.ts imports ../core/b.ts: client/ may import only client/, shared/ and protocol/types.ts",
     ],
     [
       "chat.ts",
@@ -518,7 +545,7 @@ test("the checker rejects each layer rule", () => {
         "cli.ts": [["./chat/tui.ts"]],
         "chat/tui.ts": [],
       }),
-      "cli.ts imports ./chat/tui.ts: cli.ts may import only client/, core/, protocol/, render.ts, chat.ts and daemon.ts",
+      "cli.ts imports ./chat/tui.ts: cli.ts may import only client/, core/, protocol/, shared/, render.ts, chat.ts and daemon.ts",
     ],
     [
       "daemon.ts",
@@ -526,7 +553,7 @@ test("the checker rejects each layer rule", () => {
         "daemon.ts": [["./chat/tui.ts"]],
         "chat/tui.ts": [],
       }),
-      "daemon.ts imports ./chat/tui.ts: daemon may import only daemon/, core/, protocol/ and client/contract.ts",
+      "daemon.ts imports ./chat/tui.ts: daemon may import only daemon/, core/, protocol/, shared/ and client/contract.ts",
     ],
     [
       "daemon/",
@@ -534,7 +561,7 @@ test("the checker rejects each layer rule", () => {
         "daemon/a.ts": [["../client/daemon.ts"]],
         "client/daemon.ts": [],
       }),
-      "daemon/a.ts imports ../client/daemon.ts: daemon may import only daemon/, core/, protocol/ and client/contract.ts",
+      "daemon/a.ts imports ../client/daemon.ts: daemon may import only daemon/, core/, protocol/, shared/ and client/contract.ts",
     ],
   ];
   for (const [name, graph, expected] of cases) {
@@ -727,4 +754,67 @@ test("a type-only edge does not make a runtime loop", () => {
     "core/b.ts": [["./a.ts", true]],
   });
   assert.deepEqual(checkGraph(graph), []);
+});
+
+test("shared/ imports only shared/ and Node's built-in modules", () => {
+  const graph = makeGraph({
+    "shared/a.ts": [
+      ["node:child_process"],
+      ["../core/b.ts"],
+      ["./c.ts"],
+      ["marked"],
+    ],
+    "shared/c.ts": [],
+    "core/b.ts": [],
+  });
+  assert.deepEqual(checkGraph(graph), [
+    "shared/a.ts imports ../core/b.ts: shared/ may import only shared/ and Node's built-in modules",
+    "shared/a.ts imports marked: shared/ may import only shared/ and Node's built-in modules",
+  ]);
+});
+
+test("a loop inside shared/ is still a runtime loop", () => {
+  const graph = makeGraph({
+    "shared/a.ts": [["./b.ts"]],
+    "shared/b.ts": [["./a.ts"]],
+  });
+  assert.deepEqual(checkGraph(graph), [
+    "runtime import loop: shared/a.ts -> shared/b.ts -> shared/a.ts",
+  ]);
+});
+
+test("shared/ may import a repo file or a package for types only", () => {
+  const graph = makeGraph({
+    "shared/a.ts": [
+      ["../core/b.ts", true],
+      ["marked", true],
+    ],
+    "core/b.ts": [],
+  });
+  assert.deepEqual(checkGraph(graph), []);
+});
+
+test("every layer but the chat and render.ts may import shared/", () => {
+  const allowed = makeGraph({
+    "protocol/a.ts": [["../shared/x.ts"]],
+    "core/a.ts": [["../shared/x.ts"]],
+    "client/a.ts": [["../shared/x.ts"]],
+    "daemon/a.ts": [["../shared/x.ts"]],
+    "daemon.ts": [["./shared/x.ts"]],
+    "cli.ts": [["./shared/x.ts"]],
+    "shared/x.ts": [],
+  });
+  assert.deepEqual(checkGraph(allowed), []);
+
+  const refused = makeGraph({
+    "chat.ts": [["./shared/x.ts"]],
+    "chat/tui/a.ts": [["../../shared/x.ts"]],
+    "render.ts": [["./shared/x.ts"]],
+    "shared/x.ts": [],
+  });
+  assert.deepEqual(checkGraph(refused), [
+    "chat.ts imports ./shared/x.ts: chat may use only client/, pi-tui and core/runtime.ts",
+    "chat/tui/a.ts imports ../../shared/x.ts: chat may use only client/, pi-tui and core/runtime.ts",
+    "render.ts imports ./shared/x.ts: render.ts may import only its named core files",
+  ]);
 });

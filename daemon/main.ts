@@ -28,8 +28,9 @@ import {
 } from "../core/config.ts";
 import { peopleFile, readPeople } from "../core/people.ts";
 import { readRepos, runtimeDir } from "../core/runtime.ts";
-import { processIdentity, sweepBoot } from "../core/sweep.ts";
+import { sweepBoot } from "../core/sweep.ts";
 import { oneLine } from "../core/text.ts";
+import { processIdentity } from "../shared/process.ts";
 import { createDaemonApp } from "./app.ts";
 import { digest } from "./http.ts";
 import {

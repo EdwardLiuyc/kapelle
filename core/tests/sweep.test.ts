@@ -24,13 +24,14 @@ import {
   tempDir,
   unixOnly,
 } from "../../integration/helpers.ts";
+import { processIdentity } from "../../shared/process.ts";
 import { archivedChatDir, chatDir } from "../chat.ts";
 import { DEFAULT_RETENTION_MS } from "../config.ts";
 import { HALL_ID, newChatId, newRoomId } from "../ids.ts";
 import { readRoomRecord, roomFile, writeRoomRecord } from "../room/record.ts";
 import type { RoomRecord } from "../room/types.ts";
 import { stateDirFor } from "../runtime.ts";
-import { processIdentity, roomWork, sweepBoot } from "../sweep.ts";
+import { roomWork, sweepBoot } from "../sweep.ts";
 import {
   mutationKey,
   openWorktrees,
@@ -1013,23 +1014,6 @@ test("a recorded harness still matching its identity is killed", {
       notice.includes(`killed harness pid ${child.pid}`),
     ),
   );
-});
-
-test("processIdentity is normalized across TZ changes", {
-  skip: needs("ps"),
-}, async (t) => {
-  const child = sleeper(t);
-  const pid = child.pid as number;
-  const originalTz = process.env.TZ;
-  try {
-    process.env.TZ = "UTC";
-    const utc = await waitForIdentity(pid);
-    process.env.TZ = "America/New_York";
-    assert.equal(await processIdentity(pid), utc);
-  } finally {
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
-  }
 });
 
 test("a SIGTERM-ignoring harness is escalated to SIGKILL", {

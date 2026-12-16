@@ -30,6 +30,7 @@ import type {
   StopReason,
   Usage,
 } from "../../protocol/types.ts";
+import { processIdentity } from "../../shared/process.ts";
 import { createEventBus } from "../events.ts";
 import { mergeRun } from "../merge.ts";
 import {
@@ -42,7 +43,6 @@ import {
 } from "../run.ts";
 import { type Run, validateRun } from "../runfile.ts";
 import { stateDirFor } from "../runtime.ts";
-import { processIdentity } from "../sweep.ts";
 
 isolateStateHome();
 

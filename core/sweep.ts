@@ -70,11 +70,10 @@
  * `restoreRuns` follows.
  */
 
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { promisify } from "node:util";
+import { processIdentity } from "../shared/process.ts";
 import {
   archivedChatDir,
   type ChatRecord,
@@ -111,7 +110,6 @@ import {
   stateDirRoot,
 } from "./worktree.ts";
 
-const run = promisify(execFile);
 const GIT = { exitCodes: [0], maxBuffer: 1024 * 1024 } satisfies GitOptions;
 const GIT_INPUT = {
   exitCodes: [0],
@@ -144,33 +142,6 @@ export interface SweepOptions {
   /** Folders whose room records keep checkouts, but which are not swept
    *  themselves: the old hall's (M11-2, M11-15). */
   roomRoots?: readonly string[];
-}
-
-/**
- * A process's start time, as `ps` prints it — `null` when it cannot be read
- * (the process is gone, or `ps` is not answering).
- *
- * `ps` rather than `/proc`: one implementation for both supported platforms,
- * and equality is all the sweep needs. Both reads are normalized to `C`/UTC,
- * so a locale- or timezone-formatted start time compares equal across daemon
- * processes and a recycled pid does not.
- *
- * **Asynchronous because of its other caller.** `daemon/children.ts` records
- * the identity from the `_client_harness_spawned` listener, and a synchronous
- * fork+exec there blocks the event loop for every other run — SSE writes and
- * permission answers included — on the spawn of each task's harness.
- */
-export async function processIdentity(pid: number): Promise<string | null> {
-  try {
-    const { stdout } = await run("ps", ["-p", String(pid), "-o", "lstart="], {
-      timeout: 2_000,
-      env: { ...process.env, LC_ALL: "C", LANG: "C", TZ: "UTC" },
-    });
-    const identity = stdout.trim();
-    return identity === "" ? null : identity;
-  } catch {
-    return null;
-  }
 }
 
 /** The process a `run.json` names as its writer. */

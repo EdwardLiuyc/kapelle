@@ -40,11 +40,7 @@
  * daemon that took over in the meantime keeps its file.
  */
 
-import {
-  type ChildProcess,
-  execFile as execFileCb,
-  spawn,
-} from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import {
   closeSync,
   existsSync,
@@ -59,7 +55,7 @@ import {
 } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { promisify } from "node:util";
+import { processIdentity } from "../shared/process.ts";
 import type { VersionReply } from "./contract.ts";
 import {
   call,
@@ -108,7 +104,6 @@ interface DaemonIdentity {
 const heldStarts = new Set<string>();
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
-const execFile = promisify(execFileCb);
 const identityPath = (file: string) => `${file}.identity`;
 const startLockPath = (file: string) => `${file}.starting`;
 
@@ -157,29 +152,6 @@ async function verifiedDaemon(d: DaemonAddress): Promise<boolean> {
     return Number.isInteger(v.major) && Number.isInteger(v.minor);
   } catch {
     return false;
-  }
-}
-
-/** A process's start time, as `ps` prints it, or null when it cannot be read.
- *  `client/` may not import `core/sweep.ts`, where the daemon's own copy of
- *  this check lives; the comparison is identical and is what tells a reused
- *  pid from the process that wrote the record. Exported so a test can check
- *  that the two copies still agree. */
-export async function processIdentity(pid: number): Promise<string | null> {
-  try {
-    const { stdout } = await execFile(
-      "ps",
-      ["-p", String(pid), "-o", "lstart="],
-      {
-        encoding: "utf8",
-        timeout: 2_000,
-        env: { ...process.env, LC_ALL: "C", LANG: "C", TZ: "UTC" },
-      },
-    );
-    const identity = stdout.trim();
-    return identity === "" ? null : identity;
-  } catch {
-    return null;
   }
 }
 

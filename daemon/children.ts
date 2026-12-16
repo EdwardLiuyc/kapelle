@@ -20,7 +20,7 @@
 
 import { renameSync, rmSync, writeFileSync } from "node:fs";
 import type { createEventBus } from "../core/events.ts";
-import { processIdentity } from "../core/sweep.ts";
+import { processIdentity } from "../shared/process.ts";
 import { readDaemonRecord } from "./record.ts";
 
 const messageOf = (err: unknown) =>
