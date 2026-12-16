@@ -553,14 +553,18 @@ test("an agent with no measured build gets no install (M9-3b)", () => {
   }
 });
 
-test("Windows: a real npm .cmd launcher starts mock-agent.mjs, and its version reads (M13-3)", {
+test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versions (M13-3)", {
   skip: process.platform !== "win32" && "Windows only",
   timeout: 120_000,
 }, async (t) => {
   const root = await tempDir(t);
   const pkg = join(root, "pkg");
+  // A program with no package version: the find reads its version by running
+  // the launcher's target with `--version`.
+  const versionPkg = join(root, "version-pkg");
   const prefix = join(root, "prefix");
   await mkdir(pkg);
+  await mkdir(versionPkg);
   await writeFile(
     join(pkg, "mock-agent.mjs"),
     await readFile(join(import.meta.dirname, "..", "..", "mock-agent.mjs")),
@@ -571,6 +575,18 @@ test("Windows: a real npm .cmd launcher starts mock-agent.mjs, and its version r
       name: "pi-acp",
       version: "9.8.7",
       bin: { "pi-acp": "mock-agent.mjs" },
+    }),
+  );
+  await writeFile(
+    join(versionPkg, "version.mjs"),
+    '#!/usr/bin/env node\nconsole.log("4.5.6");\n',
+  );
+  await writeFile(
+    join(versionPkg, "package.json"),
+    JSON.stringify({
+      name: "pi",
+      version: "4.5.6",
+      bin: { pi: "version.mjs" },
     }),
   );
   // npm itself starts through the launcher, and it writes the `.cmd`.
@@ -585,6 +601,7 @@ test("Windows: a real npm .cmd launcher starts mock-agent.mjs, and its version r
       "--no-audit",
       "--no-fund",
       pkg,
+      versionPkg,
     ],
     (text) => {
       output += text;
@@ -592,9 +609,13 @@ test("Windows: a real npm .cmd launcher starts mock-agent.mjs, and its version r
   );
   assert.equal(error, undefined, output);
   assert.ok(existsSync(join(prefix, "pi-acp.cmd")), output);
+  assert.ok(existsSync(join(prefix, "pi.cmd")), output);
 
-  // The find reads the version of the package the launcher points at.
-  assert.equal((await findAgents(prefix)).pi?.acpVersion, "9.8.7");
+  // The find reads pi-acp's version from the launcher's target package, and
+  // pi's version by running the `.cmd` launcher's target with `--version`.
+  const found = await findAgents(prefix);
+  assert.equal(found.pi?.acpVersion, "9.8.7");
+  assert.equal(found.pi?.version, "4.5.6");
 
   // The agent starts through the same launcher and answers `initialize`.
   const env = Object.fromEntries(

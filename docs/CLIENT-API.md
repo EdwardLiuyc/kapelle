@@ -743,8 +743,9 @@ body.
 
 Installs the ACP program of each harness in `ids` (M9-3b). The body
 takes ids only, never a command: the daemon builds each command from its registry. It
-runs `npm i -g <package>@<measured version>` on the daemon's `PATH`, with no shell, one
-harness after the other, each with a 3-minute limit. kapelle never installs a harness's
+runs `npm i -g <package>@<measured version>` with no shell, one harness after the other,
+each with a 3-minute limit. On Windows it runs the npm bundled with the daemon's Node;
+elsewhere it runs the `npm` on the daemon's `PATH`. kapelle never installs a harness's
 own program.
 
 **Request:**
