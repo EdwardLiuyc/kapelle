@@ -45,9 +45,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, userInfo } from "node:os";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { SECRET_PREFIX } from "../protocol/registry.ts";
+import { envFolder, notOwned, type OwnStat } from "../shared/folders.ts";
 import { DEFAULT_ORCHESTRATOR_TURN_CAP } from "./room/types.ts";
 import { DEFAULT_MAX_CONCURRENCY, type RunDefaults } from "./runfile.ts";
 import { WATCHDOG_DEFAULTS } from "./watchdog.ts";
@@ -120,14 +121,10 @@ const ENV_KEYS = {
 /**
  * `$XDG_CONFIG_HOME/kapelle/config.json`, or the `~/.config` default. An
  * empty or relative `XDG_CONFIG_HOME` means unset, the same rule `runtimeDir`
- * follows.
+ * follows, and on Windows one with no drive letter is refused (D2).
  */
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env): string {
-  const configured = env.XDG_CONFIG_HOME;
-  const base =
-    configured && isAbsolute(configured)
-      ? configured
-      : join(homedir(), ".config");
+  const base = envFolder(env, "XDG_CONFIG_HOME") ?? join(homedir(), ".config");
   return join(base, "kapelle", "config.json");
 }
 
@@ -281,6 +278,17 @@ function linkPathEntry(
 
 // --- file readers ------------------------------------------------------------
 
+/** Why a config file is unsafe to read or replace; `undefined` when it is
+ *  safe. On Windows only "a plain file, not a link" applies (D3). */
+const configFileRefusal = (path: string, st: OwnStat) =>
+  notOwned(path, st, {
+    kind: "file",
+    mode: (m) => (m & 0o022) === 0,
+    unix:
+      `${path} must be a plain file owned by you and not writable by ` +
+      `anyone else. Fix or remove it, then try again.`,
+  });
+
 /**
  * Parse one config file, refusing unknown keys and keys that belong to the
  * other layer. Missing reads as `{}` — a config file is an override, and the
@@ -300,14 +308,8 @@ function readConfigFile(
 ): Record<string, unknown> {
   let text: string;
   try {
-    const st = lstatSync(path);
-    const mode = st.mode & 0o777;
-    if (!st.isFile() || st.uid !== userInfo().uid || (mode & 0o022) !== 0) {
-      throw new UnsafeConfigFile(
-        `${path} must be a plain file owned by you and not writable by ` +
-          `anyone else. Fix or remove it, then try again.`,
-      );
-    }
+    const refused = configFileRefusal(path, lstatSync(path));
+    if (refused) throw new UnsafeConfigFile(refused);
     text = readFileSync(path, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
@@ -684,15 +686,8 @@ function writeProjectFile(root: string, values: Record<string, unknown>) {
   if (!st) mkdirSync(dir);
   const path = projectConfigPath(root);
   const was = lstatSync(path, { throwIfNoEntry: false });
-  if (
-    was &&
-    (!was.isFile() || was.uid !== userInfo().uid || (was.mode & 0o022) !== 0)
-  ) {
-    throw new UnsafeConfigFile(
-      `${path} must be a plain file owned by you and not writable by ` +
-        `anyone else. Fix or remove it, then try again.`,
-    );
-  }
+  const refused = was && configFileRefusal(path, was);
+  if (refused) throw new UnsafeConfigFile(refused);
   // A file this process cannot read cannot be shown by GET /config, so a
   // replacement would be written and then refused while answering the view.
   if (was) {

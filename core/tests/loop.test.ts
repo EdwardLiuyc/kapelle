@@ -15,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { userConfigPath } from "../../core/config.ts";
 import { unixOnly } from "../../integration/helpers.ts";
@@ -57,7 +57,8 @@ async function folders(
 
 test("the user folder follows core/config.ts's XDG_CONFIG_HOME rule", () => {
   for (const env of [
-    { XDG_CONFIG_HOME: "/x/config" },
+    // `resolve`, so the value has a drive on Windows (D2).
+    { XDG_CONFIG_HOME: resolve("/x/config") },
     { XDG_CONFIG_HOME: "" },
     { XDG_CONFIG_HOME: "relative" },
     {},

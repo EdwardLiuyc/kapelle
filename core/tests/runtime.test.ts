@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { unixOnly } from "../../integration/helpers.ts";
-import { stateDirFor } from "../runtime.ts";
+import { runtimeDir, stateDir, stateDirFor } from "../runtime.ts";
 
 /** A private `XDG_STATE_HOME`, so a test never meets the developer's own. */
 function withStateHome<T>(fn: (home: string) => T): T {
@@ -149,5 +149,69 @@ test("a symlinked repository path resolves to the same state dir as its realpath
     } finally {
       rmSync(holder, { recursive: true, force: true });
     }
+  });
+});
+
+const windowsOnly = process.platform !== "win32" && "Windows only";
+
+/** Runs `fn` with `env` set, then puts every variable back. */
+function withEnv<T>(env: Record<string, string | undefined>, fn: () => T): T {
+  const before = Object.fromEntries(
+    Object.keys(env).map((k) => [k, process.env[k]]),
+  );
+  const put = (vars: Record<string, string | undefined>) => {
+    for (const [k, v] of Object.entries(vars)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  put(env);
+  try {
+    return fn();
+  } finally {
+    put(before);
+  }
+}
+
+/** A new, empty `LOCALAPPDATA`: a user profile with no `kapelle` folder. */
+function freshLocal(t: { after(fn: () => void): void }): string {
+  const local = realpathSync(mkdtempSync(join(tmpdir(), "kapelle-local-")));
+  t.after(() => rmSync(local, { recursive: true, force: true }));
+  return local;
+}
+
+test("on Windows, the runtime folder is %LOCALAPPDATA%\\kapelle\\run, made fresh", {
+  skip: windowsOnly,
+}, (t) => {
+  const local = freshLocal(t);
+  withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
+    assert.equal(runtimeDir(), join(local, "kapelle", "run"));
+    assert.equal(runtimeDir(), join(local, "kapelle", "run"));
+  });
+});
+
+test("on Windows, a junction at kapelle or at run is refused", {
+  skip: windowsOnly,
+}, (t) => {
+  for (const level of [["kapelle"], ["kapelle", "run"]]) {
+    const local = freshLocal(t);
+    const target = join(local, "elsewhere");
+    mkdirSync(target);
+    mkdirSync(dirname(join(local, ...level)), { recursive: true });
+    symlinkSync(target, join(local, ...level), "junction");
+    withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
+      assert.throws(runtimeDir, /must be a real folder, not a link/);
+    });
+  }
+});
+
+test("on Windows, a drive-less XDG_RUNTIME_DIR or XDG_STATE_HOME is refused", {
+  skip: windowsOnly,
+}, () => {
+  withEnv({ XDG_RUNTIME_DIR: "/c/Users/me/run" }, () => {
+    assert.throws(runtimeDir, /^Error: XDG_RUNTIME_DIR must/);
+  });
+  withEnv({ XDG_STATE_HOME: "/c/Users/me/state" }, () => {
+    assert.throws(stateDir, /^Error: XDG_STATE_HOME must/);
   });
 });

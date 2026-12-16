@@ -3,7 +3,9 @@
  *
  * Two directories, because they answer to different lifetimes. The **runtime**
  * directory holds what is only true while a daemon is up — `daemon.json`,
- * its `.identity` sidecar and `children.json` — and is wiped at logout. The
+ * its `.identity` sidecar and `children.json`. Linux wipes it at logout.
+ * Windows does not: there it is `%LOCALAPPDATA%\kapelle\run`, which stays
+ * after a logout and a restart, so an old record can be left in it. The
  * **state** directory holds what must outlive that: `repos.json`, the list of
  * repositories added with `POST /repos` (M2-6, #36), and the auto-started
  * daemon's log (M9-2).
@@ -25,7 +27,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { envFolder, notOwned } from "../shared/folders.ts";
 
 /**
  * `$XDG_RUNTIME_DIR/kapelle`, or a per-user directory under the system temp
@@ -37,21 +40,34 @@ import { basename, isAbsolute, join, resolve } from "node:path";
  * relative value would put the token under whatever directory the daemon
  * started in — a repository, for `kapelle daemon start`, where a checkout
  * could commit it.
+ *
+ * On Windows the unset case is `%LOCALAPPDATA%\kapelle\run` (D2), not the
+ * temp dir: cleanup tools can delete files there at any time, and a lost
+ * `daemon.json` makes the daemon stop itself. Both `kapelle` and `run` are
+ * checked, so a junction at either one is refused.
  */
 export function runtimeDir(): string {
-  const { uid } = userInfo();
-  const base = process.env.XDG_RUNTIME_DIR;
-  const absolute = base !== undefined && isAbsolute(base);
-  const dir = absolute
-    ? join(base, "kapelle")
-    : join(tmpdir(), `kapelle-${uid}`);
+  const base = envFolder(process.env, "XDG_RUNTIME_DIR");
+  if (base === undefined && process.platform === "win32") {
+    const local =
+      envFolder(process.env, "LOCALAPPDATA") ??
+      join(homedir(), "AppData", "Local");
+    const dir = join(local, "kapelle", "run");
+    mkdirSync(dir, { recursive: true });
+    ours(join(local, "kapelle"));
+    return ours(dir);
+  }
+  const dir =
+    base !== undefined
+      ? join(base, "kapelle")
+      : join(tmpdir(), `kapelle-${userInfo().uid}`);
   try {
     // Never create an absolute base: logind may mount its real tmpfs there
     // later, hiding this daemon's record while the process keeps its port.
-    mkdirSync(dir, { recursive: !absolute, mode: 0o700 });
+    mkdirSync(dir, { recursive: base === undefined, mode: 0o700 });
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (absolute && (code === "ENOENT" || code === "ENOTDIR")) {
+    if (base !== undefined && (code === "ENOENT" || code === "ENOTDIR")) {
       throw new Error(
         `XDG_RUNTIME_DIR must name an existing directory: ${base}`,
       );
@@ -67,19 +83,21 @@ export function runtimeDir(): string {
  * `lstat`, so a symlink planted where the directory should be is refused
  * rather than followed. Both directories take it: one holds the token, the
  * other holds the list of repositories the daemon will run harnesses in, and
- * neither is something to inherit from whoever got there first.
+ * neither is something to inherit from whoever got there first. On Windows
+ * only the "a real folder, not a link" half applies (`shared/folders.ts`).
  */
 function ours(dir: string): string {
-  const { uid } = userInfo();
   const st = lstatSync(dir);
   const mode = st.mode & 0o777;
-  if (!st.isDirectory() || st.uid !== uid || (mode & 0o077) !== 0) {
-    throw new Error(
+  const refused = notOwned(dir, st, {
+    kind: "folder",
+    mode: (m) => (m & 0o077) === 0,
+    unix:
       `${dir} must be a directory owned by you with mode 0700; it is owned ` +
-        `by uid ${st.uid} with mode ${mode.toString(8)}. Fix or remove it, ` +
-        `then try again.`,
-    );
-  }
+      `by uid ${st.uid} with mode ${mode.toString(8)}. Fix or remove it, ` +
+      `then try again.`,
+  });
+  if (refused) throw new Error(refused);
   return dir;
 }
 
@@ -104,11 +122,9 @@ export function stateDir(): string {
   // treats an empty base the same way. A `""` base here would otherwise
   // resolve to the relative `./kapelle`, putting the list in whatever
   // directory the daemon happened to start in.
-  const configured = process.env.XDG_STATE_HOME;
   const base =
-    configured && isAbsolute(configured)
-      ? configured
-      : join(homedir(), ".local", "state");
+    envFolder(process.env, "XDG_STATE_HOME") ??
+    join(homedir(), ".local", "state");
   const dir = join(base, "kapelle");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // Canonicalize `base`, not `dir`: `dir` is the thing `ours` is about to
