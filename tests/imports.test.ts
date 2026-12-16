@@ -2,13 +2,13 @@
  * The import rules for the whole source tree (M12-2).
  *
  * `chat.ts` and `chat/` stay on the client side of the daemon, `protocol/`
- * stays below `core/`, and `client/` may depend only on itself and the wire
- * types. `cli.ts` is the composition root. `daemon.ts` and `daemon/` may use
- * `core/`, `protocol/`, `client/contract.ts` and daemon files, but never chat.
- * `shared/` (D13) imports only Node's built-in modules. `protocol/`, `core/`,
- * `client/`, `daemon.ts`, `daemon/` and `cli.ts` may import it; the chat and
- * `render.ts` keep their closed lists. Tests and integration helpers are
- * allowed to import anything.
+ * stays below `core/`, and `client/` may depend only on itself, the wire
+ * types and `shared/`. `cli.ts` is the composition root. `daemon.ts` and
+ * `daemon/` may use `core/`, `protocol/`, `shared/`, `client/contract.ts` and
+ * daemon files, but never chat. `shared/` (D13) imports only Node's built-in
+ * modules. `protocol/`, `core/`, `client/`, `daemon.ts`, `daemon/` and
+ * `cli.ts` may import it; the chat and `render.ts` keep their closed lists.
+ * Tests and integration helpers are allowed to import anything.
  *
  * Inside `core/`, no file in `core/room/` imports `core/room.ts`, not even a
  * type: the agent parts work with no room (M12-8c). `core/chat.ts` does not
@@ -769,6 +769,17 @@ test("shared/ imports only Node's built-in modules", () => {
     "shared/a.ts imports ./c.ts: shared/ may import only Node's built-in modules",
     "shared/a.ts imports marked: shared/ may import only Node's built-in modules",
   ]);
+});
+
+test("shared/ may import a repo file or a package for types only", () => {
+  const graph = makeGraph({
+    "shared/a.ts": [
+      ["../core/b.ts", true],
+      ["marked", true],
+    ],
+    "core/b.ts": [],
+  });
+  assert.deepEqual(checkGraph(graph), []);
 });
 
 test("every layer but the chat and render.ts may import shared/", () => {
