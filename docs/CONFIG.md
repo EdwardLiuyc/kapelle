@@ -58,7 +58,10 @@ On Windows (M13 D2, D3):
   delete files there at any time.
 - Windows has no Unix owner or mode, so the checks keep only "a real folder or
   a plain file, not a link". A junction counts as a link. The default folders
-  are inside your own profile, which other normal users cannot write.
+  are inside your own profile, which other normal users cannot write. The
+  project file is in your checkout instead, so the checkout's own permissions
+  guard it: whoever can write the checkout can already write the code the
+  harness runs.
 - **Do not point an `XDG_*` variable at a shared folder on Windows.** No
   owner check protects it there, so another user who can write that folder
   could read or replace the token.
@@ -67,6 +70,9 @@ On Windows (M13 D2, D3):
   anything is written: one line that names the variable, then exit 1. Node
   reads such a value as a path on the current drive. Use a drive path
   (`C:\Users\me\state`) or a network path (`\\server\share\state`).
+  `LOCALAPPDATA` follows the same rule when kapelle uses it for the runtime
+  folder; an empty or relative `LOCALAPPDATA` means
+  `%USERPROFILE%\AppData\Local`.
 
 Legend: **✅ happy** · **⚠ warning** · **❌ bad**.
 

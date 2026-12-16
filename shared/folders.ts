@@ -10,7 +10,10 @@
  * and the mode. The default Windows folders are inside the user's own profile,
  * which other normal users cannot write, so the attack the owner check stops
  * on Linux (another user makes the folder first in a shared `/tmp`) cannot
- * happen there. Reading the Windows ACL was rejected: `icacls` prints in the
+ * happen there. The project config, `<repo>/.kapelle/config.json`, is in the
+ * checkout and not in the profile. There the checkout's own permissions are
+ * the guard: whoever can write the checkout can already write the code the
+ * harness runs. Reading the Windows ACL was rejected: `icacls` prints in the
  * computer's language, and PowerShell is slow (D3).
  *
  * An `lstat` result is never a link when it is a folder or a file, so the kind
