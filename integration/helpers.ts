@@ -343,6 +343,33 @@ export function childEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
 const STOP_GRACE_MS = 5_000;
 const STDIO_DRAIN_MS = 250;
 
+type TaskkillRun = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; windowsHide: boolean },
+) => { status: number | null; stderr: string | null };
+
+/**
+ * Stop `pid` and its whole tree on Windows: `taskkill /PID <pid> /T /F`, run
+ * directly with no shell and no SIGTERM first. Exit 0 is stopped; 128 is
+ * "not found", so it is already gone (`docs/FINDINGS.md` §Windows). `run` is
+ * a parameter so a test can prove the call on any system.
+ */
+export function taskkillTree(
+  pid: number,
+  run: TaskkillRun = (command, args, options) =>
+    spawnSync(command, args, options),
+): number | null {
+  const r = run("taskkill", ["/PID", String(pid), "/T", "/F"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (r.status !== 0 && r.status !== 128) {
+    throw new Error(`taskkill ${pid} exited ${r.status}: ${r.stderr}`);
+  }
+  return r.status;
+}
+
 /**
  * Stop a subprocess by pid: SIGTERM, a bounded wait, then SIGKILL. A clean
  * exit lets Node flush V8 coverage, and the fallback still reaps a child that
@@ -355,13 +382,7 @@ const STDIO_DRAIN_MS = 250;
 export async function stopProcess(pid: number): Promise<void> {
   if (!alive(pid)) return;
   if (process.platform === "win32") {
-    const r = spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
-      encoding: "utf8",
-      windowsHide: true,
-    });
-    if (r.status !== 0 && r.status !== 128) {
-      throw new Error(`taskkill ${pid} exited ${r.status}: ${r.stderr}`);
-    }
+    taskkillTree(pid);
     if (!(await gone(pid))) throw new Error(`process ${pid} survived taskkill`);
     return;
   }

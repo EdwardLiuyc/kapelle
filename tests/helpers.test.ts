@@ -27,6 +27,7 @@ import {
   roomLog,
   spawnCli,
   stopProcess,
+  taskkillTree,
   tempDir,
   unixOnly,
   until,
@@ -40,6 +41,37 @@ test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", ()
   assert.equal(unixOnly("a FIFO", "win32"), "needs a FIFO (Unix only)");
   assert.equal(unixOnly("a FIFO", "linux"), false);
   assert.equal(unixOnly("a FIFO", "darwin"), false);
+});
+
+test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D15)", () => {
+  const calls: {
+    command: string;
+    args: string[];
+    options: { encoding: string; windowsHide?: boolean; shell?: unknown };
+  }[] = [];
+  const fake =
+    (status: number | null, stderr = "") =>
+    (
+      command: string,
+      args: string[],
+      options: { encoding: string; windowsHide?: boolean; shell?: unknown },
+    ) => {
+      calls.push({ command, args, options });
+      return { status, stderr };
+    };
+
+  assert.equal(taskkillTree(4242, fake(0)), 0);
+  assert.equal(taskkillTree(4242, fake(128)), 128, "not found is already gone");
+  assert.throws(
+    () => taskkillTree(4242, fake(1, "access denied")),
+    /taskkill 4242 exited 1: access denied/,
+  );
+  assert.notEqual(calls[0]?.options.shell, true, "taskkill runs with no shell");
+  assert.deepEqual(calls[0], {
+    command: "taskkill",
+    args: ["/PID", "4242", "/T", "/F"],
+    options: { encoding: "utf8", windowsHide: true },
+  });
 });
 
 test("spawnCli cleanup stops a daemon gracefully", sigterm, async (t) => {
