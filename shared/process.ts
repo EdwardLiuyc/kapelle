@@ -36,6 +36,7 @@ export async function processIdentity(pid: number): Promise<string | null> {
     const { stdout } = await run("ps", ["-p", String(pid), "-o", "lstart="], {
       timeout: 2_000,
       env: { ...process.env, LC_ALL: "C", LANG: "C", TZ: "UTC" },
+      windowsHide: true,
     });
     const identity = stdout.trim();
     return identity === "" ? null : identity;

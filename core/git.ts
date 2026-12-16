@@ -156,7 +156,11 @@ export function gitWithInput(
   options: GitOptions,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn("git", args, { cwd, env: options.env });
+    const child = spawn("git", args, {
+      cwd,
+      env: options.env,
+      windowsHide: true,
+    });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let outBytes = 0;

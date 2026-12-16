@@ -42,6 +42,7 @@ const runTool = (tool: Tool, text: string): Promise<boolean> =>
     const child = spawn(tool.cmd, tool.args, {
       stdio: ["pipe", "ignore", "ignore"],
       timeout: 2000,
+      windowsHide: true,
     });
     child.on("error", () => resolve(false));
     child.on("close", (code) => resolve(code === 0));

@@ -1371,7 +1371,7 @@ export async function moveWorkspace(
     );
   }
 
-  await run("mv", [from, target]);
+  await run("mv", [from, target], { windowsHide: true });
 
   // Every checkout at once: `repair` takes the *new* paths and fixes the link
   // from both ends. A path that is no longer a checkout is reported and

@@ -85,6 +85,7 @@ async function unrecordedDaemon(
       const { stdout } = await execFileAsync(probe.command, probe.args, {
         encoding: "utf8",
         timeout: 2_000,
+        windowsHide: true,
       });
       const pid = Number(probe.pattern.exec(stdout)?.[1]);
       if (Number.isInteger(pid) && pid > 0) return { pid };

@@ -1992,7 +1992,7 @@ function demoGit(cwd: string, ...args: string[]): void {
       "commit.gpgsign=false",
       ...args,
     ],
-    { cwd, stdio: "ignore" },
+    { cwd, stdio: "ignore", windowsHide: true },
   );
 }
 

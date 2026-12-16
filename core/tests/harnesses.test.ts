@@ -17,6 +17,7 @@ import {
   tempDir,
   unixOnly,
 } from "../../integration/helpers.ts";
+import { AcpAgent, SpawnError } from "../../protocol/agent.ts";
 import { AGENTS } from "../../protocol/registry.ts";
 import {
   describe,
@@ -550,4 +551,77 @@ test("an agent with no measured build gets no install (M9-3b)", () => {
   } finally {
     claude.measured = measured;
   }
+});
+
+test("Windows: a real npm .cmd launcher starts mock-agent.mjs, and its version reads (M13-3)", {
+  skip: process.platform !== "win32" && "Windows only",
+  timeout: 120_000,
+}, async (t) => {
+  const root = await tempDir(t);
+  const pkg = join(root, "pkg");
+  const prefix = join(root, "prefix");
+  await mkdir(pkg);
+  await writeFile(
+    join(pkg, "mock-agent.mjs"),
+    await readFile(join(import.meta.dirname, "..", "..", "mock-agent.mjs")),
+  );
+  await writeFile(
+    join(pkg, "package.json"),
+    JSON.stringify({
+      name: "pi-acp",
+      version: "9.8.7",
+      bin: { "pi-acp": "mock-agent.mjs" },
+    }),
+  );
+  // npm itself starts through the launcher, and it writes the `.cmd`.
+  let output = "";
+  const error = await runNpm(
+    [
+      "i",
+      "-g",
+      "--prefix",
+      prefix,
+      "--install-links",
+      "--no-audit",
+      "--no-fund",
+      pkg,
+    ],
+    (text) => {
+      output += text;
+    },
+  );
+  assert.equal(error, undefined, output);
+  assert.ok(existsSync(join(prefix, "pi-acp.cmd")), output);
+
+  // The find reads the version of the package the launcher points at.
+  assert.equal((await findAgents(prefix)).pi?.acpVersion, "9.8.7");
+
+  // The agent starts through the same launcher and answers `initialize`.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"),
+  );
+  const agent = new AcpAgent({
+    command: "pi-acp",
+    cwd: root,
+    env: { ...env, PATH: prefix },
+  });
+  t.after(() => agent.stop());
+  const init = await agent.start();
+  assert.equal(init.agentInfo?.name, "mock-agent");
+  assert.equal(init.agentInfo?.version, "0.1.0");
+
+  // A `.bat` is refused before any process starts, and the log says why.
+  await writeFile(join(prefix, "old.bat"), "@echo off\r\n");
+  const log = join(root, "old.log");
+  const old = new AcpAgent({
+    command: "old",
+    cwd: root,
+    env: { ...env, PATH: prefix },
+    stderrLog: log,
+  });
+  await assert.rejects(
+    old.start(),
+    (err) => err instanceof SpawnError && /\.bat file.*--cmd/.test(err.message),
+  );
+  assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
 });
