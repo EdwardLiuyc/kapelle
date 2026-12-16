@@ -137,8 +137,8 @@ package.
 
 **`core/` may import `protocol/`. `protocol/` never imports `core/`.** That is why
 `AcpAgent`'s default policy refuses everything instead of being `safePolicy`.
-`client/` imports only `protocol/types.ts` and `shared/`, and nothing in `core/` or `protocol/`
-imports `client/`. `chat.ts` → `chat/` → `client/`. `render.ts` →
+`client/` imports only `protocol/types.ts` and `shared/`, and nothing in `core/` or
+`protocol/` imports `client/`. `chat.ts` → `chat/` → `client/`. `render.ts` →
 `core/markdown.ts` and `core/text.ts` are the arrows that point back. These layer
 and package rules are runtime rules: a declaration-level `import type` may cross
 them because it is erased; an inline `type` specifier still loads its module.

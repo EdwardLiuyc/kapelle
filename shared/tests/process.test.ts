@@ -6,19 +6,14 @@ import { processIdentity } from "../process.ts";
 
 test("processIdentity is normalized across TZ changes", {
   skip: needs("ps"),
-}, async (t) => {
-  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
-    stdio: "ignore",
-  });
-  t.after(() => child.kill("SIGKILL"));
-  const pid = child.pid as number;
+}, async () => {
   const originalTz = process.env.TZ;
   try {
     process.env.TZ = "UTC";
-    const utc = await processIdentity(pid);
-    assert.ok(utc, "ps could not read the child's start time");
+    const utc = await processIdentity(process.pid);
+    assert.ok(utc, "ps could not read this process's start time");
     process.env.TZ = "America/New_York";
-    assert.equal(await processIdentity(pid), utc);
+    assert.equal(await processIdentity(process.pid), utc);
   } finally {
     if (originalTz === undefined) delete process.env.TZ;
     else process.env.TZ = originalTz;
