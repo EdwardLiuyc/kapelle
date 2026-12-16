@@ -5,10 +5,10 @@
  * stays below `core/`, and `client/` may depend only on itself, the wire
  * types and `shared/`. `cli.ts` is the composition root. `daemon.ts` and
  * `daemon/` may use `core/`, `protocol/`, `shared/`, `client/contract.ts` and
- * daemon files, but never chat. `shared/` (D13) imports only Node's built-in
- * modules. `protocol/`, `core/`, `client/`, `daemon.ts`, `daemon/` and
- * `cli.ts` may import it; the chat and `render.ts` keep their closed lists.
- * Tests and integration helpers are allowed to import anything.
+ * daemon files, but never chat. `shared/` (D13) imports only `shared/` and
+ * Node's built-in modules. `protocol/`, `core/`, `client/`, `daemon.ts`,
+ * `daemon/` and `cli.ts` may import it; the chat and `render.ts` keep their
+ * closed lists. Tests and integration helpers are allowed to import anything.
  *
  * Inside `core/`, no file in `core/room/` imports `core/room.ts`, not even a
  * type: the agent parts work with no room (M12-8c). `core/chat.ts` does not
@@ -319,8 +319,11 @@ const checkGraph = (graph: SourceGraph): string[] => {
       }
 
       if (file.startsWith("shared/")) {
-        // D13: shared/ cannot make a loop or carry one layer into another.
-        fail("shared/ may import only Node's built-in modules");
+        // D13: shared/ cannot carry one layer into another. An edge inside
+        // shared/ carries none, and the loop check still covers it.
+        if (target === undefined || !target.startsWith("shared/")) {
+          fail("shared/ may import only shared/ and Node's built-in modules");
+        }
       } else if (file.startsWith("protocol/")) {
         if (target === undefined) {
           fail("protocol/ may not import packages");
@@ -753,7 +756,7 @@ test("a type-only edge does not make a runtime loop", () => {
   assert.deepEqual(checkGraph(graph), []);
 });
 
-test("shared/ imports only Node's built-in modules", () => {
+test("shared/ imports only shared/ and Node's built-in modules", () => {
   const graph = makeGraph({
     "shared/a.ts": [
       ["node:child_process"],
@@ -765,9 +768,18 @@ test("shared/ imports only Node's built-in modules", () => {
     "core/b.ts": [],
   });
   assert.deepEqual(checkGraph(graph), [
-    "shared/a.ts imports ../core/b.ts: shared/ may import only Node's built-in modules",
-    "shared/a.ts imports ./c.ts: shared/ may import only Node's built-in modules",
-    "shared/a.ts imports marked: shared/ may import only Node's built-in modules",
+    "shared/a.ts imports ../core/b.ts: shared/ may import only shared/ and Node's built-in modules",
+    "shared/a.ts imports marked: shared/ may import only shared/ and Node's built-in modules",
+  ]);
+});
+
+test("a loop inside shared/ is still a runtime loop", () => {
+  const graph = makeGraph({
+    "shared/a.ts": [["./b.ts"]],
+    "shared/b.ts": [["./a.ts"]],
+  });
+  assert.deepEqual(checkGraph(graph), [
+    "runtime import loop: shared/a.ts -> shared/b.ts -> shared/a.ts",
   ]);
 });
 

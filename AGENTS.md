@@ -148,11 +148,12 @@ them because it is erased; an inline `type` specifier still loads its module.
 runs `main()`. Their subprocesses are the clipboard tool (`chat/tui/clipboard.ts`)
 and the person's shell (`chat/tui/term.ts`).
 
-`shared/` (D13) holds, once, a helper that more than one layer needs. It imports only
-Node's built-in modules, never a file of the repo or a package, so it cannot make a
-loop or carry one layer into another. `protocol/`, `core/`, `client/`, `daemon.ts`,
-`daemon/` and `cli.ts` may import it. `chat.ts`, `chat/` and `render.ts` do not:
-their lists above stay closed.
+`shared/` (D13) holds, once, a helper that more than one layer needs. At runtime it
+imports only other `shared/` files and Node's built-in modules, never a file of another
+folder or a package, so it cannot carry one layer into another. Like every rule here,
+this is a runtime rule: a declaration-level `import type` of a repo file or a package
+may cross it. `protocol/`, `core/`, `client/`, `daemon.ts`, `daemon/` and `cli.ts` may
+import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay closed.
 
 | Path | What it is |
 | --- | --- |

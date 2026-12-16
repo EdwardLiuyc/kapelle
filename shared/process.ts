@@ -8,8 +8,8 @@
  * readers byte for byte, or a live process reads as stale; that is why there
  * is one copy.
  *
- * Like every file in `shared/`, this one imports only Node's built-in
- * modules, never a file of the repo.
+ * Like every file in `shared/`, this one imports only `shared/` and Node's
+ * built-in modules, never another folder of the repo.
  */
 
 import { execFile } from "node:child_process";
