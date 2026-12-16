@@ -23,6 +23,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { unixOnly } from "../../integration/helpers.ts";
 import {
   InvalidConfig,
   projectConfigView,
@@ -238,7 +239,9 @@ test("structural failures are refused by path in both readers", async (t) => {
   );
 });
 
-test("a config file anyone else can write, or a symlink, is refused", async (t) => {
+test("a config file anyone else can write, or a symlink, is refused", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   // This file picks the daemon's port and how long an unanswered permission
   // waits before it is denied, so it is guarded like the token beside it.
   const xdg = await tempDir(t);
@@ -517,7 +520,9 @@ test("the view names a safe invalid file, with env/default rows (#504)", async (
   assert.match(projectConfigView(root, {}).invalid ?? "", /is not valid JSON/);
 });
 
-test("the view refuses a symlinked config instead of offering replacement (#504)", async (t) => {
+test("the view refuses a symlinked config instead of offering replacement (#504)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await tempDir(t);
   const elsewhere = await tempDir(t);
   const planted = join(elsewhere, "planted.json");
@@ -527,7 +532,9 @@ test("the view refuses a symlinked config instead of offering replacement (#504)
   assert.throws(() => projectConfigView(root, {}), /must be a plain file/);
 });
 
-test("a replacement writes the whole file and keeps an existing mode (#504)", async (t) => {
+test("a replacement writes the whole file and keeps an existing mode (#504)", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await repo(t);
   await writeProject(root, { ttlMs: 60000, stallIdleMs: 1000 });
   await chmod(projectFile(root), 0o600);
@@ -540,7 +547,9 @@ test("a replacement writes the whole file and keeps an existing mode (#504)", as
   assert.equal((await stat(projectFile(root))).mode & 0o777, 0o600);
 });
 
-test("a replacement new file is 0644 and checks linkPaths against git (#504)", async (t) => {
+test("a replacement new file is 0644 and checks linkPaths against git (#504)", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await repo(t);
   await replaceProjectConfig(root, { maxConcurrency: 2 });
   assert.equal((await stat(projectFile(root))).mode & 0o777, 0o644);
@@ -589,7 +598,9 @@ test("a save writes nothing when nothing changes", async (t) => {
   await assert.rejects(stat(join(root, ".kapelle")), { code: "ENOENT" });
 });
 
-test("a new file is 0644 whatever the umask, and an existing file keeps its mode", async (t) => {
+test("a new file is 0644 whatever the umask, and an existing file keeps its mode", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await tempDir(t);
   const before = process.umask(0o002);
   try {
@@ -606,7 +617,9 @@ test("a new file is 0644 whatever the umask, and an existing file keeps its mode
   assert.equal((await stat(projectFile(root))).mode & 0o777, 0o600);
 });
 
-test("the temporary file is never group-writable, even for a moment, under umask 0002", async (t) => {
+test("the temporary file is never group-writable, even for a moment, under umask 0002", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   // Seen at the chmod: until then a file made with 0666 & ~umask is open to
   // the group, and an fd opened then could write the config after the rename.
   const seen: number[] = [];
@@ -667,7 +680,9 @@ test("a save checks the linkPaths the file will hold, even when the patch names 
   assert.equal(await fileText(root), was);
 });
 
-test("an invalid or symlinked file, or a linked .kapelle, is never written", async (t) => {
+test("an invalid or symlinked file, or a linked .kapelle, is never written", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await tempDir(t);
   await writeProject(root, { stallIdle: 1 });
   await assert.rejects(

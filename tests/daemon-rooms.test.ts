@@ -24,7 +24,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { request } from "node:http";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import {
@@ -67,6 +67,7 @@ import {
   listRooms,
   liveRoomLog,
   MOCK_AGENT,
+  needs,
   only,
   type Pending,
   participantIdle,
@@ -77,6 +78,7 @@ import {
   roomLog,
   roomToRestart,
   tempDir,
+  unixOnly,
   until,
   withAgent,
 } from "../integration/helpers.ts";
@@ -272,7 +274,9 @@ test("two dismissals racing both wait for the one teardown, and both get 200", a
   );
 });
 
-test("a release that fails is reported and the room is still dismissed, not a 500 (R37)", async (t) => {
+test("a release that fails is reported and the room is still dismissed, not a 500 (R37)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const d = await boot(t);
   const root = await gitRepo(t);
   const cwd = await added(d, root);
@@ -382,7 +386,9 @@ test("a busy participant queues 16 messages, refuses the seventeenth with 429, a
 // The test drives the HTTP race, queue, log and record in one scenario: its
 // call count is the proof.
 // pi-lens-ignore: high-fan-out
-test("a cancel after the prompt settled, while the checkout is read, is no_turn and keeps the queue", async (t) => {
+test("a cancel after the prompt settled, while the checkout is read, is no_turn and keeps the queue", {
+  skip: needs("sh"),
+}, async (t) => {
   const gate = await gatedGit(t);
   const d = await boot(t, undefined, [], undefined, { PATH: gate.path });
   const cwd = await added(d, await gitRepo(t));
@@ -596,7 +602,9 @@ test("a message from the orchestrator names it: on the log, and as the harness's
   );
 });
 
-test("the orchestrator turn cap counts accepted messages, survives a restart, and can be raised", async (t) => {
+test("the orchestrator turn cap counts accepted messages, survives a restart, and can be raised", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -2273,7 +2281,9 @@ test("a participant reset behind its saved base keeps the current merge base", a
   await api(d, "POST", `/rooms/${open.body.id}/dismiss`);
 });
 
-test("an unresolvable saved base does not hide a valid current merge base", async (t) => {
+test("an unresolvable saved base does not hide a valid current merge base", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, alice, again } = await roomToRestart(t, REMEMBER);
   await commitAt(cwd, "base.txt");
   const switched = spawnSync("git", ["switch", "-c", "switched", "main"], {
@@ -2305,7 +2315,9 @@ test("an unresolvable saved base does not hide a valid current merge base", asyn
   await api(second, "POST", `/rooms/${id}/dismiss`);
 });
 
-test("the configured base ref survives restart; an old record uses its saved SHA", async (t) => {
+test("the configured base ref survives restart; an old record uses its saved SHA", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, alice, again } = await roomToRestart(t, REMEMBER);
   const originalBase = alice.baseSha;
   await commitAt(cwd, "base.txt");
@@ -2515,7 +2527,9 @@ const SLOW = `node ${MOCK_AGENT} --scenario slow`;
 
 // The test drives the whole restart flow end to end: its call count is the test.
 // pi-lens-ignore: high-fan-out
-test("a restart lists the room paused, replays it, and a message revives the participant fresh", async (t) => {
+test("a restart lists the room paused, replays it, and a message revives the participant fresh", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, alice, again } = await roomToRestart(t, REMEMBER);
   const sent = await api<RoomReply>(first, "POST", `/rooms/${id}/messages`, {
     text: "alpha",
@@ -2591,7 +2605,9 @@ test("a restart lists the room paused, replays it, and a message revives the par
   );
 });
 
-test("a shutdown during a turn ends it in the log, and the participant is paused after the restart", async (t) => {
+test("a shutdown during a turn ends it in the log, and the participant is paused after the restart", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, again } = await roomToRestart(t, SLOW);
   await api(first, "POST", `/rooms/${id}/messages`, { text: "hi" });
   process.kill(first.pid, "SIGTERM");
@@ -2644,7 +2660,9 @@ test("kill -9 during a turn leaves the participant killed after the next boot, a
   assert.deepEqual(answersIn(await roomLog(cwd, id)), ["previous: (none)"]);
 });
 
-test("a dismissed room comes back dismissed after a restart, and a message is refused", async (t) => {
+test("a dismissed room comes back dismissed after a restart, and a message is refused", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, id, again } = await roomToRestart(t, REMEMBER);
   const gone = await api<RoomReply>(first, "POST", `/rooms/${id}/dismiss`);
   assert.equal(gone.status, 200);
@@ -2668,7 +2686,9 @@ test("a dismissed room comes back dismissed after a restart, and a message is re
 
 // The test drives the whole lazy-build flow end to end: its call count is the test.
 // pi-lens-ignore: high-fan-out
-test("a dismissed room the boot did not build lists and answers as before (#451)", async (t) => {
+test("a dismissed room the boot did not build lists and answers as before (#451)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, id, again } = await roomToRestart(t, REMEMBER);
   await api(first, "POST", `/rooms/${id}/messages`, { text: "alpha" });
   await roomIdle(first, id);
@@ -2696,7 +2716,9 @@ test("a dismissed room the boot did not build lists and answers as before (#451)
 // Each first-use route needs its own room and the restart between them, so one
 // test drives both.
 // pi-lens-ignore: high-fan-out
-test("a dismissed room's events and DELETE each build it on first use (#451)", async (t) => {
+test("a dismissed room's events and DELETE each build it on first use (#451)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id: replayId, again } = await roomToRestart(t, REMEMBER);
   const opened = await api<RoomReply>(
     first,
@@ -2748,7 +2770,9 @@ test("a dismissed room's events and DELETE each build it on first use (#451)", a
   );
 });
 
-test("a dismissed room that cannot be built is listed until its first use, then a 404 (#451)", async (t) => {
+test("a dismissed room that cannot be built is listed until its first use, then a 404 (#451)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, again } = await roomToRestart(t, REMEMBER);
   assert.equal((await api(first, "POST", `/rooms/${id}/dismiss`)).status, 200);
   process.kill(first.pid, "SIGTERM");
@@ -2788,7 +2812,9 @@ test("a dismissed room that cannot be built is listed until its first use, then 
 
 // The test drives the restart, tombstone write, dirty refusal and delete: one flow.
 // pi-lens-ignore: high-fan-out
-test("a room with unknown saved agents restores, lists, previews and deletes (#312)", async (t) => {
+test("a room with unknown saved agents restores, lists, previews and deletes (#312)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, alice, again } = await roomToRestart(t, REMEMBER);
   const lost = await addAgent(first, id, { cmd: REMEMBER, name: "lost" });
   assert.ok(alice.branch);
@@ -3225,7 +3251,9 @@ test("DELETE keeps a foreign branch after the room's own ref is gone", async (t)
   );
 });
 
-test("a paused room is deleted without a revive, and its open stream ends (#235)", async (t) => {
+test("a paused room is deleted without a revive, and its open stream ends (#235)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, alice, again } = await roomToRestart(t, REMEMBER);
   process.kill(first.pid, "SIGTERM");
   assert.equal((await first.done).code, 0);
@@ -3248,7 +3276,9 @@ test("a paused room is deleted without a revive, and its open stream ends (#235)
 
 // The test drives the shutdown flow: its call count is the test.
 // pi-lens-ignore: high-fan-out
-test("a room opened while the daemon shuts down does not come back (#316)", async (t) => {
+test("a room opened while the daemon shuts down does not come back (#316)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -3313,7 +3343,9 @@ test("a room opened while the daemon shuts down does not come back (#316)", asyn
   );
 });
 
-test("a shutdown still waits for a room create whose client has gone (#316)", async (t) => {
+test("a shutdown still waits for a room create whose client has gone (#316)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -3363,7 +3395,9 @@ test("a shutdown still waits for a room create whose client has gone (#316)", as
   );
 });
 
-test("a shutdown waits for a room delete in flight, which answers 204 (#316)", async (t) => {
+test("a shutdown waits for a room delete in flight, which answers 204 (#316)", {
+  skip: needs("sh"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   // A `git` that sleeps before each `worktree prune`, so the delete is
@@ -3383,7 +3417,7 @@ test("a shutdown waits for a room delete in flight, which answers 204 (#316)", a
     { mode: 0o755 },
   );
   const first = await boot(t, runtime, [], state, {
-    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
   });
   const cwd = await added(first, await gitRepo(t));
   const open = await api<RoomReply>(
@@ -3481,7 +3515,9 @@ async function bodyAfter(
   return reply;
 }
 
-test("a shutdown answers PATCH, fast-forward and an install with 503, not room_dismissed", async (t) => {
+test("a shutdown answers PATCH, fast-forward and an install with 503, not room_dismissed", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
   const cwd = await added(d, await gitRepo(t));
@@ -3521,7 +3557,9 @@ test("a shutdown answers PATCH, fast-forward and an install with 503, not room_d
   assert.equal((await d.done).code, 0);
 });
 
-test("a restart opens a room without links when its linkPaths went bad (#274)", async (t) => {
+test("a restart opens a room without links when its linkPaths went bad (#274)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, again } = await roomToRestart(t, REMEMBER);
   process.kill(first.pid, "SIGTERM");
   assert.equal((await first.done).code, 0);
@@ -3543,7 +3581,9 @@ test("a restart opens a room without links when its linkPaths went bad (#274)", 
   assert.match(notices, /the room opened without its links/);
 });
 
-test("a restart checks each repository's links once, runs no git status for its rooms, and keeps their links (#322)", async (t) => {
+test("a restart checks each repository's links once, runs no git status for its rooms, and keeps their links (#322)", {
+  skip: needs("sh"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -3598,7 +3638,9 @@ test("a restart checks each repository's links once, runs no git status for its 
   );
 });
 
-test("a restart gives every room the bad-links notice and logs once per repository (#322)", async (t) => {
+test("a restart gives every room the bad-links notice and logs once per repository (#322)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -3656,7 +3698,9 @@ test("a restart gives every room the bad-links notice and logs once per reposito
   );
 });
 
-test("POST /rooms checks links once and reads no dirty advisory (#322)", async (t) => {
+test("POST /rooms checks links once and reads no dirty advisory (#322)", {
+  skip: needs("sh"),
+}, async (t) => {
   const git = await countedGit(t);
   const d = await boot(t, undefined, [], undefined, { PATH: git.path });
   const cwd = await added(d, await gitRepo(t));
@@ -3686,7 +3730,9 @@ test("POST /rooms checks links once and reads no dirty advisory (#322)", async (
   );
 });
 
-test("a boot reads each repository's limits once and shares them with its rooms (#322)", async (t) => {
+test("a boot reads each repository's limits once and shares them with its rooms (#322)", {
+  skip: needs("sh"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -3740,7 +3786,7 @@ test("a boot reads each repository's limits once and shares them with its rooms 
     { mode: 0o755 },
   );
   const booting = boot(t, runtime, [], state, {
-    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
   });
   // Registered after the daemon's own cleanup, so a failed wait frees the
   // wrapper before spawnCli's teardown has to kill anything.
@@ -3780,7 +3826,9 @@ test("a boot reads each repository's limits once and shares them with its rooms 
   );
 });
 
-test("a dismissed room built after a restart checks links then, not at boot (#322)", async (t) => {
+test("a dismissed room built after a restart checks links then, not at boot (#322)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const { first, cwd, id, again } = await roomToRestart(t, REMEMBER);
   assert.equal((await api(first, "POST", `/rooms/${id}/dismiss`)).status, 200);
   process.kill(first.pid, "SIGTERM");
@@ -3849,7 +3897,9 @@ test("a linkPaths entry git would see refuses a room's open as a 400", async (t)
 
 // --- the old hall (M11-1, gone since M11-15) -------------------------------------
 
-test("the old hall is gone: each /rooms/hall route is 404, and a boot keeps its record's checkouts (M11-15)", async (t) => {
+test("the old hall is gone: each /rooms/hall route is 404, and a boot keeps its record's checkouts (M11-15)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -4040,7 +4090,9 @@ test("an agent picks its own folder: a repository with a commit, one with none, 
   assert.match(preview.body.error.message, /different repositories/);
 });
 
-test("a checkout in another repository than its room's survives a restart, and goes with the room's delete (M11-2)", async (t) => {
+test("a checkout in another repository than its room's survives a restart, and goes with the room's delete (M11-2)", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
@@ -4137,7 +4189,9 @@ test("an agent's own repository supplies its linkPaths (M11-2)", async (t) => {
   );
 });
 
-test("a room keeps checkouts in repositories its current roster no longer names (M11-2)", async (t) => {
+test("a room keeps checkouts in repositories its current roster no longer names (M11-2)", {
+  skip: needs("sh"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   let d = await boot(t, runtime, [], state);

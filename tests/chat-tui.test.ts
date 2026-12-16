@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import {
   addRepo as added,
@@ -69,7 +69,7 @@ test("kapelle alone starts a daemon, opens the chat, and /leave leaves it runnin
     XDG_STATE_HOME: state,
     XDG_CONFIG_HOME: join(state, "config-home"),
     KAPELLE_PORT: "0",
-    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     PI_MARKER: marker,
   });
   await new Promise((ok) => setTimeout(ok, 300));

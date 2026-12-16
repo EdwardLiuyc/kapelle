@@ -20,6 +20,7 @@ import {
   gitRepo,
   MOCK_AGENT,
   tempDir,
+  unixOnly,
 } from "../../integration/helpers.ts";
 
 /** Every key `RunDto` declares; a reply may not carry any other. The literal
@@ -75,7 +76,9 @@ function assertNoNull(value: unknown, path = "reply"): void {
   }
 }
 
-test("a live run and its boot-restored reply carry the same DTO shape", async (t) => {
+test("a live run and its boot-restored reply carry the same DTO shape", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const repo = await gitRepo(t);
@@ -180,7 +183,9 @@ test("a live run and its boot-restored reply carry the same DTO shape", async (t
   assert.equal((await second.done).code, 0);
 });
 
-test("a record written before M5-2 serves with the new fields omitted", async (t) => {
+test("a record written before M5-2 serves with the new fields omitted", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const repo = await gitRepo(t);
@@ -238,7 +243,9 @@ test("a record written before M5-2 serves with the new fields omitted", async (t
   assert.equal((await second.done).code, 0);
 });
 
-test("a hand-edited record cannot put a null or a junk time on the wire", async (t) => {
+test("a hand-edited record cannot put a null or a junk time on the wire", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const repo = await gitRepo(t);

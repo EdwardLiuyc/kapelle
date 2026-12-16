@@ -25,7 +25,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
-
+import { unixOnly } from "../../integration/helpers.ts";
 import { stateDirFor } from "../runtime.ts";
 
 /** A private `XDG_STATE_HOME`, so a test never meets the developer's own. */
@@ -93,7 +93,9 @@ test("a repository that no longer exists still resolves — sweep reports on it"
  * checkout as unrelated (`relative()` returns `..`). This reproduces the
  * macOS shape without depending on `tmpdir()` being a symlink itself.
  */
-test("stateDirFor is canonical even when XDG_STATE_HOME is a symlink", () => {
+test("stateDirFor is canonical even when XDG_STATE_HOME is a symlink", {
+  skip: unixOnly("a symlink"),
+}, () => {
   // The link lives in its own mkdtemp, so a killed run can never leave a
   // stale path that makes `symlinkSync` throw EEXIST.
   const holder = mkdtempSync(join(realpathSync(tmpdir()), "kapelle-links-"));
@@ -129,7 +131,9 @@ test("stateDirFor is canonical even when XDG_STATE_HOME is a symlink", () => {
  * symlinked repository path and its realpath two different state dirs —
  * splitting one repository's worktrees across two folders.
  */
-test("a symlinked repository path resolves to the same state dir as its realpath", () => {
+test("a symlinked repository path resolves to the same state dir as its realpath", {
+  skip: unixOnly("a symlink"),
+}, () => {
   withStateHome(() => {
     // Its own mkdtemp, like the test above: a pid-named link in the shared
     // temp dir throws EEXIST once a killed run leaves one behind and the pid

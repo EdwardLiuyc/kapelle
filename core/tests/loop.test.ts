@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { userConfigPath } from "../../core/config.ts";
+import { unixOnly } from "../../integration/helpers.ts";
 import { listRecipes, loopFolders, loopMessage } from "../loop.ts";
 
 /** The package's own folder, last in every lookup (M10-4). */
@@ -70,7 +71,9 @@ test("the user folder follows core/config.ts's XDG_CONFIG_HOME rule", () => {
   }
 });
 
-test("the repository's folder comes first, found from a subfolder or a link to one, by the real path; outside one, only the user's and the package's", async (t) => {
+test("the repository's folder comes first, found from a subfolder or a link to one, by the real path; outside one, only the user's and the package's", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const f = await folders(t, { "fix.md": "repo fix" }, {});
   const user = join(f.env.XDG_CONFIG_HOME, "kapelle", "loops");
   assert.deepEqual(loopFolders(f.sub, f.env), [
@@ -139,7 +142,9 @@ test("a directory named like a recipe neither wins nor hides the user's file", a
   assert.ok("text" in start && start.text.includes("user fix"));
 });
 
-test("a link to a recipe file counts by what it points to, and a broken one is skipped", async (t) => {
+test("a link to a recipe file counts by what it points to, and a broken one is skipped", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const f = await folders(t, {}, { "fix.md": "user fix" });
   const repo = join(f.top, ".kapelle", "loops");
   const user = join(f.env.XDG_CONFIG_HOME, "kapelle", "loops");
@@ -255,5 +260,5 @@ test("an unreadable skill is a refusal, not a throw (#368 review)", async (t) =>
     missing,
   );
   assert.ok("error" in r && r.kind === "read_failed", JSON.stringify(r));
-  assert.match(r.error, new RegExp(`^cannot read ${missing}: `));
+  assert.ok(r.error.startsWith(`cannot read ${missing}: `), r.error);
 });

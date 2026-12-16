@@ -33,6 +33,7 @@ import {
   roomIdle,
   spawnCli,
   tempDir,
+  unixOnly,
 } from "../integration/helpers.ts";
 import { AGENTS } from "../protocol/registry.ts";
 
@@ -228,6 +229,7 @@ test("kapelle demo refuses an extra command word before it starts a daemon", asy
 });
 
 test("kapelle demo keeps the notes made before a revive: the write after it reads notes.md first", {
+  skip: unixOnly("SIGTERM"),
   timeout: 90_000,
 }, async (t) => {
   const runtime = await realpath(await tempDir(t));
@@ -304,6 +306,7 @@ const unreadableNotes: [string, (path: string) => Promise<unknown>][] = [
 
 for (const [what, make] of unreadableNotes) {
   test(`kapelle demo writes nothing, and asks nothing, when notes.md is ${what}`, {
+    skip: what === "a dangling symlink" && unixOnly("a symlink"),
     timeout: 90_000,
   }, async (t) => {
     const runtime = await realpath(await tempDir(t));

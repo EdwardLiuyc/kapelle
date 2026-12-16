@@ -35,6 +35,7 @@ import {
   spawnCli,
   startDaemon,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
@@ -48,7 +49,9 @@ async function cli(
   return r;
 }
 
-test("a person key is issued, used, listed, survives restart, and cancels without restart", async (t) => {
+test("a person key is issued, used, listed, survives restart, and cancels without restart", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const env = {
@@ -170,7 +173,9 @@ test("a person key is issued, used, listed, survives restart, and cancels withou
   assert.doesNotMatch(afterCancel.stdout, new RegExp(keyId));
 });
 
-test("a malformed people file warns at boot without stopping the daemon", async (t) => {
+test("a malformed people file warns at boot without stopping the daemon", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const dir = join(state, "kapelle");

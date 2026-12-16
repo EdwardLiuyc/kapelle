@@ -18,7 +18,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { test } from "node:test";
 
-import { HOSTILE_AGENT, tempDir } from "../../integration/helpers.ts";
+import { HOSTILE_AGENT, tempDir, unixOnly } from "../../integration/helpers.ts";
 import type { Policy } from "../agent.ts";
 import { AcpAgent } from "../agent.ts";
 
@@ -141,7 +141,9 @@ test("an absolute path outside the root is refused", async (t) => {
   assert.equal(run.stopReason, "end_turn");
 });
 
-test("a symlink pointing out of the root is refused", async (t) => {
+test("a symlink pointing out of the root is refused", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   // The gap `protocol/tests/agent.test.ts` recorded until M1b-6: `resolve` is
   // string arithmetic, so an in-root link read as in-root and was followed.
   // `#guardPath` now realpaths first, and this is the test that goes red if

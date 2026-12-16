@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   gitRepo,
   isolateStateHome,
+  needs,
   scriptedGit,
   tempDir,
 } from "../../integration/helpers.ts";
@@ -179,7 +180,9 @@ test("both helpers require exit 0 to be accepted", async (t) => {
   }
 });
 
-test("an unaccepted exit 0 carries the same stderr from both helpers", async (t) => {
+test("an unaccepted exit 0 carries the same stderr from both helpers", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   await scriptedGit(
     t,
@@ -206,7 +209,9 @@ fi
   }
 });
 
-test("tryGit does not swallow an unaccepted-success caller error", async (t) => {
+test("tryGit does not swallow an unaccepted-success caller error", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   await scriptedGit(
     t,
@@ -230,7 +235,9 @@ fi
   }
 });
 
-test("tryGit rethrows an overflow but accepts the exact buffer", async (t) => {
+test("tryGit rethrows an overflow but accepts the exact buffer", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   await scriptedGit(
     t,
@@ -263,7 +270,9 @@ fi
   }
 });
 
-test("both helpers keep a multibyte overflow prefix valid", async (t) => {
+test("both helpers keep a multibyte overflow prefix valid", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   await scriptedGit(
     t,
@@ -355,7 +364,9 @@ test("worktree listing keeps newline, spaces and non-ASCII paths", async (t) => 
   );
 });
 
-test("worktree reconciliation fails closed when git lacks -z", async (t) => {
+test("worktree reconciliation fails closed when git lacks -z", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   const roomId = newRoomId();
   await mkdir(join(stateDirFor(root), "wt", roomId), { recursive: true });

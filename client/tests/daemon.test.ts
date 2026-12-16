@@ -28,6 +28,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { userConfigPath } from "../../core/config.ts";
+import { unixOnly } from "../../integration/helpers.ts";
 import { API_VERSION } from "../contract.ts";
 import {
   call,
@@ -85,7 +86,9 @@ test("client.json follows core/config.ts's XDG_CONFIG_HOME rule", () => {
   }
 });
 
-test("client.json is strict, private and a full loopback origin", async (t) => {
+test("client.json is strict, private and a full loopback origin", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "kapelle-client-config-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, "kapelle", "client.json");
@@ -200,7 +203,9 @@ test("client.json is strict, private and a full loopback origin", async (t) => {
   await assert.rejects(readClientDaemon(file), /mode 0600/);
 });
 
-test("client.json refuses a symlink even when its target is private", async (t) => {
+test("client.json refuses a symlink even when its target is private", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "kapelle-client-symlink-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const target = join(dir, "real.json");

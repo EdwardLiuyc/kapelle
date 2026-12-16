@@ -42,7 +42,9 @@ import {
   loadingMock,
   MEASURED,
   MOCK_AGENT,
+  needs,
   tempDir,
+  unixOnly,
 } from "../../integration/helpers.ts";
 import type { AgentEventEnvelope } from "../../protocol/agent.ts";
 import { AGENTS } from "../../protocol/registry.ts";
@@ -209,7 +211,9 @@ test("a failed add leaves no checkout or branch, and the room keeps working", as
   assert.equal(alice.status(), "idle");
 });
 
-test("failed adds whose harnesses wrote into their checkouts keep them, and each says so", async (t) => {
+test("failed adds whose harnesses wrote into their checkouts keep them, and each says so", {
+  skip: needs("sh"),
+}, async (t) => {
   const repo = await gitRepo(t);
   const { room, alice, roomId } = await roomWithAlice(t, repo);
   // A harness that writes into its cwd, then dies before its session.
@@ -2362,7 +2366,9 @@ async function slowCheckout(
   return gate;
 }
 
-test("a gated git releases when its gate folder is removed", async (t) => {
+test("a gated git releases when its gate folder is removed", {
+  skip: needs("sh"),
+}, async (t) => {
   const gate = await gatedGit(t);
   await gate.arm();
   const held = new Promise<Error | null>((done) => {
@@ -2469,7 +2475,9 @@ test("a pause that cancels a live turn reads paused, and the load warns", async 
   );
 });
 
-test("a pause after the prompt settled does not cut the turn or warn on revive", async (t) => {
+test("a pause after the prompt settled does not cut the turn or warn on revive", {
+  skip: needs("sh"),
+}, async (t) => {
   const gate = await gatedGit(t);
   const { repo, room, p, file, of } = await loading(t, "remember");
   await slowCheckout(t, gate);
@@ -2623,7 +2631,9 @@ test("a participant's checkout gets the project's configured links (#274)", asyn
   );
 });
 
-test("an entry planted after the room opened refuses the next member (#311)", async (t) => {
+test("an entry planted after the room opened refuses the next member (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const repo = await gitRepo(t, { ignore: "node_modules/\n" });
   await mkdir(join(repo, "node_modules", "pkg"), { recursive: true });
   await writeFile(join(repo, "node_modules", "pkg", "index.js"), "module\n");
@@ -2969,7 +2979,9 @@ test("three queued messages from the orchestrator get three replies, in order", 
   );
 });
 
-test("a cancel after the prompt settled, while the checkout is read, is a no-op", async (t) => {
+test("a cancel after the prompt settled, while the checkout is read, is a no-op", {
+  skip: needs("sh"),
+}, async (t) => {
   const gate = await gatedGit(t);
   const { po, dev, of, told, settled, file } = await loopRoom(t, "remember");
   await slowCheckout(t, gate);
@@ -3014,7 +3026,9 @@ test("a cancel after the prompt settled, while the checkout is read, is a no-op"
   );
 });
 
-test("a removal after the prompt settled, while the checkout is read, sends no late cancel", async (t) => {
+test("a removal after the prompt settled, while the checkout is read, sends no late cancel", {
+  skip: needs("sh"),
+}, async (t) => {
   const gate = await gatedGit(t);
   const { room, dev, of } = await loopRoom(t, "remember");
   await slowCheckout(t, gate);

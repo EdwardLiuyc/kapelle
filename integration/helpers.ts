@@ -62,10 +62,32 @@ export const REPO = join(import.meta.dirname, "..");
  * Reason to skip, or `false` to run. Sync because `test(name, { skip })` is
  * decided when the file loads, not when the test runs. A machine missing one
  * harness skips its file and stays green — a partial install is not a failure.
+ *
+ * It checks a Unix tool (`needs("sh")`) and a harness (`needs("opencode")`)
+ * the same way, with `sh`. On Windows it asks nothing and skips both (M13
+ * D15): a Git Bash on the `PATH` must not make a test that needs Unix tools
+ * run there, and the harness tests run only in a source checkout, which M13
+ * D1 does not support on Windows.
  */
-export function needs(bin: string): false | string {
+export function needs(
+  bin: string,
+  platform: NodeJS.Platform = process.platform,
+): false | string {
+  if (platform === "win32") return `Unix only: ${bin}, found with sh`;
   const found = spawnSync("sh", ["-c", `command -v ${bin}`]).status === 0;
   return found ? false : `${bin} is not installed`;
+}
+
+/**
+ * The skip reason for what Windows does not have and is not a program on the
+ * `PATH`: a Unix mode, a file symlink, a FIFO, SIGTERM, the Unix `prepack`
+ * (M13 D15). `false` elsewhere. A program uses `needs(bin)`.
+ */
+export function unixOnly(
+  what: string,
+  platform: NodeJS.Platform = process.platform,
+): false | string {
+  return platform === "win32" ? `Unix only: ${what}` : false;
 }
 
 /** The path is absent: assert a spawn or command left no marker behind. */
@@ -79,13 +101,57 @@ export async function assertAbsent(
 /** A throwaway workspace the harness may write into. Removed with the test. */
 export async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "acp-it-"));
-  // Retry the recursive removal: harness extensions can still be writing into
-  // the workspace for a moment after the CLI subprocess exits (pi-lens writes
-  // `.pi-lens-probe-home/`), and a one-shot `rm` can fail on ENOTEMPTY.
-  t.after(() =>
-    rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
-  );
+  removeAfter(t, dir);
   return dir;
+}
+
+/** Folders a Windows test could not remove when it ended. */
+const leftOnWindows: string[] = [];
+process.on("exit", () => {
+  for (const dir of leftOnWindows) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A process outside this file still holds it: leave it to the OS.
+    }
+  }
+});
+
+/**
+ * Remove `dir` when the test ends. The removal retries: harness extensions
+ * can still be writing into a workspace for a moment after the CLI exits
+ * (pi-lens writes `.pi-lens-probe-home/`), so a one-shot `rm` can fail on
+ * ENOTEMPTY.
+ *
+ * node:test runs `t.after` hooks in order and skips the rest once one throws.
+ * Windows cannot remove a folder that a live process works in, and this hook
+ * often comes before the one that stops that process. A throw there would
+ * leave the process running and the test file would never end, so on
+ * Windows a failed removal is tried again when the file exits instead.
+ */
+export function removeAfter(t: TestContext, dir: string): void {
+  t.after(() => removeOrDefer(dir));
+}
+
+/** `removeAfter`'s hook: true once `dir` is gone, false when Windows defers
+ *  it to the exit. Any other failure throws. */
+export async function removeOrDefer(
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<boolean> {
+  try {
+    await rm(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
+    return true;
+  } catch (err) {
+    if (platform !== "win32") throw err;
+    leftOnWindows.push(dir);
+    return false;
+  }
 }
 
 /**
@@ -129,7 +195,7 @@ export async function gatedGit(t: TestContext) {
   });
   return {
     dir,
-    path: `${dir}:${process.env.PATH ?? ""}`,
+    path: `${dir}${delimiter}${process.env.PATH ?? ""}`,
     entered,
     arm: () => writeFile(armed, ""),
     release: () => writeFile(release, ""),
@@ -178,7 +244,7 @@ export async function countedGit(t: TestContext) {
     { mode: 0o755 },
   );
   return {
-    path: `${dir}:${process.env.PATH ?? ""}`,
+    path: `${dir}${delimiter}${process.env.PATH ?? ""}`,
     calls: async () =>
       existsSync(log)
         ? (await readFile(log, "utf8")).split("\n").filter(Boolean)
@@ -289,13 +355,52 @@ export function childEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
 const STOP_GRACE_MS = 5_000;
 const STDIO_DRAIN_MS = 250;
 
+type TaskkillRun = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; windowsHide: boolean },
+) => { status: number | null; stderr: string | null; error?: Error };
+
+/**
+ * Stop `pid` and its whole tree on Windows: `taskkill /PID <pid> /T /F`, run
+ * directly with no shell and no SIGTERM first. Exit 0 is stopped; 128 is
+ * "not found", so it is already gone (`docs/FINDINGS.md` §Windows). `run` is
+ * a parameter so a test can prove the call on any system.
+ */
+export function taskkillTree(
+  pid: number,
+  run: TaskkillRun = (command, args, options) =>
+    spawnSync(command, args, options),
+): number | null {
+  const r = run("taskkill", ["/PID", String(pid), "/T", "/F"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (r.status !== 0 && r.status !== 128) {
+    // A taskkill that could not start has no status and no stderr: its
+    // cause is in `error`.
+    const why = r.error?.message ?? r.stderr;
+    throw new Error(`taskkill ${pid} exited ${r.status}: ${why}`);
+  }
+  return r.status;
+}
+
 /**
  * Stop a subprocess by pid: SIGTERM, a bounded wait, then SIGKILL. A clean
  * exit lets Node flush V8 coverage, and the fallback still reaps a child that
  * ignores SIGTERM.
+ *
+ * On Windows SIGTERM ends one process at once and leaves its children, so it
+ * is not sent: `taskkill /T /F` stops the whole tree, and its exit 128 ("not
+ * found") means the process is already gone (`docs/FINDINGS.md` §Windows).
  */
 export async function stopProcess(pid: number): Promise<void> {
   if (!alive(pid)) return;
+  if (process.platform === "win32") {
+    taskkillTree(pid);
+    if (!(await gone(pid))) throw new Error(`process ${pid} survived taskkill`);
+    return;
+  }
   try {
     process.kill(pid, "SIGTERM");
   } catch (err) {

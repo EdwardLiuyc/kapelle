@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { childEnv, REPO, tempDir } from "../integration/helpers.ts";
+import { childEnv, needs, REPO, tempDir } from "../integration/helpers.ts";
 
 const WORKFLOW = join(REPO, ".github", "workflows", "publish.yml");
 const CHECK_TAG = join(REPO, ".github", "scripts", "check-tag.sh");
@@ -109,13 +109,17 @@ async function npmCalls(path: string): Promise<string[]> {
   return (await readFile(path, "utf8")).trim().split("\n");
 }
 
-test("the tag gate accepts a tag that names the package version", async (t) => {
+test("the tag gate accepts a tag that names the package version", {
+  skip: needs("bash"),
+}, async (t) => {
   const dir = await packageDir(t, { name: "kapelle", version: "0.1.0" });
   const result = runScript(CHECK_TAG, dir, { GITHUB_REF_NAME: "v0.1.0" });
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("the tag gate refuses a tag that names another version", async (t) => {
+test("the tag gate refuses a tag that names another version", {
+  skip: needs("bash"),
+}, async (t) => {
   const dir = await packageDir(t, { name: "kapelle", version: "0.1.0" });
   const result = runScript(CHECK_TAG, dir, { GITHUB_REF_NAME: "v0.1.1" });
   assert.equal(result.status, 1, result.stderr);
@@ -215,7 +219,9 @@ test("the changelog guard refuses package.json without a version", async (t) => 
   assert.match(result.stderr, /::error::package\.json has no version/);
 });
 
-test("the publish check skips the exact version npm already has", async (t) => {
+test("the publish check skips the exact version npm already has", {
+  skip: needs("bash"),
+}, async (t) => {
   const dir = await packageDir(t, { name: "kapelle", version: "0.1.0" });
   const calls = await fakeNpm(dir);
   const result = runScript(PUBLISH_IF_NEW, dir, npmEnv(dir, calls, "0.1.0", 0));
@@ -227,7 +233,9 @@ test("the publish check skips the exact version npm already has", async (t) => {
   assert.deepEqual(await npmCalls(calls), ["view kapelle@0.1.0 version"]);
 });
 
-test("the publish check publishes when npm does not have that exact version", async (t) => {
+test("the publish check publishes when npm does not have that exact version", {
+  skip: needs("bash"),
+}, async (t) => {
   for (const scenario of [
     { name: "the version is missing", view: "", status: 1 },
     { name: "npm answers another version", view: "0.0.9\n", status: 0 },
@@ -250,7 +258,9 @@ test("the publish check publishes when npm does not have that exact version", as
   }
 });
 
-test("the publish check fails when npm publish fails", async (t) => {
+test("the publish check fails when npm publish fails", {
+  skip: needs("bash"),
+}, async (t) => {
   const dir = await packageDir(t, { name: "kapelle", version: "0.1.0" });
   const calls = await fakeNpm(dir);
   const result = runScript(PUBLISH_IF_NEW, dir, npmEnv(dir, calls, "", 1, 17));

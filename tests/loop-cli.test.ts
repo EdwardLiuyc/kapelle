@@ -27,6 +27,7 @@ import {
   roomLog,
   spawnCli,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
@@ -174,7 +175,9 @@ test("kapelle loop starter starts the package's recipe in a repository with none
   );
 });
 
-test("with a daemon address set, kapelle loop starts in the daemon user's home, and quotes its add hint (M11-5)", async (t) => {
+test("with a daemon address set, kapelle loop starts in the daemon user's home, and quotes its add hint (M11-5)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const repo = await realpath(await gitRepo(t));
   const home = await realpath(await tempDir(t));
   await symlink(repo, join(home, "app"));
@@ -217,7 +220,9 @@ test("with a daemon address set, kapelle loop starts in the daemon user's home, 
   );
 });
 
-test("kapelle loop list and start read the daemon's folders, with no repository on the client (M11-6)", async (t) => {
+test("kapelle loop list and start read the daemon's folders, with no repository on the client (M11-6)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const daemonHome = await realpath(await tempDir(t));
   const daemonConfig = await realpath(await tempDir(t));
   const repo = await realpath(

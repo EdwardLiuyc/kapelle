@@ -20,7 +20,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { MOCK_AGENT, tempDir, until } from "../../integration/helpers.ts";
+import {
+  MOCK_AGENT,
+  tempDir,
+  unixOnly,
+  until,
+} from "../../integration/helpers.ts";
 import { AGENTS, type SetupSpec } from "../../protocol/registry.ts";
 import {
   type AgentCheck,
@@ -303,11 +308,17 @@ test("a check leaves a session the agent cannot delete (M9-4)", async (t) => {
 });
 
 test("a temporary folder that cannot be made is unknown, not a throw", async (t) => {
-  const before = process.env.TMPDIR;
-  process.env.TMPDIR = join(await tempDir(t), "missing");
+  // Windows reads TEMP and TMP, Unix reads TMPDIR.
+  const names = ["TMPDIR", "TEMP", "TMP"] as const;
+  const before = names.map((name) => process.env[name]);
+  const missing = join(await tempDir(t), "missing");
+  for (const name of names) process.env[name] = missing;
   t.after(() => {
-    if (before === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = before;
+    names.forEach((name, i) => {
+      const value = before[i];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
   });
 
   assert.deepEqual(await checkAgent(mock(), setup(), 100), {
@@ -318,7 +329,9 @@ test("a temporary folder that cannot be made is unknown, not a throw", async (t)
 
 // `chmod` does not stop root, so as root the folder is removed after all.
 test("a temporary folder that cannot be removed does not fail the check", {
-  skip: process.getuid?.() === 0 && "root can remove any folder",
+  skip:
+    unixOnly("a Unix mode") ||
+    (process.getuid?.() === 0 && "root can remove any folder"),
 }, async (t) => {
   const dir = await tempDir(t);
   const record = join(dir, "requests.jsonl");

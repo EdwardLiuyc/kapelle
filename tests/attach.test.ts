@@ -33,6 +33,7 @@ import {
   settled,
   spawnCli,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
@@ -63,7 +64,9 @@ async function attachedToStall(
   return { id, attached };
 }
 
-test("attach rides out a kill -9 and a restart, and ends on the killed status", async (t) => {
+test("attach rides out a kill -9 and a restart, and ends on the killed status", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   // M5-6 (#138): the new daemon has a new token and, with --port 0, a new
   // port, so attach must read daemon.json again on every try.
   const runtime = await tempDir(t);
@@ -94,7 +97,9 @@ test("attach rides out a kill -9 and a restart, and ends on the killed status", 
   assert.equal((await second.done).code, 0);
 });
 
-test("attach exits, and does not wait for a new daemon, after a clean stop", async (t) => {
+test("attach exits, and does not wait for a new daemon, after a clean stop", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   // M5-6 (#138): a clean stop removes daemon.json, which is how attach tells
   // it from a crash. The daemon exits as soon as its runs settle, so the
   // stream can end cleanly or be cut, and attach may read the run's status or
@@ -111,7 +116,9 @@ test("attach exits, and does not wait for a new daemon, after a clean stop", asy
   assert.match(`${r.stdout}${r.stderr}`, /cancelled — 1 task|attach again/);
 });
 
-test("attach trusts a killed run status over a log whose task_finished beat the record", async (t) => {
+test("attach trusts a killed run status over a log whose task_finished beat the record", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   // M5-5 (#137): a crash can land after `_client_task_finished
   // {status:"done"}` is emitted and before the task's record write, so the
   // sweep marks the run — and the still-`running` task — `killed` while the
@@ -498,7 +505,9 @@ test("attach --task asks only that task, never its sibling", {
   assert.match(out, /done — 1 task/);
 });
 
-test("attach without a TTY names the pending ask, and ^C leaves the run running", async (t) => {
+test("attach without a TTY names the pending ask, and ^C leaves the run running", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const env = dirs(runtime);
   const d = await boot(t, runtime);

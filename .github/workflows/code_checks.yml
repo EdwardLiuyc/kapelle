@@ -39,31 +39,31 @@ jobs:
             - run: npm run selftest
             - run: npm run knip
 
-    windows-probe:
-        # M13-0: prints the Windows facts M13 rests on (docs/stories/M13.md,
-        # D16); docs/FINDINGS.md §Windows records them. It fails only when the
-        # probe itself breaks, and it is not a required check. The probe uses
-        # only Node's built-ins, so there is no npm ci. M13-1 replaces it.
+    windows:
+        # M13-1 (docs/stories/M13.md, D7, D10, D15). Not a required check
+        # until M13-11, and red until the M13 stories fix what fails. Pinned
+        # to GitHub's runner, not RUNNER: a self-hosted runner runs only its
+        # own system. Format, types and knip match on every system, so only
+        # the Linux job runs them. `--force` until M13-11 adds "win32" to
+        # package.json's "os".
         runs-on: windows-latest
-        timeout-minutes: 10
+        timeout-minutes: 30
         steps:
+            # The runner's git turns LF into CRLF at checkout. The npm package
+            # a user installs keeps LF, so the tests read the files as it does.
+            - run: git config --global core.autocrlf false
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
               with:
                   persist-credentials: false
             - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
               with:
                   node-version: 24
-            # A throwaway account, so the probe can try its pipe from another
-            # account. The runner is an admin, and GitHub throws the whole
-            # machine away after the job, so nothing deletes the account.
-            - shell: pwsh
-              run: |
-                  $pw = "Aa1!" + [guid]::NewGuid().ToString("N")
-                  $secure = ConvertTo-SecureString $pw -AsPlainText -Force
-                  New-LocalUser -Name probe-other -Password $secure | Out-Null
-                  $env:PROBE_OTHER_USER = "$env:COMPUTERNAME\probe-other"
-                  $env:PROBE_OTHER_PASSWORD = $pw
-                  node integration/windows-probe.mjs
+                  cache: npm
+            - run: npm ci --force
+            - run: npm run test:adaptive
+            # Run even when the tests fail, so each PR shows both results.
+            - if: ${{ !cancelled() }}
+              run: npm run selftest
 
     package-macos:
         # package.json claims macOS, so pack and run the package there too.

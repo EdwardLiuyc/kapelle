@@ -16,13 +16,17 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { test } from "node:test";
 
-import { MOCK_AGENT } from "../../integration/helpers.ts";
+import {
+  MOCK_AGENT,
+  removeAfter,
+  unixOnly,
+} from "../../integration/helpers.ts";
 import type { Policy } from "../agent.ts";
 import { AcpAgent, KEPT_TITLE } from "../agent.ts";
 
@@ -314,7 +318,7 @@ function probe(
  */
 async function tempDir(t: TestContext, prefix: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), prefix));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  removeAfter(t, dir);
   return dir;
 }
 
@@ -786,7 +790,9 @@ test("allowReadOutsideRoot lifts reads but never writes", async (t) => {
   assert.match(String(write.message), /path outside workspace root refused/);
 });
 
-test("a symlink out of the root is refused (closed by M1b-6)", async (t) => {
+test("a symlink out of the root is refused (closed by M1b-6)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await tempDir(t, "acp-guard-");
   const outside = await tempDir(t, "acp-outside-");
   await writeFile(join(outside, "secret.txt"), "outside content", "utf8");
@@ -802,7 +808,9 @@ test("a symlink out of the root is refused (closed by M1b-6)", async (t) => {
   assert.match(String(read.message), /path outside workspace root refused/);
 });
 
-test("a write through a dangling symlink cannot create its outside target", async (t) => {
+test("a write through a dangling symlink cannot create its outside target", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await tempDir(t, "acp-guard-");
   const outside = await tempDir(t, "acp-outside-");
   const target = join(outside, "owned.txt");
@@ -815,7 +823,9 @@ test("a write through a dangling symlink cannot create its outside target", asyn
   await assert.rejects(readFile(target, "utf8"), { code: "ENOENT" });
 });
 
-test("an intermediate dangling symlink is refused by the guard", async (t) => {
+test("an intermediate dangling symlink is refused by the guard", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await tempDir(t, "acp-guard-");
   const outside = await tempDir(t, "acp-outside-");
   const target = join(outside, "missing");
@@ -830,7 +840,9 @@ test("an intermediate dangling symlink is refused by the guard", async (t) => {
   });
 });
 
-test("a dangling symlink is refused even when its target stays in-root", async (t) => {
+test("a dangling symlink is refused even when its target stays in-root", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   // The review decision for #309: only links realpath resolves are followed.
   // A missing target is refused even when its lexical destination is in-root.
   const root = await tempDir(t, "acp-guard-");
@@ -844,7 +856,9 @@ test("a dangling symlink is refused even when its target stays in-root", async (
   await assert.rejects(readFile(target, "utf8"), { code: "ENOENT" });
 });
 
-test("a symlink that stays inside the root is still followed", async (t) => {
+test("a symlink that stays inside the root is still followed", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   // The other side of the same edit. Realpathing everything would be easy to
   // over-tighten into refusing ordinary in-root links, which no story asked
   // for and which would break a workspace that uses one.
@@ -2040,7 +2054,7 @@ test("session/new keeps its configOptions, and an error keeps its code", async (
 
 test("deleteSession removes the session from the harness", async (t) => {
   const store = await mkdtemp(join(tmpdir(), "acp-delete-"));
-  t.after(() => rm(store, { recursive: true, force: true }));
+  removeAfter(t, store);
   const { agent } = await signalAgent(t, "models", store);
   const init = await agent.start();
   assert.ok(init.agentCapabilities?.sessionCapabilities?.delete);
@@ -2052,7 +2066,7 @@ test("deleteSession removes the session from the harness", async (t) => {
 
 test("deleteSession forgets the session, so nothing more is sent to it (M9-4)", async (t) => {
   const store = await mkdtemp(join(tmpdir(), "acp-delete-"));
-  t.after(() => rm(store, { recursive: true, force: true }));
+  removeAfter(t, store);
   const { agent } = await signalAgent(t, "models", store);
   await agent.start();
   await agent.newSession();
@@ -2098,7 +2112,7 @@ test("setConfigOption carries the request deadline (M9-5)", async (t) => {
 
 test("session/load keeps its configOptions, as session/new does (M9-4)", async (t) => {
   const store = await mkdtemp(join(tmpdir(), "acp-load-"));
-  t.after(() => rm(store, { recursive: true, force: true }));
+  removeAfter(t, store);
   const first = await signalAgent(t, "models", store);
   await first.agent.start();
   const sid = await first.agent.newSession();

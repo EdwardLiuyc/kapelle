@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { promisify } from "node:util";
-import { isolateStateHome } from "../../integration/helpers.ts";
+import { isolateStateHome, unixOnly } from "../../integration/helpers.ts";
 import { readProjectConfig, readProjectLinkPaths } from "../config.ts";
 import { createEventBus } from "../events.ts";
 import {
@@ -377,7 +377,9 @@ test("two checkouts of one repository share the mutation queue (#203)", async (t
   assert.equal(peak, 1, "two checkouts of one repository raced");
 });
 
-test("symlinked spellings of one repository share the mutation queue (#203)", async (t) => {
+test("symlinked spellings of one repository share the mutation queue (#203)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   // A `.git` symlink makes the main checkout report `root/.git` while a
   // linked worktree reports the symlink's target. Without `realpath` those
   // are two queue keys for one admin directory, the split #85 measured
@@ -865,7 +867,9 @@ test("a subdirectory missing at the base ref throws naming it", async (t) => {
   });
 });
 
-test("a symlinked --cwd cannot walk a task out of its own checkout", async (t) => {
+test("a symlinked --cwd cannot walk a task out of its own checkout", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repo(t);
   await run("mkdir", ["-p", join(root, "packages", "app")]);
   await writeFile(join(root, "packages", "app", "a.txt"), "x\n");
@@ -904,7 +908,9 @@ test("a symlinked --cwd cannot walk a task out of its own checkout", async (t) =
 // rename's two halves all went through a hand-written unquoter. `-z` writes
 // paths verbatim and puts a rename's source in its own entry, so the only
 // thing left to prove is that this reading agrees with git.
-test("changedPaths reports what git changed, verbatim", async (t) => {
+test("changedPaths reports what git changed, verbatim", {
+  skip: unixOnly("a quote in a file name"),
+}, async (t) => {
   const dir = await repo(t);
   await writeFile(join(dir, ".gitignore"), "ignored/\n");
   await writeFile(join(dir, "run.ts"), "one\n");
@@ -1200,7 +1206,9 @@ test("a missing link path is skipped (#274)", async (t) => {
   await worktrees.release("plan", "keep");
 });
 
-test("tracked, escaping, and .git link paths are refused (#274)", async (t) => {
+test("tracked, escaping, and .git link paths are refused (#274)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repoWithLinks(t);
 
   await assert.rejects(
@@ -1228,7 +1236,9 @@ test("tracked, escaping, and .git link paths are refused (#274)", async (t) => {
   );
 });
 
-test("an escaping or dangling link entry refuses the config (#311)", async (t) => {
+test("an escaping or dangling link entry refuses the config (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const outside = await tempDir(t);
   for (const [name, target, reason] of [
     ["ssh", outside, "resolves outside"],
@@ -1245,7 +1255,9 @@ test("an escaping or dangling link entry refuses the config (#311)", async (t) =
   }
 });
 
-test("an in-root symlink entry still mirrors, and git status stays clean (#311)", async (t) => {
+test("an in-root symlink entry still mirrors, and git status stays clean (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repoWithLinks(t);
   await symlink("pkg", join(root, "node_modules", "alias"));
   const { worktrees } = await openWorktrees(root, RUN_ID, {
@@ -1266,7 +1278,9 @@ test("an in-root symlink entry still mirrors, and git status stays clean (#311)"
   await worktrees.release("plan", "keep");
 });
 
-test("an entry planted after setup leaves no outside link (#311)", async (t) => {
+test("an entry planted after setup leaves no outside link (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const outside = await tempDir(t);
   for (const [name, target] of [
     ["ssh", outside],
@@ -1293,7 +1307,9 @@ test("an entry planted after setup leaves no outside link (#311)", async (t) => 
   }
 });
 
-test("an entry planted after the plan is refused at mirror time (#311)", async (t) => {
+test("an entry planted after the plan is refused at mirror time (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repoWithLinks(t);
   const outside = await tempDir(t);
   const { worktrees } = await openWorktrees(root, RUN_ID, {
@@ -1312,7 +1328,9 @@ test("an entry planted after the plan is refused at mirror time (#311)", async (
   await worktrees.release("plan", "keep");
 });
 
-test("a linked path swapped for an outside symlink after the plan is refused at mirror time (#311)", async (t) => {
+test("a linked path swapped for an outside symlink after the plan is refused at mirror time (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   for (const name of ["node_modules", "vendor.txt"] as const) {
     const root = await repoWithLinks(t);
     const outside = await tempDir(t);
@@ -1345,7 +1363,9 @@ test("a linked path swapped for an outside symlink after the plan is refused at 
   }
 });
 
-test("a linked file replaced by a directory after the plan is checked at mirror time (#311)", async (t) => {
+test("a linked file replaced by a directory after the plan is checked at mirror time (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repoWithLinks(t);
   const outside = await tempDir(t);
   const { worktrees } = await openWorktrees(root, RUN_ID, {
@@ -1370,7 +1390,9 @@ test("a linked file replaced by a directory after the plan is checked at mirror 
   await worktrees.release("plan", "keep");
 });
 
-test("the entry check is one level deep, as documented (#311)", async (t) => {
+test("the entry check is one level deep, as documented (#311)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repoWithLinks(t);
   const outside = await tempDir(t);
   await writeFile(join(outside, "secret.txt"), "outside\n");
@@ -1483,7 +1505,9 @@ test("a visible link with glob characters is still refused (#274)", async (t) =>
   await worktrees.release("plan", "keep");
 });
 
-test("a nested link cannot follow a symlinked parent out of the checkout (#274)", async (t) => {
+test("a nested link cannot follow a symlinked parent out of the checkout (#274)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repo(t);
   const outside = await tempDir(t);
   await mkdir(join(outside, "b"), { recursive: true });
@@ -1505,7 +1529,9 @@ test("a nested link cannot follow a symlinked parent out of the checkout (#274)"
   await worktrees.release("plan", "keep");
 });
 
-test("a link path that cannot be resolved is refused as a link error (#274)", async (t) => {
+test("a link path that cannot be resolved is refused as a link error (#274)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   const root = await repo(t);
   await symlink("loop", join(root, "loop"));
   await assert.rejects(

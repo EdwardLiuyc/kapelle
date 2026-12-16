@@ -19,8 +19,10 @@ import { promisify } from "node:util";
 import {
   gitRepo,
   isolateStateHome,
+  needs,
   scriptedGit,
   tempDir,
+  unixOnly,
 } from "../../integration/helpers.ts";
 import { archivedChatDir, chatDir } from "../chat.ts";
 import { DEFAULT_RETENTION_MS } from "../config.ts";
@@ -226,7 +228,9 @@ test("a crashed record is rewritten: running tasks killed, queued left, log unto
   assert.equal(await readFile(join(dir, "events.jsonl"), "utf8"), log);
 });
 
-test("a running record is left alone while its writer is alive", async (t) => {
+test("a running record is left alone while its writer is alive", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -255,7 +259,9 @@ test("a running record is left alone while its writer is alive", async (t) => {
   );
 });
 
-test("a running record whose writer died is rewritten as killed", async (t) => {
+test("a running record whose writer died is rewritten as killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -283,7 +289,9 @@ test("a running record whose writer died is rewritten as killed", async (t) => {
   );
 });
 
-test("a running record whose writer pid was reused is rewritten as killed", async (t) => {
+test("a running record whose writer pid was reused is rewritten as killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -303,7 +311,9 @@ test("a running record whose writer pid was reused is rewritten as killed", asyn
   assert.equal((await readRun(dir)).status, "killed");
 });
 
-test("a running record whose writer start time is null is rewritten as killed", async (t) => {
+test("a running record whose writer start time is null is rewritten as killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -804,7 +814,9 @@ test("a clean orphan loses its checkout but keeps its branch", async (t) => {
   );
 });
 
-test("a clean orphan is reconciled even when XDG_STATE_HOME is a symlink", async (t) => {
+test("a clean orphan is reconciled even when XDG_STATE_HOME is a symlink", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   // `git worktree list --porcelain` reports symlink-resolved paths. If
   // `stateDirFor` kept the symlink's own spelling, `managedWorktrees()`'s
   // `relative(wtRoot, path)` would read every managed checkout as `..` and
@@ -848,7 +860,9 @@ test("an unreadable record counts as absent", async (t) => {
   assert.equal(existsSync(join(dir, "run.json")), true, "the record stays");
 });
 
-test("an unreadable runs directory skips reap and orphan cleanup", async (t) => {
+test("an unreadable runs directory skips reap and orphan cleanup", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const path = await addWorktree(root, "a");
   const dir = await writeRun(root, {
@@ -889,7 +903,9 @@ test("an unreadable runs directory skips reap and orphan cleanup", async (t) => 
   );
 });
 
-test("an unreadable runs directory skips an expired reap too", async (t) => {
+test("an unreadable runs directory skips an expired reap too", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const path = await addWorktree(root, "a");
   const dir = await writeRun(root, {
@@ -974,7 +990,9 @@ test("a dirty orphan is kept and noticed", async (t) => {
 
 // --- the previous daemon's children -----------------------------------------
 
-test("a recorded harness still matching its identity is killed", async (t) => {
+test("a recorded harness still matching its identity is killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const startedAt = await waitForIdentity(child.pid as number);
   const childrenFile = join(await tempDir(t), "children.json");
@@ -997,7 +1015,9 @@ test("a recorded harness still matching its identity is killed", async (t) => {
   );
 });
 
-test("processIdentity is normalized across TZ changes", async (t) => {
+test("processIdentity is normalized across TZ changes", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const pid = child.pid as number;
   const originalTz = process.env.TZ;
@@ -1012,7 +1032,9 @@ test("processIdentity is normalized across TZ changes", async (t) => {
   }
 });
 
-test("a SIGTERM-ignoring harness is escalated to SIGKILL", async (t) => {
+test("a SIGTERM-ignoring harness is escalated to SIGKILL", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = await sigtermIgnorer(t);
   const pid = child.pid as number;
   const startedAt = await waitForIdentity(pid);
@@ -1034,7 +1056,9 @@ test("a SIGTERM-ignoring harness is escalated to SIGKILL", async (t) => {
   );
 });
 
-test("a pid that no longer matches its identity is not signalled", async (t) => {
+test("a pid that no longer matches its identity is not signalled", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const startedAt = await waitForIdentity(child.pid as number);
   const childrenFile = join(await tempDir(t), "children.json");
@@ -1131,7 +1155,9 @@ test("malformed children entries cannot throw and are removed", async (t) => {
   assert.equal(existsSync(childrenFile), false);
 });
 
-test("a dead pid with a recorded identity is ignored silently", async (t) => {
+test("a dead pid with a recorded identity is ignored silently", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const pid = child.pid as number;
   const startedAt = await waitForIdentity(pid);
@@ -1208,7 +1234,9 @@ test("worktrees that cannot be listed stop the reap, not just the list", async (
   assert.ok(notices.some((n) => n.includes("skipping reap")));
 });
 
-test("an unsupported worktree -z keeps an expired run and its branch", async (t) => {
+test("an unsupported worktree -z keeps an expired run and its branch", {
+  skip: needs("sh"),
+}, async (t) => {
   const root = await gitRepo(t);
   const path = await addWorktree(root, "a");
   const dir = await writeRun(root, {
@@ -1287,7 +1315,9 @@ test("a failed worktree removal keeps the run and its checkout", async (t) => {
   }
 });
 
-test("one unwritable record does not stop the rest of the repository", async (t) => {
+test("one unwritable record does not stop the rest of the repository", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const kept = await addWorktree(root, "a", RUN_ID);
   const orphan = await addWorktree(root, "a", ORPHAN_ID);
@@ -1325,7 +1355,9 @@ test("one unwritable record does not stop the rest of the repository", async (t)
   assert.equal(existsSync(orphan), false, "the orphan pass still ran");
 });
 
-test("a reap that cannot finish does not stop the rest of the repository", async (t) => {
+test("a reap that cannot finish does not stop the rest of the repository", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const root = await gitRepo(t);
   const orphan = await addWorktree(root, "a", ORPHAN_ID);
   const dir = await writeRun(root, {
@@ -2187,7 +2219,9 @@ test("a chat remove does not read the project config", async (t) => {
   assert.equal(JSON.parse(await readFile(file, "utf8")).lifecycle, "archived");
 });
 
-test("a chats folder that cannot be read skips orphan cleanup in every repository", async (t) => {
+test("a chats folder that cannot be read skips orphan cleanup in every repository", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
   const a = await gitRepo(t);
   const b = await gitRepo(t);
   const orphans = [await addWorktree(a, "x"), await addWorktree(b, "x")];

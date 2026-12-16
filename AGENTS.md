@@ -277,8 +277,12 @@ Run state is outside the repository, in `$XDG_STATE_HOME/kapelle/repos/<name>-<h
   `.itest.ts` suffix, and that is the only thing that keeps them out of CI, so do not
   rename them. Assert on what the client controls (exit code, our notice lines), never
   on the agent's prose. A missing harness skips. `integration/windows-probe.mjs` is a
-  probe, not a test: the `windows-probe` CI job runs it, and its top comment says what it
-  measures.
+  probe, not a test: a person runs it on Windows by hand, and its top comment says what
+  it measures.
+- The `windows` CI job runs the suite on Windows (M13). A test that needs a Unix
+  program skips there with `needs(bin)`, and one that needs another Unix thing with
+  `unixOnly(what)`, both from `integration/helpers.ts`. Skip only the tests that need
+  it, never a whole file of mixed tests.
 - `--mode ask` needs a TTY. Without one it becomes `safe`, so tests cannot reach it.
 
 ## When something fails

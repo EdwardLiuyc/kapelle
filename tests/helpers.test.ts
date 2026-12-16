@@ -4,12 +4,20 @@
  * helpers' budgets (#442): a spent budget still checks once. `roomLog` ignores
  * an unterminated last line (#572), `liveRoomLog` treats only a missing file
  * as empty, and `countedGit`'s log (#322) keeps every new call after a
- * snapshot.
+ * snapshot. And the Windows skip reasons of `needs` and `unixOnly` (M13 D15).
  */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
@@ -23,14 +31,86 @@ import {
   gone,
   liveRoomLog,
   MOCK_AGENT,
+  needs,
+  removeOrDefer,
   roomLog,
   spawnCli,
   stopProcess,
+  taskkillTree,
   tempDir,
+  unixOnly,
   until,
 } from "../integration/helpers.ts";
 
-test("spawnCli cleanup stops a daemon gracefully", async (t) => {
+const sigterm = { skip: unixOnly("SIGTERM") };
+
+test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", () => {
+  assert.equal(needs("sh", "win32"), "Unix only: sh, found with sh");
+  // A harness test skips on Windows too, and the reason does not call the
+  // harness a Unix program (#625 review).
+  assert.equal(
+    needs("opencode", "win32"),
+    "Unix only: opencode, found with sh",
+  );
+  assert.equal(needs("sh", "linux"), false);
+  assert.equal(unixOnly("a FIFO", "win32"), "Unix only: a FIFO");
+  assert.equal(unixOnly("a FIFO", "linux"), false);
+  assert.equal(unixOnly("a FIFO", "darwin"), false);
+});
+
+test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D15)", () => {
+  const calls: {
+    command: string;
+    args: string[];
+    options: { encoding: string; windowsHide?: boolean; shell?: unknown };
+  }[] = [];
+  const fake =
+    (status: number | null, stderr: string | null = "", error?: Error) =>
+    (
+      command: string,
+      args: string[],
+      options: { encoding: string; windowsHide?: boolean; shell?: unknown },
+    ) => {
+      calls.push({ command, args, options });
+      return { status, stderr, error };
+    };
+
+  assert.equal(taskkillTree(4242, fake(0)), 0);
+  assert.equal(taskkillTree(4242, fake(128)), 128, "not found is already gone");
+  assert.throws(
+    () => taskkillTree(4242, fake(1, "access denied")),
+    /taskkill 4242 exited 1: access denied/,
+  );
+  // A taskkill that cannot start names its cause, not "null" (#625 review).
+  assert.throws(
+    () => taskkillTree(4242, fake(null, null, new Error("spawn ENOENT"))),
+    /taskkill 4242 exited null: spawn ENOENT$/,
+  );
+  // Exact options: no `shell` key at all.
+  assert.deepEqual(calls[0], {
+    command: "taskkill",
+    args: ["/PID", "4242", "/T", "/F"],
+    options: { encoding: "utf8", windowsHide: true },
+  });
+});
+
+test("a failed removal throws on Unix and waits for the exit on Windows (#625 review)", async () => {
+  // rm refuses a NUL byte in a path on every system, for any user.
+  const bad = join(tmpdir(), "kapelle-no\0such");
+  await assert.rejects(removeOrDefer(bad, "linux"), {
+    code: "ERR_INVALID_ARG_VALUE",
+  });
+  assert.equal(
+    await removeOrDefer(bad, "win32"),
+    false,
+    "deferred, not thrown",
+  );
+  const dir = await mkdtemp(join(tmpdir(), "kapelle-remove-"));
+  assert.equal(await removeOrDefer(dir, "win32"), true);
+  assert.equal(existsSync(dir), false);
+});
+
+test("spawnCli cleanup stops a daemon gracefully", sigterm, async (t) => {
   const runtime = await tempDir(t);
   let d: Awaited<ReturnType<typeof bootDaemon>> | undefined;
   await t.test("the daemon is running", async (t) => {
@@ -96,65 +176,73 @@ test("spawnCli cleanup ends a room harness waiting for its test file", async (t)
   assert.equal(await gone(harness), true, "the harness outlived its daemon");
 });
 
-test("spawnCli cleanup bounds a descendant's inherited stdio drain", async (t) => {
-  const dir = await tempDir(t);
-  const script = join(dir, "pipe-holder.mjs");
-  const pidFile = join(dir, "descendant.pid");
-  await writeFile(
-    script,
-    `import { spawn } from "node:child_process";
+test(
+  "spawnCli cleanup bounds a descendant's inherited stdio drain",
+  sigterm,
+  async (t) => {
+    const dir = await tempDir(t);
+    const script = join(dir, "pipe-holder.mjs");
+    const pidFile = join(dir, "descendant.pid");
+    await writeFile(
+      script,
+      `import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: ["ignore", "inherit", "inherit"] });
 writeFileSync(process.argv[2], String(child.pid));
 console.log("ready");
 setInterval(() => {}, 1000);
 `,
-  );
-  let descendant = 0;
-  let spawned: ReturnType<typeof spawnCli> | undefined;
-  t.after(async () => {
-    if (descendant > 0) await stopProcess(descendant);
-  });
+    );
+    let descendant = 0;
+    let spawned: ReturnType<typeof spawnCli> | undefined;
+    t.after(async () => {
+      if (descendant > 0) await stopProcess(descendant);
+    });
 
-  await t.test(
-    "a descendant keeps both output pipes open",
-    { timeout: 5_000 },
-    async (t) => {
-      spawned = spawnCli(t, [pidFile], script);
+    await t.test(
+      "a descendant keeps both output pipes open",
+      { timeout: 5_000 },
+      async (t) => {
+        spawned = spawnCli(t, [pidFile], script);
+        await spawned.waitFor("ready");
+        descendant = Number(await readFile(pidFile, "utf8"));
+        assert.ok(descendant > 0);
+      },
+    );
+
+    assert.ok(spawned);
+    assert.equal(spawned.child.signalCode, "SIGTERM");
+    assert.equal(
+      alive(descendant),
+      true,
+      "the descendant outlived its parent with the inherited pipes",
+    );
+  },
+);
+
+test(
+  "spawnCli cleanup SIGKILLs a child that ignores SIGTERM",
+  sigterm,
+  async (t) => {
+    const dir = await tempDir(t);
+    const script = join(dir, "ignore-term.mjs");
+    await writeFile(
+      script,
+      'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);\n',
+    );
+    let spawned: ReturnType<typeof spawnCli> | undefined;
+    await t.test("the child is running", async (t) => {
+      spawned = spawnCli(t, [], script);
       await spawned.waitFor("ready");
-      descendant = Number(await readFile(pidFile, "utf8"));
-      assert.ok(descendant > 0);
-    },
-  );
+    });
 
-  assert.ok(spawned);
-  assert.equal(spawned.child.signalCode, "SIGTERM");
-  assert.equal(
-    alive(descendant),
-    true,
-    "the descendant outlived its parent with the inherited pipes",
-  );
-});
-
-test("spawnCli cleanup SIGKILLs a child that ignores SIGTERM", async (t) => {
-  const dir = await tempDir(t);
-  const script = join(dir, "ignore-term.mjs");
-  await writeFile(
-    script,
-    'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);\n',
-  );
-  let spawned: ReturnType<typeof spawnCli> | undefined;
-  await t.test("the child is running", async (t) => {
-    spawned = spawnCli(t, [], script);
-    await spawned.waitFor("ready");
-  });
-
-  assert.ok(spawned);
-  assert.equal((await spawned.done).code, null);
-  assert.equal(spawned.child.signalCode, "SIGKILL");
-  assert.ok(spawned.child.pid);
-  assert.equal(alive(spawned.child.pid), false);
-});
+    assert.ok(spawned);
+    assert.equal((await spawned.done).code, null);
+    assert.equal(spawned.child.signalCode, "SIGKILL");
+    assert.ok(spawned.child.pid);
+    assert.equal(alive(spawned.child.pid), false);
+  },
+);
 
 test("until checks once even when its budget is already spent (#442)", async () => {
   let checks = 0;
@@ -241,7 +329,9 @@ test("liveRoomLog treats only a missing log as empty (#572)", async (t) => {
   );
 });
 
-test("countedGit keeps the first call after a snapshot (#322)", async (t) => {
+test("countedGit keeps the first call after a snapshot (#322)", {
+  skip: needs("sh"),
+}, async (t) => {
   const git = await countedGit(t);
   const cwd = await gitRepo(t);
   const env = { ...process.env, PATH: git.path };

@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
 import {
@@ -100,7 +100,7 @@ async function fixture(t: TestContext): Promise<Fixture> {
       XDG_RUNTIME_DIR: runtime,
       XDG_CONFIG_HOME: config,
       HOME: home,
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     },
     markers,
     daemonRecord: join(runtime, "kapelle", "daemon.json"),

@@ -14,6 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { unixOnly } from "../../integration/helpers.ts";
 import {
   CHAT_NO_CONFIG,
   deletePreviewLines,
@@ -567,7 +568,9 @@ test("/title takes the rest of the line, and ignores a mention", () => {
   assert.ok(r && "error" in r && /^usage:/.test(r.error));
 });
 
-test("/new in a removed folder is refused, unless --cwd is a full path", async (t) => {
+test("/new in a removed folder is refused, unless --cwd is a full path", {
+  skip: unixOnly("removing the current folder"),
+}, async (t) => {
   const gone = await mkdtemp(join(tmpdir(), "command-gone-"));
   const back = process.cwd();
   t.after(() => process.chdir(back));
