@@ -260,5 +260,5 @@ test("an unreadable skill is a refusal, not a throw (#368 review)", async (t) =>
     missing,
   );
   assert.ok("error" in r && r.kind === "read_failed", JSON.stringify(r));
-  assert.match(r.error, new RegExp(`^cannot read ${missing}: `));
+  assert.ok(r.error.startsWith(`cannot read ${missing}: `), r.error);
 });

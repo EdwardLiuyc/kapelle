@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
-
+import { unixOnly } from "../../integration/helpers.ts";
 import {
   callerOf,
   digest,
@@ -222,7 +222,9 @@ test("existingDir starts ~, ~/… and a relative path from the daemon user's hom
   );
 });
 
-test("existingDir says a path it cannot check is not missing (M11-5)", (t) => {
+test("existingDir says a path it cannot check is not missing (M11-5)", {
+  skip: unixOnly("ENAMETOOLONG and a Unix mode"),
+}, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kapelle-http-"));
   const locked = join(dir, "locked");
   mkdirSync(join(locked, "inside"), { recursive: true });
@@ -251,7 +253,9 @@ test("existingDir says a path it cannot check is not missing (M11-5)", (t) => {
   }
 });
 
-test("existingDir returns the real path of a folder, else a 400", (t) => {
+test("existingDir returns the real path of a folder, else a 400", {
+  skip: unixOnly("a symlink"),
+}, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kapelle-http-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const real = existingDir(dir, "cwd");

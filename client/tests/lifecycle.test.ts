@@ -22,7 +22,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { processIdentity as coreIdentity } from "../../core/sweep.ts";
-import { needs, REPO } from "../../integration/helpers.ts";
+import { needs, REPO, unixOnly } from "../../integration/helpers.ts";
 import { checkVersion } from "../daemon.ts";
 import {
   processIdentity as clientIdentity,
@@ -457,7 +457,9 @@ test("the previous log is kept beside the new one", async (t) => {
   assert.equal(await readFile(`${opts.log}.1`, "utf8"), first);
 });
 
-test("stopDaemon sends SIGTERM, waits for the pid and removes the record", async (t) => {
+test("stopDaemon sends SIGTERM, waits for the pid and removes the record", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const d = await dirs(t);
   const opts = options(d);
   await ensureDaemon(opts);
@@ -689,7 +691,9 @@ test("a daemon start that cannot listen fails promptly and names the log", async
   await assert.rejects(readFile(opts.file), "the refused start left no record");
 });
 
-test("stopDaemon waits for SIGTERM and process exit before reporting", async (t) => {
+test("stopDaemon waits for SIGTERM and process exit before reporting", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const d = await dirs(t);
   const opts = options(d);
   await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
@@ -835,7 +839,9 @@ setTimeout(() => {
   await assert.rejects(readFile(opts.file), "the record is gone");
 });
 
-test("stopDaemon reports a daemon that ignores SIGTERM", async (t) => {
+test("stopDaemon reports a daemon that ignores SIGTERM", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const d = await dirs(t);
   const opts = options(d);
   await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });

@@ -203,7 +203,9 @@ test("a key on a later person is cancelled without changing an earlier person", 
   ]);
 });
 
-test("a bad or unsafe file contributes no accepted keys", (t) => {
+test("a bad or unsafe file contributes no accepted keys", {
+  skip: unixOnly("a Unix mode"),
+}, (t) => {
   const file = fixture(t);
   addPerson("Alice", file);
   const added = addPersonKey("Alice", "laptop", file);

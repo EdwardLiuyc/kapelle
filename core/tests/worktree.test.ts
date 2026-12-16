@@ -908,7 +908,9 @@ test("a symlinked --cwd cannot walk a task out of its own checkout", {
 // rename's two halves all went through a hand-written unquoter. `-z` writes
 // paths verbatim and puts a rename's source in its own entry, so the only
 // thing left to prove is that this reading agrees with git.
-test("changedPaths reports what git changed, verbatim", async (t) => {
+test("changedPaths reports what git changed, verbatim", {
+  skip: unixOnly("a quote in a file name"),
+}, async (t) => {
   const dir = await repo(t);
   await writeFile(join(dir, ".gitignore"), "ignored/\n");
   await writeFile(join(dir, "run.ts"), "one\n");

@@ -16,13 +16,17 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { test } from "node:test";
 
-import { MOCK_AGENT, unixOnly } from "../../integration/helpers.ts";
+import {
+  MOCK_AGENT,
+  removeAfter,
+  unixOnly,
+} from "../../integration/helpers.ts";
 import type { Policy } from "../agent.ts";
 import { AcpAgent, KEPT_TITLE } from "../agent.ts";
 
@@ -314,7 +318,7 @@ function probe(
  */
 async function tempDir(t: TestContext, prefix: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), prefix));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  removeAfter(t, dir);
   return dir;
 }
 
@@ -2050,7 +2054,7 @@ test("session/new keeps its configOptions, and an error keeps its code", async (
 
 test("deleteSession removes the session from the harness", async (t) => {
   const store = await mkdtemp(join(tmpdir(), "acp-delete-"));
-  t.after(() => rm(store, { recursive: true, force: true }));
+  removeAfter(t, store);
   const { agent } = await signalAgent(t, "models", store);
   const init = await agent.start();
   assert.ok(init.agentCapabilities?.sessionCapabilities?.delete);
@@ -2062,7 +2066,7 @@ test("deleteSession removes the session from the harness", async (t) => {
 
 test("deleteSession forgets the session, so nothing more is sent to it (M9-4)", async (t) => {
   const store = await mkdtemp(join(tmpdir(), "acp-delete-"));
-  t.after(() => rm(store, { recursive: true, force: true }));
+  removeAfter(t, store);
   const { agent } = await signalAgent(t, "models", store);
   await agent.start();
   await agent.newSession();
@@ -2108,7 +2112,7 @@ test("setConfigOption carries the request deadline (M9-5)", async (t) => {
 
 test("session/load keeps its configOptions, as session/new does (M9-4)", async (t) => {
   const store = await mkdtemp(join(tmpdir(), "acp-load-"));
-  t.after(() => rm(store, { recursive: true, force: true }));
+  removeAfter(t, store);
   const first = await signalAgent(t, "models", store);
   await first.agent.start();
   const sid = await first.agent.newSession();

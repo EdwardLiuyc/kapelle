@@ -98,13 +98,48 @@ export async function assertAbsent(
 /** A throwaway workspace the harness may write into. Removed with the test. */
 export async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "acp-it-"));
-  // Retry the recursive removal: harness extensions can still be writing into
-  // the workspace for a moment after the CLI subprocess exits (pi-lens writes
-  // `.pi-lens-probe-home/`), and a one-shot `rm` can fail on ENOTEMPTY.
-  t.after(() =>
-    rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
-  );
+  removeAfter(t, dir);
   return dir;
+}
+
+/** Folders a Windows test could not remove when it ended. */
+const leftOnWindows: string[] = [];
+process.on("exit", () => {
+  for (const dir of leftOnWindows) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A process outside this file still holds it: leave it to the OS.
+    }
+  }
+});
+
+/**
+ * Remove `dir` when the test ends. The removal retries: harness extensions
+ * can still be writing into a workspace for a moment after the CLI exits
+ * (pi-lens writes `.pi-lens-probe-home/`), so a one-shot `rm` can fail on
+ * ENOTEMPTY.
+ *
+ * node:test runs `t.after` hooks in order and skips the rest once one throws.
+ * Windows cannot remove a folder that a live process works in, and this hook
+ * often comes before the one that stops that process. A throw there would
+ * leave the process running and the test file would never end, so on
+ * Windows a failed removal is tried again when the file exits instead.
+ */
+export function removeAfter(t: TestContext, dir: string): void {
+  t.after(async () => {
+    try {
+      await rm(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
+    } catch (err) {
+      if (process.platform !== "win32") throw err;
+      leftOnWindows.push(dir);
+    }
+  });
 }
 
 /**

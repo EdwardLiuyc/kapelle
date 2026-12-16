@@ -83,7 +83,9 @@ test("Tab completes folders only, as far as they agree", {
   });
 });
 
-test("a removed current folder gives no path, never a throw", async (t) => {
+test("a removed current folder gives no path, never a throw", {
+  skip: unixOnly("removing the current folder"),
+}, async (t) => {
   const gone = await mkdtemp(join(tmpdir(), "folder-gone-"));
   const back = process.cwd();
   t.after(() => process.chdir(back));

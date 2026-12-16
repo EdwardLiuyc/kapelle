@@ -228,7 +228,9 @@ test("a crashed record is rewritten: running tasks killed, queued left, log unto
   assert.equal(await readFile(join(dir, "events.jsonl"), "utf8"), log);
 });
 
-test("a running record is left alone while its writer is alive", async (t) => {
+test("a running record is left alone while its writer is alive", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -257,7 +259,9 @@ test("a running record is left alone while its writer is alive", async (t) => {
   );
 });
 
-test("a running record whose writer died is rewritten as killed", async (t) => {
+test("a running record whose writer died is rewritten as killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -285,7 +289,9 @@ test("a running record whose writer died is rewritten as killed", async (t) => {
   );
 });
 
-test("a running record whose writer pid was reused is rewritten as killed", async (t) => {
+test("a running record whose writer pid was reused is rewritten as killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -305,7 +311,9 @@ test("a running record whose writer pid was reused is rewritten as killed", asyn
   assert.equal((await readRun(dir)).status, "killed");
 });
 
-test("a running record whose writer start time is null is rewritten as killed", async (t) => {
+test("a running record whose writer start time is null is rewritten as killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const root = await gitRepo(t);
   const writer = sleeper(t);
   const pid = writer.pid as number;
@@ -806,7 +814,9 @@ test("a clean orphan loses its checkout but keeps its branch", async (t) => {
   );
 });
 
-test("a clean orphan is reconciled even when XDG_STATE_HOME is a symlink", async (t) => {
+test("a clean orphan is reconciled even when XDG_STATE_HOME is a symlink", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
   // `git worktree list --porcelain` reports symlink-resolved paths. If
   // `stateDirFor` kept the symlink's own spelling, `managedWorktrees()`'s
   // `relative(wtRoot, path)` would read every managed checkout as `..` and
@@ -980,7 +990,9 @@ test("a dirty orphan is kept and noticed", async (t) => {
 
 // --- the previous daemon's children -----------------------------------------
 
-test("a recorded harness still matching its identity is killed", async (t) => {
+test("a recorded harness still matching its identity is killed", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const startedAt = await waitForIdentity(child.pid as number);
   const childrenFile = join(await tempDir(t), "children.json");
@@ -1003,7 +1015,9 @@ test("a recorded harness still matching its identity is killed", async (t) => {
   );
 });
 
-test("processIdentity is normalized across TZ changes", async (t) => {
+test("processIdentity is normalized across TZ changes", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const pid = child.pid as number;
   const originalTz = process.env.TZ;
@@ -1018,7 +1032,9 @@ test("processIdentity is normalized across TZ changes", async (t) => {
   }
 });
 
-test("a SIGTERM-ignoring harness is escalated to SIGKILL", async (t) => {
+test("a SIGTERM-ignoring harness is escalated to SIGKILL", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = await sigtermIgnorer(t);
   const pid = child.pid as number;
   const startedAt = await waitForIdentity(pid);
@@ -1040,7 +1056,9 @@ test("a SIGTERM-ignoring harness is escalated to SIGKILL", async (t) => {
   );
 });
 
-test("a pid that no longer matches its identity is not signalled", async (t) => {
+test("a pid that no longer matches its identity is not signalled", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const startedAt = await waitForIdentity(child.pid as number);
   const childrenFile = join(await tempDir(t), "children.json");
@@ -1137,7 +1155,9 @@ test("malformed children entries cannot throw and are removed", async (t) => {
   assert.equal(existsSync(childrenFile), false);
 });
 
-test("a dead pid with a recorded identity is ignored silently", async (t) => {
+test("a dead pid with a recorded identity is ignored silently", {
+  skip: needs("ps"),
+}, async (t) => {
   const child = sleeper(t);
   const pid = child.pid as number;
   const startedAt = await waitForIdentity(pid);

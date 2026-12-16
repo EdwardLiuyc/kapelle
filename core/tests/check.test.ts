@@ -308,11 +308,17 @@ test("a check leaves a session the agent cannot delete (M9-4)", async (t) => {
 });
 
 test("a temporary folder that cannot be made is unknown, not a throw", async (t) => {
-  const before = process.env.TMPDIR;
-  process.env.TMPDIR = join(await tempDir(t), "missing");
+  // Windows reads TEMP and TMP, Unix reads TMPDIR.
+  const names = ["TMPDIR", "TEMP", "TMP"] as const;
+  const before = names.map((name) => process.env[name]);
+  const missing = join(await tempDir(t), "missing");
+  for (const name of names) process.env[name] = missing;
   t.after(() => {
-    if (before === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = before;
+    names.forEach((name, i) => {
+      const value = before[i];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
   });
 
   assert.deepEqual(await checkAgent(mock(), setup(), 100), {
