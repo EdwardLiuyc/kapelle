@@ -7,11 +7,13 @@
  * **Authentication is not optional, even on 127.0.0.1.** Every account on
  * the machine can reach the loopback address, and a run file is a command
  * line — `cmd`, or any harness under `auto`. The operator token lives in
- * `$XDG_RUNTIME_DIR/kapelle/daemon.json`: outside every repository, so git
- * never sees it, in a `0700` directory only the operator can enter, and wiped
- * at logout. Person keys are hashes in the state directory's `people.json`
- * (M11-8). A token stops being enough the moment the daemon binds anywhere
- * else, which is also the trigger that re-opens sandboxing.
+ * `runtimeDir()`'s `daemon.json` (`core/runtime.ts`): outside every
+ * repository, so git never sees it. Linux and macOS keep it in a `0700`
+ * folder wiped at logout; Windows keeps it in `%LOCALAPPDATA%\kapelle\run`
+ * with only the folder-type check and keeps it across a logout (M13 D2, D3).
+ * Person keys are hashes in the state directory's `people.json` (M11-8). A
+ * token stops being enough the moment the daemon binds anywhere else, which
+ * is also the trigger that re-opens sandboxing.
  */
 
 import { execFile } from "node:child_process";

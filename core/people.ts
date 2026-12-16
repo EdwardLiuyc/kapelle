@@ -4,9 +4,11 @@
  * `daemon.json`'s operator token is separate and is not in this file.
  *
  * The file lives under `stateDir()`, so it survives a daemon restart and is
- * outside every repository. Reads check that it is a plain, `0600` file owned
- * by this user. A missing file means no people; a bad file makes person-key
- * authentication fail closed, while the local operator token still works.
+ * outside every repository. Reads check that it is a plain file, not a link;
+ * on Linux and macOS also that it is owned by this user with mode `0600`
+ * (`shared/folders.ts`, D3). A missing file means no people; a bad file makes
+ * person-key authentication fail closed, while the local operator token still
+ * works.
  */
 
 import { createHash, randomBytes } from "node:crypto";

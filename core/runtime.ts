@@ -183,9 +183,9 @@ function reposFile(): string {
  * the other is what #85 measured going wrong elsewhere.
  *
  * Does throw, though, through `stateDir()`: that call creates the state
- * directory and guards it with `ours` (yours, `0700`), so a state directory
- * owned by someone else or with a looser mode is a refusal here, not a
- * silent pass-through.
+ * directory and guards it with `ours` (yours and `0700` on Linux and macOS,
+ * a real folder on Windows), so a wrong state directory is a refusal here,
+ * not a silent pass-through.
  */
 export function stateDirFor(root: string): string {
   let real: string;
