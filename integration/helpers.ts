@@ -63,14 +63,17 @@ export const REPO = join(import.meta.dirname, "..");
  * decided when the file loads, not when the test runs. A machine missing one
  * harness skips its file and stays green — a partial install is not a failure.
  *
- * On Windows it skips without asking `sh` (M13 D15): a Git Bash on the `PATH`
- * must not make a test that needs Unix tools run there.
+ * It checks a Unix tool (`needs("sh")`) and a harness (`needs("opencode")`)
+ * the same way, with `sh`. On Windows it asks nothing and skips both (M13
+ * D15): a Git Bash on the `PATH` must not make a test that needs Unix tools
+ * run there, and the harness tests run only in a source checkout, which M13
+ * D1 does not support on Windows.
  */
 export function needs(
   bin: string,
   platform: NodeJS.Platform = process.platform,
 ): false | string {
-  if (platform === "win32") return `needs ${bin} (Unix only)`;
+  if (platform === "win32") return `Unix only: ${bin}, found with sh`;
   const found = spawnSync("sh", ["-c", `command -v ${bin}`]).status === 0;
   return found ? false : `${bin} is not installed`;
 }
@@ -84,7 +87,7 @@ export function unixOnly(
   what: string,
   platform: NodeJS.Platform = process.platform,
 ): false | string {
-  return platform === "win32" ? `needs ${what} (Unix only)` : false;
+  return platform === "win32" ? `Unix only: ${what}` : false;
 }
 
 /** The path is absent: assert a spawn or command left no marker behind. */
@@ -127,19 +130,28 @@ process.on("exit", () => {
  * Windows a failed removal is tried again when the file exits instead.
  */
 export function removeAfter(t: TestContext, dir: string): void {
-  t.after(async () => {
-    try {
-      await rm(dir, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      });
-    } catch (err) {
-      if (process.platform !== "win32") throw err;
-      leftOnWindows.push(dir);
-    }
-  });
+  t.after(() => removeOrDefer(dir));
+}
+
+/** `removeAfter`'s hook: true once `dir` is gone, false when Windows defers
+ *  it to the exit. Any other failure throws. */
+export async function removeOrDefer(
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<boolean> {
+  try {
+    await rm(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
+    return true;
+  } catch (err) {
+    if (platform !== "win32") throw err;
+    leftOnWindows.push(dir);
+    return false;
+  }
 }
 
 /**
@@ -347,7 +359,7 @@ type TaskkillRun = (
   command: string,
   args: string[],
   options: { encoding: "utf8"; windowsHide: boolean },
-) => { status: number | null; stderr: string | null };
+) => { status: number | null; stderr: string | null; error?: Error };
 
 /**
  * Stop `pid` and its whole tree on Windows: `taskkill /PID <pid> /T /F`, run
@@ -365,7 +377,10 @@ export function taskkillTree(
     windowsHide: true,
   });
   if (r.status !== 0 && r.status !== 128) {
-    throw new Error(`taskkill ${pid} exited ${r.status}: ${r.stderr}`);
+    // A taskkill that could not start has no status and no stderr: its
+    // cause is in `error`.
+    const why = r.error?.message ?? r.stderr;
+    throw new Error(`taskkill ${pid} exited ${r.status}: ${why}`);
   }
   return r.status;
 }

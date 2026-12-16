@@ -39,17 +39,13 @@ test("a bare ~ completes like ~/", () => {
   assert.ok(completeFolder("~", "/").value.startsWith("~/"), "not ~/");
 });
 
-test("Tab completes folders only, as far as they agree", {
-  skip: unixOnly("a symlink"),
-}, async (t) => {
+test("Tab completes folders only, as far as they agree", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "folder-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const d of ["agent-team", "agent-notes", "apps", ".hidden"]) {
     await mkdir(join(root, d));
   }
   await writeFile(join(root, "agent-file"), "");
-  await symlink(join(root, "apps"), join(root, "apps-link"));
-  await symlink(join(root, "gone"), join(root, "broken"));
 
   // Many: the shared part, and the folders that still match. Never a file.
   assert.deepEqual(completeFolder(`${root}/ag`, "/"), {
@@ -61,12 +57,6 @@ test("Tab completes folders only, as far as they agree", {
     value: `${root}/agent-team/`,
     options: [],
   });
-  // A link to a folder counts; a broken one does not.
-  assert.deepEqual(completeFolder(`${root}/app`, "/").options, [
-    "apps",
-    "apps-link",
-  ]);
-  assert.deepEqual(completeFolder(`${root}/br`, "/").options, []);
   // Hidden folders only when asked for.
   assert.deepEqual(completeFolder(`${root}/.h`, "/").value, `${root}/.hidden/`);
   assert.ok(!completeFolder(`${root}/`, "/").options.includes(".hidden"));
@@ -81,6 +71,22 @@ test("Tab completes folders only, as far as they agree", {
     value: `${root}/nope/x`,
     options: [],
   });
+});
+
+test("Tab counts a link to a folder, and not a broken one", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "folder-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "apps"));
+  await symlink(join(root, "apps"), join(root, "apps-link"));
+  await symlink(join(root, "gone"), join(root, "broken"));
+
+  assert.deepEqual(completeFolder(`${root}/app`, "/").options, [
+    "apps",
+    "apps-link",
+  ]);
+  assert.deepEqual(completeFolder(`${root}/br`, "/").options, []);
 });
 
 test("a removed current folder gives no path, never a throw", {
@@ -103,9 +109,7 @@ test("a removed current folder gives no path, never a throw", {
   });
 });
 
-test("a local daemon gets a full path from this disk; a remote one gets the text as typed (M11-5)", {
-  skip: unixOnly("removing the current folder"),
-}, async (t) => {
+test("a local daemon gets a full path from this disk; a remote one gets the text as typed (M11-5)", () => {
   // Local: the folder `kapelle` was typed in, `~` from this home.
   assert.equal(folderToSend(undefined, false), process.cwd());
   assert.equal(folderToSend("sub", false), join(process.cwd(), "sub"));
@@ -116,8 +120,11 @@ test("a local daemon gets a full path from this disk; a remote one gets the text
   }
   assert.equal(folderToSend(undefined, true), "~");
   assert.equal(folderToSend("", true), "~");
+});
 
-  // A removed current folder matters only to a local daemon.
+test("a removed current folder matters only to a local daemon (M11-5)", {
+  skip: unixOnly("removing the current folder"),
+}, async (t) => {
   const gone = await mkdtemp(join(tmpdir(), "folder-gone-"));
   const back = process.cwd();
   t.after(() => process.chdir(back));

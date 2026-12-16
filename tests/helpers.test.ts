@@ -9,7 +9,15 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
@@ -24,6 +32,7 @@ import {
   liveRoomLog,
   MOCK_AGENT,
   needs,
+  removeOrDefer,
   roomLog,
   spawnCli,
   stopProcess,
@@ -36,9 +45,15 @@ import {
 const sigterm = { skip: unixOnly("SIGTERM") };
 
 test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", () => {
-  assert.equal(needs("sh", "win32"), "needs sh (Unix only)");
+  assert.equal(needs("sh", "win32"), "Unix only: sh, found with sh");
+  // A harness test skips on Windows too, and the reason does not call the
+  // harness a Unix program (#625 review).
+  assert.equal(
+    needs("opencode", "win32"),
+    "Unix only: opencode, found with sh",
+  );
   assert.equal(needs("sh", "linux"), false);
-  assert.equal(unixOnly("a FIFO", "win32"), "needs a FIFO (Unix only)");
+  assert.equal(unixOnly("a FIFO", "win32"), "Unix only: a FIFO");
   assert.equal(unixOnly("a FIFO", "linux"), false);
   assert.equal(unixOnly("a FIFO", "darwin"), false);
 });
@@ -50,14 +65,14 @@ test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D
     options: { encoding: string; windowsHide?: boolean; shell?: unknown };
   }[] = [];
   const fake =
-    (status: number | null, stderr = "") =>
+    (status: number | null, stderr: string | null = "", error?: Error) =>
     (
       command: string,
       args: string[],
       options: { encoding: string; windowsHide?: boolean; shell?: unknown },
     ) => {
       calls.push({ command, args, options });
-      return { status, stderr };
+      return { status, stderr, error };
     };
 
   assert.equal(taskkillTree(4242, fake(0)), 0);
@@ -66,12 +81,33 @@ test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D
     () => taskkillTree(4242, fake(1, "access denied")),
     /taskkill 4242 exited 1: access denied/,
   );
-  assert.notEqual(calls[0]?.options.shell, true, "taskkill runs with no shell");
+  // A taskkill that cannot start names its cause, not "null" (#625 review).
+  assert.throws(
+    () => taskkillTree(4242, fake(null, null, new Error("spawn ENOENT"))),
+    /taskkill 4242 exited null: spawn ENOENT$/,
+  );
+  // Exact options: no `shell` key at all.
   assert.deepEqual(calls[0], {
     command: "taskkill",
     args: ["/PID", "4242", "/T", "/F"],
     options: { encoding: "utf8", windowsHide: true },
   });
+});
+
+test("a failed removal throws on Unix and waits for the exit on Windows (#625 review)", async () => {
+  // rm refuses a NUL byte in a path on every system, for any user.
+  const bad = join(tmpdir(), "kapelle-no\0such");
+  await assert.rejects(removeOrDefer(bad, "linux"), {
+    code: "ERR_INVALID_ARG_VALUE",
+  });
+  assert.equal(
+    await removeOrDefer(bad, "win32"),
+    false,
+    "deferred, not thrown",
+  );
+  const dir = await mkdtemp(join(tmpdir(), "kapelle-remove-"));
+  assert.equal(await removeOrDefer(dir, "win32"), true);
+  assert.equal(existsSync(dir), false);
 });
 
 test("spawnCli cleanup stops a daemon gracefully", sigterm, async (t) => {
