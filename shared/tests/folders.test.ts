@@ -50,7 +50,8 @@ test("on Windows, uid -1 and mode 0666 pass, and a link is refused", () => {
   );
 });
 
-for (const name of ["XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME"]) {
+const names = ["XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME"];
+for (const name of [...names, "LOCALAPPDATA"]) {
   test(`on Windows, a drive-less rooted ${name} is refused by name`, () => {
     for (const value of ["/c/Users/me", "\\Users\\me", "\\\\server"]) {
       assert.throws(

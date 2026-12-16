@@ -235,7 +235,7 @@ test("the Windows branch refuses a link, a dangling link or a file at kapelle or
   }
 });
 
-test("on Windows, a drive-less XDG_RUNTIME_DIR or XDG_STATE_HOME is refused", {
+test("on Windows, a drive-less XDG_RUNTIME_DIR, XDG_STATE_HOME or LOCALAPPDATA is refused", {
   skip: windowsOnly,
 }, () => {
   withEnv({ XDG_RUNTIME_DIR: "/c/Users/me/run" }, () => {
@@ -243,5 +243,14 @@ test("on Windows, a drive-less XDG_RUNTIME_DIR or XDG_STATE_HOME is refused", {
   });
   withEnv({ XDG_STATE_HOME: "/c/Users/me/state" }, () => {
     assert.throws(stateDir, /^Error: XDG_STATE_HOME must/);
+  });
+  // Read raw, `/c/Users/me/local` would name a folder on the current drive,
+  // and the runtime folder would be made there with no message.
+  const local = {
+    XDG_RUNTIME_DIR: undefined,
+    LOCALAPPDATA: "/c/Users/me/local",
+  };
+  withEnv(local, () => {
+    assert.throws(runtimeDir, /^Error: LOCALAPPDATA must/);
   });
 });
