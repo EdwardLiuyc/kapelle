@@ -283,10 +283,12 @@ function linkPathEntry(
 const configFileRefusal = (path: string, st: OwnStat) =>
   notOwned(path, st, {
     kind: "file",
-    mode: (m) => (m & 0o022) === 0,
-    unix:
-      `${path} must be a plain file owned by you and not writable by ` +
-      `anyone else. Fix or remove it, then try again.`,
+    unix: {
+      mode: (m) => (m & 0o022) === 0,
+      refusal:
+        `${path} must be a plain file owned by you and not writable by ` +
+        `anyone else. Fix or remove it, then try again.`,
+    },
   });
 
 /**

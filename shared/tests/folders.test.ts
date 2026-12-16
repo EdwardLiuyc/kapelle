@@ -19,8 +19,7 @@ const link: OwnStat = {
 };
 const want: Want = {
   kind: "file",
-  mode: (m) => m === 0o600,
-  unix: "unix refusal",
+  unix: { mode: (m) => m === 0o600, refusal: "unix refusal" },
 };
 
 test("on Unix, the owner and the mode decide, with the caller's message", () => {

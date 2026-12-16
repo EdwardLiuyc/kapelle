@@ -53,9 +53,9 @@ that names the path.
 On Windows (M13 D2, D3):
 
 - The config and state folders are in the same places under `%USERPROFILE%`:
-  `.config\kapelle` and `.local\state\kapelle`. The runtime folder is
-  `%LOCALAPPDATA%\kapelle\run`, not the temp folder, because cleanup tools can
-  delete files there at any time.
+  `.config\kapelle` and `.local\state\kapelle`. The runtime folder, which
+  holds `daemon.json`, is not in the temp folder; where it is, is in
+  [`docs/CLIENT-API.md`](CLIENT-API.md#find-the-daemon).
 - Windows has no Unix owner or mode, so the checks keep only "a real folder or
   a plain file, not a link". A junction counts as a link. The default folders
   are inside your own profile, which other normal users cannot write. The

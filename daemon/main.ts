@@ -9,7 +9,8 @@
  * line — `cmd`, or any harness under `auto`. The operator token lives in
  * `runtimeDir()`'s `daemon.json`: outside every repository, so git never
  * sees it, in a folder only the operator can enter. `core/runtime.ts` says
- * where that folder is on each system and how it is checked. Person keys are hashes in the state directory's `people.json` (M11-8). A
+ * where that folder is on each system and how it is checked. Person keys
+ * are hashes in the state directory's `people.json` (M11-8). A
  * token stops being enough the moment the daemon binds anywhere else, which
  * is also the trigger that re-opens sandboxing.
  */

@@ -106,11 +106,13 @@ function ours(dir: string): string {
   const mode = st.mode & 0o777;
   const refused = notOwned(dir, st, {
     kind: "folder",
-    mode: (m) => (m & 0o077) === 0,
-    unix:
-      `${dir} must be a directory owned by you with mode 0700; it is owned ` +
-      `by uid ${st.uid} with mode ${mode.toString(8)}. Fix or remove it, ` +
-      `then try again.`,
+    unix: {
+      mode: (m) => (m & 0o077) === 0,
+      refusal:
+        `${dir} must be a directory owned by you with mode 0700; it is ` +
+        `owned by uid ${st.uid} with mode ${mode.toString(8)}. Fix or remove ` +
+        `it, then try again.`,
+    },
   });
   if (refused) throw new Error(refused);
   return dir;

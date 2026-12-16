@@ -107,10 +107,12 @@ export async function readClientDaemon(
   }
   const refused = notOwned(file, st, {
     kind: "file",
-    mode: (m) => m === 0o600,
-    unix:
-      `${file} must be a plain file owned by you with mode 0600. ` +
-      `Fix or remove it, then try again.`,
+    unix: {
+      mode: (m) => m === 0o600,
+      refusal:
+        `${file} must be a plain file owned by you with mode 0600. ` +
+        `Fix or remove it, then try again.`,
+    },
   });
   if (refused) throw new Error(refused);
 

@@ -17,7 +17,9 @@
  * computer's language, and PowerShell is slow (D3).
  *
  * An `lstat` result is never a link when it is a folder or a file, so the kind
- * check also refuses a link. Node reports a Windows junction as a link too.
+ * check also refuses a link. Node reports a Windows junction as a link too. A
+ * hard link is a plain file to `lstat`, so it passes on Windows; making one
+ * in the profile needs the same write access as the profile reason above.
  *
  * Both rules take a `win32` flag or the path module, so a test on Linux can
  * check the Windows rules (D15).
@@ -42,10 +44,13 @@ export interface OwnStat {
 /** What one guarded path must be. */
 export interface Want {
   kind: "folder" | "file";
-  /** The Unix rule, given `mode & 0o777`. */
-  mode: (mode: number) => boolean;
-  /** The refusal on Linux and macOS. Each caller keeps its own wording. */
-  unix: string;
+  /** Linux and macOS only; Windows skips both. */
+  unix: {
+    /** The mode rule, given `mode & 0o777`. */
+    mode: (mode: number) => boolean;
+    /** The refusal. Each caller keeps its own wording. */
+    refusal: string;
+  };
 }
 
 /**
@@ -63,10 +68,10 @@ export function notOwned(
     const kind = want.kind === "folder" ? "a real folder" : "a plain file";
     return `${where} must be ${kind}, not a link. Fix or remove it, then try again.`;
   }
-  if (kindOk && st.uid === userInfo().uid && want.mode(st.mode & 0o777)) {
+  if (kindOk && st.uid === userInfo().uid && want.unix.mode(st.mode & 0o777)) {
     return undefined;
   }
-  return want.unix;
+  return want.unix.refusal;
 }
 
 /**
