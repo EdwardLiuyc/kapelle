@@ -37,6 +37,7 @@ import {
   warningsFor,
 } from "../protocol/registry.ts";
 import type { StopReason, Usage } from "../protocol/types.ts";
+import { processIdentity } from "../shared/process.ts";
 import { startHelp } from "./check.ts";
 import { createEventLog, type EventLog } from "./eventlog.ts";
 import { createEventBus, type EventBus } from "./events.ts";
@@ -52,7 +53,7 @@ import {
 } from "./result.ts";
 import type { Run, Task } from "./runfile.ts";
 import { stateDirFor } from "./runtime.ts";
-import { processIdentity, type RunWriter } from "./sweep.ts";
+import type { RunWriter } from "./sweep.ts";
 import { createWatchdog, sweepIntervalMs, type Watchdog } from "./watchdog.ts";
 import {
   changedPaths,

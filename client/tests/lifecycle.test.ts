@@ -21,14 +21,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
-import { processIdentity as coreIdentity } from "../../core/sweep.ts";
 import { needs, REPO, unixOnly } from "../../integration/helpers.ts";
 import { checkVersion } from "../daemon.ts";
-import {
-  processIdentity as clientIdentity,
-  ensureDaemon,
-  stopDaemon,
-} from "../lifecycle.ts";
+import { ensureDaemon, stopDaemon } from "../lifecycle.ts";
 
 const execFile = promisify(execFileCb);
 
@@ -944,17 +939,4 @@ server.listen(0, "127.0.0.1", () => {
 
   assert.equal(alive(child.pid), false);
   await assert.rejects(readFile(opts.file), "the left record is removed");
-});
-
-test("the two process identity readers agree", {
-  skip: needs("ps"),
-}, async () => {
-  // `client/lifecycle.ts` cannot import `core/sweep.ts`; a drift in the `ps`
-  // flags or locale env would make every identity read as stale.
-  const [client, core] = await Promise.all([
-    clientIdentity(process.pid),
-    coreIdentity(process.pid),
-  ]);
-  assert.equal(client, core);
-  assert.ok(client, "ps could not read this process's start time");
 });

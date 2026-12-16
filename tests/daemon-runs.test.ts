@@ -27,7 +27,6 @@ import { request } from "node:http";
 import { join, sep } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
-import { processIdentity } from "../core/sweep.ts";
 import { openWorktrees } from "../core/worktree.ts";
 import {
   addRepo as added,
@@ -54,6 +53,7 @@ import {
   unixOnly,
   until,
 } from "../integration/helpers.ts";
+import { processIdentity } from "../shared/process.ts";
 
 /** A finished run written straight to disk with a real checkout and branch:
  *  the shape M2-5's boot sweep reaps, without going through `POST /runs`. */

@@ -136,7 +136,7 @@ and `daemon.ts`, but not `chat/`, `daemon/` internals or a package. `daemon.ts` 
 
 **`core/` may import `protocol/`. `protocol/` never imports `core/`.** That is why
 `AcpAgent`'s default policy refuses everything instead of being `safePolicy`.
-`client/` imports only `protocol/types.ts`, and nothing in `core/` or `protocol/`
+`client/` imports only `protocol/types.ts` and `shared/`, and nothing in `core/` or `protocol/`
 imports `client/`. `chat.ts` → `chat/` → `client/`. `render.ts` →
 `core/markdown.ts` and `core/text.ts` are the arrows that point back. These layer
 and package rules are runtime rules: a declaration-level `import type` may cross
@@ -146,6 +146,12 @@ them because it is erased; an inline `type` specifier still loads its module.
 `@xterm/headless`. `chat/` never imports `chat.ts`, because loading the entry
 runs `main()`. Their subprocesses are the clipboard tool (`chat/tui/clipboard.ts`)
 and the person's shell (`chat/tui/term.ts`).
+
+`shared/` (D13) holds, once, a helper that more than one layer needs. It imports only
+Node's built-in modules, never a file of the repo or a package, so it cannot make a
+loop or carry one layer into another. `protocol/`, `core/`, `client/`, `daemon.ts`,
+`daemon/` and `cli.ts` may import it. `chat.ts`, `chat/` and `render.ts` do not:
+their lists above stay closed.
 
 | Path | What it is |
 | --- | --- |
@@ -180,6 +186,7 @@ and the person's shell (`chat/tui/term.ts`).
 | `core/chat.ts` | A chat (M11-12): one agent outside every room, with its own `chat.json`, log and archive. |
 | `core/ids.ts`, `core/markdown.ts` | Ids and branch names; the only file that knows `marked`. |
 | `core/text.ts` | A harness's text made safe for a terminal (#229). |
+| `shared/process.ts` | A process's identity, its `ps` start time: one copy for the daemon and the client. |
 | `render.ts` | Terminal drawing of `session/update` events. |
 | `cli.ts` | The CLI and the `kapelle` bin. |
 | `daemon.ts` | The daemon's entry: importing it starts the one daemon for all of the operator's repositories. |
