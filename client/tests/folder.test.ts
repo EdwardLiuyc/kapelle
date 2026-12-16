@@ -103,7 +103,9 @@ test("a removed current folder gives no path, never a throw", {
   });
 });
 
-test("a local daemon gets a full path from this disk; a remote one gets the text as typed (M11-5)", async (t) => {
+test("a local daemon gets a full path from this disk; a remote one gets the text as typed (M11-5)", {
+  skip: unixOnly("removing the current folder"),
+}, async (t) => {
   // Local: the folder `kapelle` was typed in, `~` from this home.
   assert.equal(folderToSend(undefined, false), process.cwd());
   assert.equal(folderToSend("sub", false), join(process.cwd(), "sub"));
