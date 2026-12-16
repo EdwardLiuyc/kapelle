@@ -43,21 +43,19 @@ import { envFolder, notOwned } from "../shared/folders.ts";
  *
  * On Windows the unset case is `%LOCALAPPDATA%\kapelle\run` (D2), not the
  * temp dir: cleanup tools can delete files there at any time, and a lost
- * `daemon.json` makes the daemon stop itself. Both `kapelle` and `run` are
- * checked, so a junction at either one is refused.
+ * `daemon.json` makes the daemon stop itself. An empty or relative
+ * `LOCALAPPDATA` means `%USERPROFILE%\AppData\Local`; one with no drive
+ * letter is refused, like an `XDG_*` value. `kapelle` is made and checked
+ * before `run`, so a link at either one is refused before anything is
+ * written through it. `platform` lets a test run the Windows branch anywhere.
  */
-export function runtimeDir(): string {
+export function runtimeDir(platform = process.platform): string {
   const base = envFolder(process.env, "XDG_RUNTIME_DIR");
-  if (base === undefined && process.platform === "win32") {
+  if (base === undefined && platform === "win32") {
     const local =
       envFolder(process.env, "LOCALAPPDATA") ??
       join(homedir(), "AppData", "Local");
-    const kapelle = join(local, "kapelle");
-    mkdirSync(kapelle, { recursive: true });
-    ours(kapelle);
-    const dir = join(kapelle, "run");
-    mkdirSync(dir, { recursive: true });
-    return ours(dir);
+    return made(join(made(join(local, "kapelle")), "run"));
   }
   const dir =
     base !== undefined
@@ -75,6 +73,21 @@ export function runtimeDir(): string {
       );
     }
     if (code !== "EEXIST") throw err;
+  }
+  return ours(dir);
+}
+
+/**
+ * `dir`, made if missing, then checked. When the `mkdir` fails but something is
+ * at `dir`, `ours` judges it, so a file or a dangling link gets its refusal and
+ * not Node's error: `EEXIST` for a file, and `ENOENT` on Linux for a dangling
+ * link, which a recursive `mkdir` follows.
+ */
+function made(dir: string): string {
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  } catch (err) {
+    if (!lstatSync(dir, { throwIfNoEntry: false })) throw err;
   }
   return ours(dir);
 }

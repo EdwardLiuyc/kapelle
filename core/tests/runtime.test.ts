@@ -16,11 +16,14 @@
 
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -180,45 +183,55 @@ function freshLocal(t: { after(fn: () => void): void }): string {
   return local;
 }
 
-test("on Windows, the runtime folder is %LOCALAPPDATA%\\kapelle\\run, made fresh", {
-  skip: windowsOnly,
-}, (t) => {
+/**
+ * The Windows branch runs on every system as `runtimeDir("win32")`. On Linux
+ * and macOS `ours` also checks the owner and the mode, so a refusal reads "a
+ * directory owned by you"; on Windows it reads "a real folder, not a link".
+ */
+const refusal = /must be a (real folder, not a link|directory owned by you)/;
+
+test("the Windows runtime folder is %LOCALAPPDATA%\\kapelle\\run, made fresh", (t) => {
   const local = freshLocal(t);
   withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
-    assert.equal(runtimeDir(), join(local, "kapelle", "run"));
-    assert.equal(runtimeDir(), join(local, "kapelle", "run"));
+    assert.equal(runtimeDir("win32"), join(local, "kapelle", "run"));
+    assert.equal(runtimeDir("win32"), join(local, "kapelle", "run"));
+    if (process.platform === "win32") {
+      assert.equal(runtimeDir(), join(local, "kapelle", "run"));
+    }
   });
 });
 
-test("on Windows, an empty or relative LOCALAPPDATA falls back to the profile", {
-  skip: windowsOnly,
-}, (t) => {
+test("an empty or relative LOCALAPPDATA falls back to the profile", (t) => {
   const home = freshLocal(t);
   for (const value of ["", "relative"]) {
-    withEnv(
-      { XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: value, USERPROFILE: home },
-      () => {
-        assert.equal(
-          runtimeDir(),
-          join(home, "AppData", "Local", "kapelle", "run"),
-        );
-      },
-    );
+    // `homedir()` reads USERPROFILE on Windows and HOME elsewhere.
+    const env = { LOCALAPPDATA: value, USERPROFILE: home, HOME: home };
+    withEnv({ XDG_RUNTIME_DIR: undefined, ...env }, () => {
+      assert.equal(
+        runtimeDir("win32"),
+        join(home, "AppData", "Local", "kapelle", "run"),
+      );
+    });
   }
 });
 
-test("on Windows, a junction at kapelle or at run is refused", {
-  skip: windowsOnly,
-}, (t) => {
+test("the Windows branch refuses a link, a dangling link or a file at kapelle or at run", (t) => {
   for (const level of [["kapelle"], ["kapelle", "run"]]) {
-    const local = freshLocal(t);
-    const target = join(local, "elsewhere");
-    mkdirSync(target);
-    mkdirSync(dirname(join(local, ...level)), { recursive: true });
-    symlinkSync(target, join(local, ...level), "junction");
-    withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
-      assert.throws(runtimeDir, /must be a real folder, not a link/);
-    });
+    for (const plant of ["link", "dangling link", "file"]) {
+      const local = freshLocal(t);
+      const at = join(local, ...level);
+      const target = join(local, "elsewhere");
+      if (plant === "link") mkdirSync(target);
+      mkdirSync(dirname(at), { recursive: true, mode: 0o700 });
+      if (plant === "file") writeFileSync(at, "");
+      else symlinkSync(target, at, "junction");
+      withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
+        assert.throws(() => runtimeDir("win32"), refusal, `${plant} at ${at}`);
+      });
+      const through = plant === "link" ? readdirSync(target) : [];
+      assert.deepEqual(through, [], "nothing is made through a link");
+      if (plant === "dangling link") assert.ok(!existsSync(target));
+    }
   }
 });
 
