@@ -585,7 +585,8 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
     join(versionPkg, "package.json"),
     JSON.stringify({
       name: "pi",
-      version: "4.5.6",
+      // Not the printed version, so the find must have run the program.
+      version: "0.0.1",
       bin: { pi: "version.mjs" },
     }),
   );
