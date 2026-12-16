@@ -197,7 +197,10 @@ daemon API. See [`docs/CONFIG.md`](CONFIG.md#client-file--xdg_config_homekapelle
   absolute path. The base directory must already exist. Kapelle creates only its
   `kapelle` child; a missing base is an error for every Kapelle process that
   needs the daemon record, not only for daemon startup. A relative or empty
-  value is treated as unset, like the daemon does.
+  value is treated as unset, like the daemon does. On Windows, a value that starts at a
+  root with no drive letter, such as `/c/run`, is refused.
+- Otherwise, on Windows, `%LOCALAPPDATA%\kapelle\run\daemon.json`. This folder is not
+  emptied at logout or restart, so the file can be left from a daemon that died.
 - Otherwise `<temp dir>/kapelle-<your uid>/daemon.json`. The temp dir is the operating
   system's (`os.tmpdir()`: `$TMPDIR`, `$TMP` or `$TEMP`, else `/tmp`). On macOS, this is
   the usual case.

@@ -26,8 +26,9 @@
  */
 
 import { lstat, readFile } from "node:fs/promises";
-import { homedir, userInfo } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { envFolder, notOwned } from "../shared/folders.ts";
 import { API_VERSION, type ErrorReply, type VersionReply } from "./contract.ts";
 import { StreamClosed } from "./stream.ts";
 
@@ -44,11 +45,7 @@ export interface DaemonAddress {
 
 /** The client connection file: `$XDG_CONFIG_HOME/kapelle/client.json`. */
 export function clientConfigPath(env: NodeJS.ProcessEnv = process.env): string {
-  const configured = env.XDG_CONFIG_HOME;
-  const base =
-    configured && isAbsolute(configured)
-      ? configured
-      : join(homedir(), ".config");
+  const base = envFolder(env, "XDG_CONFIG_HOME") ?? join(homedir(), ".config");
   return join(base, "kapelle", "client.json");
 }
 
@@ -108,16 +105,16 @@ export async function readClientDaemon(
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw new Error(`cannot read ${file}: ${messageOf(err)}`);
   }
-  if (
-    !st.isFile() ||
-    st.uid !== userInfo().uid ||
-    (st.mode & 0o777) !== 0o600
-  ) {
-    throw new Error(
-      `${file} must be a plain file owned by you with mode 0600. ` +
+  const refused = notOwned(file, st, {
+    kind: "file",
+    unix: {
+      mode: (m) => m === 0o600,
+      refusal:
+        `${file} must be a plain file owned by you with mode 0600. ` +
         `Fix or remove it, then try again.`,
-    );
-  }
+    },
+  });
+  if (refused) throw new Error(refused);
 
   let text: string;
   try {

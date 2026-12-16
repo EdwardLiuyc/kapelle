@@ -24,7 +24,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { userConfigPath } from "../../core/config.ts";
@@ -73,7 +73,8 @@ const version = (major: number, minor: number) => (res: ServerResponse) =>
 
 test("client.json follows core/config.ts's XDG_CONFIG_HOME rule", () => {
   for (const env of [
-    { XDG_CONFIG_HOME: "/x/config" },
+    // `resolve`, so the value has a drive on Windows (D2).
+    { XDG_CONFIG_HOME: resolve("/x/config") },
     { XDG_CONFIG_HOME: "" },
     { XDG_CONFIG_HOME: "relative" },
     {},
@@ -84,6 +85,14 @@ test("client.json follows core/config.ts's XDG_CONFIG_HOME rule", () => {
       env.XDG_CONFIG_HOME,
     );
   }
+});
+
+test("on Windows, both config files refuse a drive-less XDG_CONFIG_HOME", {
+  skip: process.platform !== "win32" && "Windows only",
+}, () => {
+  const env = { XDG_CONFIG_HOME: "/c/Users/me/config" };
+  assert.throws(() => clientConfigPath(env), /^Error: XDG_CONFIG_HOME must/);
+  assert.throws(() => userConfigPath(env), /^Error: XDG_CONFIG_HOME must/);
 });
 
 test("client.json is strict, private and a full loopback origin", {

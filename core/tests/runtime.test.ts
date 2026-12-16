@@ -16,17 +16,20 @@
 
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { unixOnly } from "../../integration/helpers.ts";
-import { stateDirFor } from "../runtime.ts";
+import { runtimeDir, stateDir, stateDirFor } from "../runtime.ts";
 
 /** A private `XDG_STATE_HOME`, so a test never meets the developer's own. */
 function withStateHome<T>(fn: (home: string) => T): T {
@@ -149,5 +152,105 @@ test("a symlinked repository path resolves to the same state dir as its realpath
     } finally {
       rmSync(holder, { recursive: true, force: true });
     }
+  });
+});
+
+const windowsOnly = process.platform !== "win32" && "Windows only";
+
+/** Runs `fn` with `env` set, then puts every variable back. */
+function withEnv<T>(env: Record<string, string | undefined>, fn: () => T): T {
+  const before = Object.fromEntries(
+    Object.keys(env).map((k) => [k, process.env[k]]),
+  );
+  const put = (vars: Record<string, string | undefined>) => {
+    for (const [k, v] of Object.entries(vars)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  put(env);
+  try {
+    return fn();
+  } finally {
+    put(before);
+  }
+}
+
+/** A new, empty `LOCALAPPDATA`: a user profile with no `kapelle` folder. */
+function freshLocal(t: { after(fn: () => void): void }): string {
+  const local = realpathSync(mkdtempSync(join(tmpdir(), "kapelle-local-")));
+  t.after(() => rmSync(local, { recursive: true, force: true }));
+  return local;
+}
+
+/**
+ * The Windows branch runs on every system as `runtimeDir("win32")`. On Linux
+ * and macOS `ours` also checks the owner and the mode, so a refusal reads "a
+ * directory owned by you"; on Windows it reads "a real folder, not a link".
+ */
+const refusal = /must be a (real folder, not a link|directory owned by you)/;
+
+test("the Windows runtime folder is %LOCALAPPDATA%\\kapelle\\run, made fresh", (t) => {
+  const local = freshLocal(t);
+  withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
+    assert.equal(runtimeDir("win32"), join(local, "kapelle", "run"));
+    assert.equal(runtimeDir("win32"), join(local, "kapelle", "run"));
+    if (process.platform === "win32") {
+      assert.equal(runtimeDir(), join(local, "kapelle", "run"));
+    }
+  });
+});
+
+test("an empty or relative LOCALAPPDATA falls back to the profile", (t) => {
+  const home = freshLocal(t);
+  for (const value of ["", "relative"]) {
+    // `homedir()` reads USERPROFILE on Windows and HOME elsewhere.
+    const env = { LOCALAPPDATA: value, USERPROFILE: home, HOME: home };
+    withEnv({ XDG_RUNTIME_DIR: undefined, ...env }, () => {
+      assert.equal(
+        runtimeDir("win32"),
+        join(home, "AppData", "Local", "kapelle", "run"),
+      );
+    });
+  }
+});
+
+test("the Windows branch refuses a link, a dangling link or a file at kapelle or at run", (t) => {
+  for (const level of [["kapelle"], ["kapelle", "run"]]) {
+    for (const plant of ["link", "dangling link", "file"]) {
+      const local = freshLocal(t);
+      const at = join(local, ...level);
+      const target = join(local, "elsewhere");
+      if (plant === "link") mkdirSync(target);
+      mkdirSync(dirname(at), { recursive: true, mode: 0o700 });
+      if (plant === "file") writeFileSync(at, "");
+      else symlinkSync(target, at, "junction");
+      withEnv({ XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: local }, () => {
+        assert.throws(() => runtimeDir("win32"), refusal, `${plant} at ${at}`);
+      });
+      const through = plant === "link" ? readdirSync(target) : [];
+      assert.deepEqual(through, [], "nothing is made through a link");
+      if (plant === "dangling link") assert.ok(!existsSync(target));
+    }
+  }
+});
+
+test("on Windows, a drive-less XDG_RUNTIME_DIR, XDG_STATE_HOME or LOCALAPPDATA is refused", {
+  skip: windowsOnly,
+}, () => {
+  withEnv({ XDG_RUNTIME_DIR: "/c/Users/me/run" }, () => {
+    assert.throws(runtimeDir, /^Error: XDG_RUNTIME_DIR must/);
+  });
+  withEnv({ XDG_STATE_HOME: "/c/Users/me/state" }, () => {
+    assert.throws(stateDir, /^Error: XDG_STATE_HOME must/);
+  });
+  // Read raw, `/c/Users/me/local` would name a folder on the current drive,
+  // and the runtime folder would be made there with no message.
+  const local = {
+    XDG_RUNTIME_DIR: undefined,
+    LOCALAPPDATA: "/c/Users/me/local",
+  };
+  withEnv(local, () => {
+    assert.throws(runtimeDir, /^Error: LOCALAPPDATA must/);
   });
 });

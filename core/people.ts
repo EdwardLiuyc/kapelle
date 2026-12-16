@@ -4,9 +4,11 @@
  * `daemon.json`'s operator token is separate and is not in this file.
  *
  * The file lives under `stateDir()`, so it survives a daemon restart and is
- * outside every repository. Reads check that it is a plain, `0600` file owned
- * by this user. A missing file means no people; a bad file makes person-key
- * authentication fail closed, while the local operator token still works.
+ * outside every repository. Reads check that it is a plain file, not a link;
+ * on Linux and macOS also that it is owned by this user with mode `0600`
+ * (`shared/folders.ts`, D3). A missing file means no people; a bad file makes
+ * person-key authentication fail closed, while the local operator token still
+ * works.
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -18,8 +20,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { userInfo } from "node:os";
 import { join } from "node:path";
+import { notOwned } from "../shared/folders.ts";
 import { stateDir } from "./runtime.ts";
 import { oneLine } from "./text.ts";
 
@@ -185,17 +187,16 @@ export function readPeople(file = peopleFile()): PeopleFile {
   try {
     // ponytail: lstat/read leaves a same-user swap window. D8 accepts that
     // boundary; openSync + fstatSync would close it if the rule changes.
-    const st = lstatSync(file);
-    if (
-      !st.isFile() ||
-      st.uid !== userInfo().uid ||
-      (st.mode & 0o777) !== 0o600
-    ) {
-      throw new UnsafePeopleFile(
-        `${file} must be a plain file owned by you with mode 0600. ` +
+    const refused = notOwned(file, lstatSync(file), {
+      kind: "file",
+      unix: {
+        mode: (m) => m === 0o600,
+        refusal:
+          `${file} must be a plain file owned by you with mode 0600. ` +
           `Fix or remove it, then try again.`,
-      );
-    }
+      },
+    });
+    if (refused) throw new UnsafePeopleFile(refused);
     text = readFileSync(file, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {

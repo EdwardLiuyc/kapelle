@@ -41,6 +41,39 @@ Unknown `KAPELLE_*` names are the one warning path: the prefix is
 also the secret namespace (`SECRET_PREFIX`, stripped from every harness), so an
 unknown name may be a secret rather than a typo.
 
+## The folders and their checks
+
+kapelle checks each folder and file that holds a token, a key or a setting
+before it reads it: the runtime and state folders, the user and project
+config files, `client.json` and `people.json`. On Linux and macOS each one
+must be a real folder or a plain file, not a link, owned by you, with a closed
+mode. The tables below give each file's mode rule. A failed check is a refusal
+that names the path.
+
+On Windows (M13 D2, D3):
+
+- The config and state folders are in the same places under `%USERPROFILE%`:
+  `.config\kapelle` and `.local\state\kapelle`. The runtime folder, which
+  holds `daemon.json`, is not in the temp folder; where it is, is in
+  [`docs/CLIENT-API.md`](CLIENT-API.md#find-the-daemon).
+- Windows has no Unix owner or mode, so the checks keep only "a real folder or
+  a plain file, not a link". A junction counts as a link. The default folders
+  are inside your own profile, which other normal users cannot write. The
+  project file is in your checkout instead, so the checkout's own permissions
+  guard it: whoever can write the checkout can already write the code the
+  harness runs.
+- **Do not point an `XDG_*` variable at a shared folder on Windows.** No
+  owner check protects it there, so another user who can write that folder
+  could read or replace the token.
+- An `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` or `XDG_CONFIG_HOME` that starts at a
+  root with no drive letter, such as `/c/Users/me/state`, is refused before
+  anything is written: one line that names the variable, then exit 1. Node
+  reads such a value as a path on the current drive. Use a drive path
+  (`C:\Users\me\state`) or a network path (`\\server\share\state`).
+  `LOCALAPPDATA` follows the same rule when kapelle uses it for the runtime
+  folder; an empty or relative `LOCALAPPDATA` means
+  `%USERPROFILE%\AppData\Local`.
+
 Legend: **✅ happy** · **⚠ warning** · **❌ bad**.
 
 ## Where each config is read
