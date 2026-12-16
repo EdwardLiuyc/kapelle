@@ -52,9 +52,11 @@ export function runtimeDir(): string {
     const local =
       envFolder(process.env, "LOCALAPPDATA") ??
       join(homedir(), "AppData", "Local");
-    const dir = join(local, "kapelle", "run");
+    const kapelle = join(local, "kapelle");
+    mkdirSync(kapelle, { recursive: true });
+    ours(kapelle);
+    const dir = join(kapelle, "run");
     mkdirSync(dir, { recursive: true });
-    ours(join(local, "kapelle"));
     return ours(dir);
   }
   const dir =

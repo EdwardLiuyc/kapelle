@@ -190,6 +190,23 @@ test("on Windows, the runtime folder is %LOCALAPPDATA%\\kapelle\\run, made fresh
   });
 });
 
+test("on Windows, an empty or relative LOCALAPPDATA falls back to the profile", {
+  skip: windowsOnly,
+}, (t) => {
+  const home = freshLocal(t);
+  for (const value of ["", "relative"]) {
+    withEnv(
+      { XDG_RUNTIME_DIR: undefined, LOCALAPPDATA: value, USERPROFILE: home },
+      () => {
+        assert.equal(
+          runtimeDir(),
+          join(home, "AppData", "Local", "kapelle", "run"),
+        );
+      },
+    );
+  }
+});
+
 test("on Windows, a junction at kapelle or at run is refused", {
   skip: windowsOnly,
 }, (t) => {
