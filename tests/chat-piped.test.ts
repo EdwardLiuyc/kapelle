@@ -103,7 +103,9 @@ test("chat.ts new prints the daemon's refusal message, not an object", async (t)
   assert.doesNotMatch(refused.stderr, /\[object Object\]/);
 });
 
-test("chat.ts in a removed folder says so, and still lists rooms", async (t) => {
+test("chat.ts in a removed folder says so, and still lists rooms", {
+  skip: unixOnly("removing the current folder"),
+}, async (t) => {
   const runtime = await tempDir(t);
   await boot(t, runtime);
   // A child cannot start in a removed folder, so `sh` goes in, removes it,

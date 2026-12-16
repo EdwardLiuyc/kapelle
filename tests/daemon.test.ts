@@ -859,7 +859,9 @@ test("kapelle daemon add treats a non-object daemon.json as no daemon", async (t
   assert.match(r.stderr, /no daemon is listening/);
 });
 
-test("kapelle daemon stop sends SIGTERM, waits, and removes the record", async (t) => {
+test("kapelle daemon stop sends SIGTERM, waits, and removes the record", {
+  skip: unixOnly("SIGTERM"),
+}, async (t) => {
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
 
