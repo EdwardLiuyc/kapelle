@@ -183,8 +183,8 @@ test("single and double quotes both group words, and a bare backslash stays", ()
   ]);
 });
 
-test("a --cmd of only empty quotes is refused, not run as an empty command", () => {
-  for (const cmd of ['""', "''"]) {
+test("a --cmd whose command word is blank is refused", () => {
+  for (const cmd of ['""', "''", '" "', "' '"]) {
     assert.throws(() => resolveAgent("opencode", cmd), /names no command/);
   }
 });

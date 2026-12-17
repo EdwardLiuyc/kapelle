@@ -48,12 +48,13 @@
  * the stderr log, and its checkout follows the sweep's orphan rule. An open
  * that fails before a harness starts keeps nothing.
  *
- * **A saved agent that no longer resolves is archived at boot** (M11-13,
- * decided with the person 2026-11-28). A chat has no roster to keep a
- * tombstone in (#312). So `restoreChat` throws `UnknownAgentError`, and the
+ * **A saved agent or `cmd` that no longer resolves is archived at boot**
+ * (M11-13, decided with the person 2026-11-28). A chat has no roster to keep
+ * a tombstone in (#312). So `restoreChat` throws `UnknownAgentError`, and the
  * boot calls `archiveChat`: the record says `removing` with a note that
- * names the agent, then `finishChatRemove` releases the checkout and moves
- * the folder, as for any remove. The person finds it in the archive list.
+ * names the agent or `cmd`, then `finishChatRemove` releases the checkout and
+ * moves the folder, as for any remove. The person finds it in the archive
+ * list.
  *
  * The routes are `daemon/routes/chats.ts` (M11-13).
  */
@@ -235,8 +236,8 @@ export async function openChat({
  * starts: its agent waits, `paused`, `killed` or `exited`, for its next
  * message. Its checkout is held again, never created, and its log reopened
  * with `seq` carried on. A chat that is not `active` throws. One whose
- * agent no longer resolves throws `UnknownAgentError` before anything is
- * opened, for the boot to archive it (`archiveChat`).
+ * agent or `cmd` no longer resolves throws `UnknownAgentError` before anything
+ * is opened, for the boot to archive it (`archiveChat`).
  */
 export async function restoreChat({
   id,
@@ -251,10 +252,13 @@ export async function restoreChat({
   try {
     resolveAgent(saved.agent ?? "", saved.cmd);
   } catch {
-    // Only an agent id can fail: a `cmd` always resolves.
+    // A saved `cmd` can fail too, for example quotes that name no program.
+    const what =
+      saved.cmd !== undefined
+        ? `cmd ${JSON.stringify(saved.cmd)}`
+        : `agent ${JSON.stringify(saved.agent ?? "")}`;
     throw new UnknownAgentError(
-      `the agent ${JSON.stringify(saved.agent ?? "")} is no longer known, ` +
-        "so the chat is archived",
+      `the ${what} is no longer known, so the chat is archived`,
     );
   }
   const { createdAt, updatedAt } = record;
@@ -268,7 +272,7 @@ export async function restoreChat({
   );
 }
 
-/** A saved agent that no longer resolves; its message names the agent. */
+/** A saved agent or cmd that no longer resolves; its message names it. */
 export class UnknownAgentError extends Error {}
 
 /**

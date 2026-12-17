@@ -16,7 +16,8 @@ test("words keeps quoted groups and treats a backslash as a character", () => {
   );
 });
 
-test("unbalanced and mid-word quotes stay literal and do not group", () => {
+test("unbalanced and mid-word quotes stay literal; a quoted prefix groups", () => {
   assert.deepEqual(words('node "a b'), ["node", '"a', "b"]);
   assert.deepEqual(words('--opt="a b"'), ['--opt="a', 'b"']);
+  assert.deepEqual(words('"a b"c'), ["a b", "c"]);
 });

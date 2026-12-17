@@ -191,7 +191,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | `core/text.ts` | A harness's text made safe for a terminal (#229). |
 | `shared/process.ts` | A process's identity, its `ps` start time: one copy for the daemon and the client. |
 | `shared/folders.ts` | The owner check for the user's folders and files, and the `XDG_*` folder rule: one copy for core and the client (M13 D2, D3). |
-| `shared/words.ts` | Command words for `cmd` (M13 D14): `"..."` and `'...'` group words, and a backslash is literal. |
+| `shared/words.ts` | Command words for `cmd` (M13 D14): a quote at a word start groups to its match, and a backslash is literal. |
 | `render.ts` | Terminal drawing of `session/update` events. |
 | `cli.ts` | The CLI and the `kapelle` bin. |
 | `daemon.ts` | The daemon's entry: importing it starts the one daemon for all of the operator's repositories. |

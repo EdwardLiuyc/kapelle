@@ -19,8 +19,8 @@
  * `.cmd` launcher, found on `PATH` with no shell; any other launcher needs
  * `--cmd` (M13-3).
  *
- * **A `--cmd` string is split by `words()`** (M13-4, D14): a whole word
- * wrapped in `"..."` or `'...'` stays together, while an unbalanced or
+ * **A `--cmd` string is split by `words()`** (M13-4, D14): a quote that
+ * starts a word groups up to its matching partner, while an unbalanced or
  * mid-word quote is literal. A backslash is an ordinary character.
  */
 
@@ -378,8 +378,9 @@ export function resolveAgent(id: string, customCmd?: string): ResolvedAgent {
   const trimmed = customCmd?.trim();
   if (trimmed) {
     const [command, ...args] = words(trimmed);
-    // Empty quotes are a supplied command with no program, not an absent --cmd.
-    if (!command) {
+    // A blank command word is a supplied command with no program, not an
+    // absent --cmd.
+    if (!command.trim()) {
       throw new Error(
         `cmd names no command: ${JSON.stringify(trimmed)}. ` +
           "Give a program and any args.",
