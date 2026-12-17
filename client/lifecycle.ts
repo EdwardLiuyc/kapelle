@@ -38,7 +38,9 @@
  * and the start lock holds the starter's pid and, on a second line, its pipe.
  * A pipe that answers is a live owner; a missing one makes the record or the
  * lock old at once, whatever its pid. The checks read the file, not the
- * system, so a record that names no pipe keeps the rules above.
+ * system, so a record that names no pipe keeps the rules above. If this
+ * process cannot open its pipe, the start fails with that error: the daemon
+ * it would spawn opens a pipe too, and would fail the same way, later.
  *
  * **A stop is SIGTERM and a wait.** `daemon/main.ts` closes the listener,
  * then the app cancels its runs and pauses its rooms, and `shutdown` removes

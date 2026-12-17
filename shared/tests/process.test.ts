@@ -71,6 +71,16 @@ test("a pipe that does not answer in time counts as alive", async (t) => {
   assert.equal(await pending, true);
 });
 
+test("a name connect cannot take at all counts as alive", async () => {
+  assert.equal(await pipeAnswers(""), true);
+});
+
+test("this process's pipe is refused off Windows", {
+  skip: process.platform === "win32" && "not on Windows",
+}, async () => {
+  await assert.rejects(ownPipe(), /Windows only/);
+});
+
 test("this process's pipe is opened once and answers", {
   skip: windowsOnly,
 }, async () => {

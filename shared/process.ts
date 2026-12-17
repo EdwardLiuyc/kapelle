@@ -86,9 +86,13 @@ let ownPipeName: Promise<string> | undefined;
  * This process's pipe, on Windows only: opened at the first call and reused
  * after it. It is `unref`ed, so it never keeps the process alive, and nothing
  * closes it, so it lasts until the process exits. A connection is closed at
- * once: the pipe answers "alive" and nothing more.
+ * once: the pipe answers "alive" and nothing more. Elsewhere it refuses:
+ * there the name would make a file in the current folder.
  */
 export function ownPipe(): Promise<string> {
+  if (process.platform !== "win32") {
+    return Promise.reject(new Error("ownPipe is for Windows only"));
+  }
   ownPipeName ??= new Promise<string>((ok, fail) => {
     const name = pipeName();
     const server = createServer((socket) => socket.destroy());
@@ -111,7 +115,14 @@ export function ownPipe(): Promise<string> {
  */
 export function pipeAnswers(name: string): Promise<boolean> {
   return new Promise((ok) => {
-    const socket = connect(name);
+    let socket: ReturnType<typeof connect>;
+    try {
+      socket = connect(name);
+    } catch {
+      // A name `connect` cannot take at all, such as "", is not "gone".
+      ok(true);
+      return;
+    }
     const done = (alive: boolean) => {
       clearTimeout(timer);
       socket.destroy();

@@ -241,7 +241,10 @@ export async function claim(
   // Replacing a stale file is check-then-act, so two daemons starting in the
   // same instant could both see it stale and both replace it. `mkdir` is
   // atomic, so exactly one gets past here; the other refuses rather than
-  // waits, because the winner's pid is about to be live (M2-4).
+  // waits, because the winner's pid is about to be live (M2-4). The check
+  // under the lock can wait for a pipe (D11): 1 ms when it answers, at most
+  // `pipeAnswers`'s timeout. A daemon killed in that wait leaves the lock
+  // folder, and the next start's refusal names it.
   const lock = `${file}.lock`;
   try {
     mkdirSync(lock);
