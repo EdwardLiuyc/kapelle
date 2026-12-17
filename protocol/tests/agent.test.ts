@@ -1302,7 +1302,9 @@ test("stop() settles once the harness is killed, though a leaked grandchild hold
   await started;
 });
 
-test("stop() still settles on close when killTree fails (M13-5)", () => {
+test("stop() still settles on close when killTree fails (M13-5)", async (t) => {
+  const dir = await tempDir(t, "acp-stop-err-");
+  const log = join(dir, "stderr.log");
   // Only Windows' killTree can fail, so a child process mocks it here.
   const script = `
     import { mock } from "node:test";
@@ -1319,6 +1321,7 @@ test("stop() still settles on close when killTree fails (M13-5)", () => {
       command: process.execPath,
       args: ["-e", "process.stdin.resume(); setInterval(() => {}, 1000);"],
       stopGraceMs: 50,
+      stderrLog: ${JSON.stringify(log)},
     });
     const started = agent.start().catch(() => {});
     await agent.stop();
@@ -1336,6 +1339,10 @@ test("stop() still settles on close when killTree fails (M13-5)", () => {
     { encoding: "utf8", timeout: 20_000 },
   );
   assert.equal(r.status, 0, r.stderr);
+  assert.match(
+    await readFile(log, "utf8"),
+    /failed to stop ".*": taskkill failed/,
+  );
 });
 
 // --- #62 B1 · per-request timeout --------------------------------------------
