@@ -18,6 +18,10 @@
  * `AcpAgent.stop()` does that with `STDIO_DRAIN_MS`. `core/sweep.ts`'s
  * `terminate()` is not ported: on Windows no agent start time is verifiable,
  * so the boot sweep never signals one (D4).
+ *
+ * **`taskkill` itself is bounded.** If it does not exit within the wait, it
+ * is killed and reported as an error, so a stuck `taskkill` cannot wedge a
+ * caller that is waiting for the pid to go.
  */
 
 import { spawn } from "node:child_process";
@@ -47,7 +51,13 @@ function alive(pid: number): boolean {
   }
 }
 
-function runTaskkill(pid: number): Promise<{
+/** Runs `taskkill` for one pid. `spawnTaskkill` and `timeoutMs` are for a
+ *  test that proves the command and the timeout without Windows. */
+export function runTaskkill(
+  pid: number,
+  spawnTaskkill: typeof spawn = spawn,
+  timeoutMs = TASKKILL_WAIT_MS,
+): Promise<{
   status: number | null;
   stderr: string;
   error?: Error;
@@ -55,14 +65,16 @@ function runTaskkill(pid: number): Promise<{
   return new Promise((ok) => {
     let stderr = "";
     let settled = false;
+    let timer: NodeJS.Timeout | undefined;
     const finish = (status: number | null, error?: Error) => {
       if (settled) return;
       settled = true;
+      if (timer) clearTimeout(timer);
       ok({ status, stderr: stderr.trim(), error });
     };
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+      child = spawnTaskkill("taskkill", ["/PID", String(pid), "/T", "/F"], {
         stdio: ["ignore", "ignore", "pipe"],
         windowsHide: true,
       });
@@ -70,6 +82,17 @@ function runTaskkill(pid: number): Promise<{
       finish(null, err as Error);
       return;
     }
+    timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // It may have exited between the timer firing and this call.
+      }
+      finish(
+        null,
+        new Error(`taskkill ${pid} did not exit within ${timeoutMs} ms`),
+      );
+    }, timeoutMs);
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (text: string) => {
       stderr += text;

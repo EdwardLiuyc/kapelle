@@ -956,27 +956,23 @@ export function hasBranch(root: string, branch: string): boolean {
   );
 }
 
-/** Is `pid` a live process right now? */
+/** Is `pid` a live process right now? `EPERM` means it exists but is not ours. */
 export function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
 /** True once `pid` is gone, false if it is still alive after 10s. */
 export async function gone(pid: number): Promise<boolean> {
-  for (const until = Date.now() + 10_000; Date.now() < until; ) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return true;
-    }
+  for (const until = Date.now() + 10_000; ; ) {
+    if (!alive(pid)) return true;
+    if (Date.now() >= until) return false;
     await new Promise((ok) => setTimeout(ok, 50));
   }
-  return false;
 }
 
 export async function until(

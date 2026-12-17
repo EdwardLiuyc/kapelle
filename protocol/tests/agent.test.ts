@@ -16,7 +16,8 @@
  */
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ import {
   MOCK_AGENT,
   removeAfter,
   unixOnly,
+  until,
 } from "../../integration/helpers.ts";
 import type { Policy } from "../agent.ts";
 import { AcpAgent, KEPT_TITLE } from "../agent.ts";
@@ -1343,6 +1345,147 @@ test("stop() still settles on close when killTree fails (M13-5)", async (t) => {
     await readFile(log, "utf8"),
     /failed to stop ".*": taskkill failed/,
   );
+});
+
+test("stop() settles when killTree fails and the harness stays alive (M13-5)", async (t) => {
+  const dir = await tempDir(t, "acp-stop-live-");
+  const pidFile = join(dir, "harness.pid");
+  // killTree throws only while the pid is still alive; stop() must not wait
+  // for a close event that may never come.
+  const script = `
+    import { mock } from "node:test";
+    import { writeFileSync } from "node:fs";
+    mock.module(${JSON.stringify(new URL("../process.ts", import.meta.url).href)}, {
+      exports: {
+        killTree: async () => {
+          throw new Error("access denied");
+        },
+      },
+    });
+    const { AcpAgent } = await import(${JSON.stringify(new URL("../agent.ts", import.meta.url).href)});
+    let pid = 0;
+    const agent = new AcpAgent({
+      command: process.execPath,
+      args: ["-e", "process.stdin.resume(); setInterval(() => {}, 1000);"],
+      stopGraceMs: 30,
+      onEvent: (e) => {
+        if (e.update.sessionUpdate === "_client_harness_spawned") {
+          pid = e.update.pid;
+          writeFileSync(${JSON.stringify(pidFile)}, String(pid));
+        }
+      },
+    });
+    const started = agent.start().catch(() => {});
+    const watchdog = setTimeout(() => {
+      console.log("hung");
+      process.exit(2);
+    }, 1_000);
+    await agent.stop();
+    clearTimeout(watchdog);
+    try { process.kill(pid, "SIGKILL"); } catch {}
+    await started;
+    console.log("settled");
+  `;
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--experimental-test-module-mocks",
+      "--no-warnings",
+      "--input-type=module",
+      "-e",
+      script,
+    ],
+    { encoding: "utf8", timeout: 20_000 },
+  );
+  const pid = Number(await readFile(pidFile, "utf8").catch(() => 0));
+  t.after(() => {
+    if (pid <= 0) return;
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /settled/);
+});
+
+test("stop() waits for an in-flight killTree before it settles (M13-5)", async (t) => {
+  const dir = await tempDir(t, "acp-stop-wait-");
+  const pidFile = join(dir, "harness.pid");
+  const killingFile = join(dir, "killing");
+  const releaseFile = join(dir, "release");
+  const exitedFile = join(dir, "exited");
+  const stoppedFile = join(dir, "stopped");
+  const script = `
+    import { mock } from "node:test";
+    import { existsSync, writeFileSync } from "node:fs";
+    const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    mock.module(${JSON.stringify(new URL("../process.ts", import.meta.url).href)}, {
+      exports: {
+        killTree: async (pid) => {
+          process.kill(pid, "SIGKILL");
+          writeFileSync(${JSON.stringify(killingFile)}, "");
+          while (!existsSync(${JSON.stringify(releaseFile)})) await delay(10);
+        },
+      },
+    });
+    const { AcpAgent } = await import(${JSON.stringify(new URL("../agent.ts", import.meta.url).href)});
+    const agent = new AcpAgent({
+      command: process.execPath,
+      args: ["-e", "process.stdin.resume(); setInterval(() => {}, 1000);"],
+      stopGraceMs: 30,
+      onEvent: (e) => {
+        if (e.update.sessionUpdate === "_client_harness_spawned")
+          writeFileSync(${JSON.stringify(pidFile)}, String(e.update.pid));
+        if (e.update.sessionUpdate === "_client_harness_exited")
+          writeFileSync(${JSON.stringify(exitedFile)}, "");
+      },
+    });
+    agent.start().catch(() => {});
+    await agent.stop();
+    writeFileSync(${JSON.stringify(stoppedFile)}, "");
+  `;
+  const child = spawn(
+    process.execPath,
+    [
+      "--experimental-test-module-mocks",
+      "--no-warnings",
+      "--input-type=module",
+      "-e",
+      script,
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let stderr = "";
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (text: string) => {
+    stderr += text;
+  });
+  const done = new Promise<number | null>((ok) =>
+    child.once("close", (code) => ok(code)),
+  );
+  t.after(async () => {
+    child.kill("SIGKILL");
+    const pid = Number(await readFile(pidFile, "utf8").catch(() => 0));
+    if (pid <= 0) return;
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  });
+
+  await until("the harness to be killed", () => existsSync(killingFile));
+  await until("the harness to close", () => existsSync(exitedFile));
+  assert.equal(
+    existsSync(stoppedFile),
+    false,
+    "stop() must wait for killTree before it resolves",
+  );
+  await writeFile(releaseFile, "");
+  assert.equal(await done, 0, stderr);
+  assert.equal(existsSync(stoppedFile), true);
 });
 
 // --- #62 B1 · per-request timeout --------------------------------------------

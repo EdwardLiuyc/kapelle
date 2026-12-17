@@ -4,9 +4,10 @@
  */
 
 import assert from "node:assert/strict";
+import type { spawn } from "node:child_process";
 import { test } from "node:test";
 
-import { killTree, type ProcessSystem } from "../process.ts";
+import { killTree, type ProcessSystem, runTaskkill } from "../process.ts";
 
 function system(overrides: Partial<ProcessSystem> = {}): ProcessSystem {
   return {
@@ -18,6 +19,67 @@ function system(overrides: Partial<ProcessSystem> = {}): ProcessSystem {
     ...overrides,
   };
 }
+
+type SpawnCall = {
+  command: string;
+  args: string[];
+  options: unknown;
+};
+
+test("runTaskkill runs taskkill directly with /T /F and windowsHide (M13-5)", async () => {
+  const calls: SpawnCall[] = [];
+  const spawnTaskkill = ((
+    command: string,
+    args: string[],
+    options: unknown,
+  ) => {
+    calls.push({ command, args, options });
+    return {
+      stderr: null,
+      once(event: string, listener: (value: unknown) => void) {
+        if (event === "close") queueMicrotask(() => listener(255));
+        return this;
+      },
+      kill() {
+        return true;
+      },
+    };
+  }) as unknown as typeof spawn;
+
+  const result = await runTaskkill(4242, spawnTaskkill, 100);
+
+  assert.equal(result.status, 255);
+  assert.deepEqual(calls, [
+    {
+      command: "taskkill",
+      args: ["/PID", "4242", "/T", "/F"],
+      options: {
+        stdio: ["ignore", "ignore", "pipe"],
+        windowsHide: true,
+      },
+    },
+  ]);
+});
+
+test("runTaskkill kills a taskkill that does not exit and reports the timeout (M13-5)", async () => {
+  let killed = false;
+  const spawnTaskkill = (() => ({
+    stderr: null,
+    once() {
+      return this;
+    },
+    kill() {
+      killed = true;
+      return true;
+    },
+  })) as unknown as typeof spawn;
+
+  const result = await runTaskkill(4242, spawnTaskkill, 20);
+
+  assert.equal(killed, true, "the hung taskkill is killed");
+  assert.equal(result.status, null);
+  assert.match(result.error?.message ?? "", /did not exit within 20 ms/);
+});
 
 test("Windows killTree treats 255 as done when the pid is gone", async () => {
   let called = 0;

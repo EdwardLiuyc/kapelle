@@ -17,7 +17,8 @@
  *   `taskkill /PID <pid> /T /F`; it reaches a child only while the parent pid
  *   exists, so a child the parent left behind is outside its reach.
  *   `STDIO_DRAIN_MS` still closes our pipes after exit, so a leaked pipe
- *   holder cannot keep `stop()` pending.
+ *   holder cannot keep `stop()` pending. A `killTree` failure is logged and
+ *   ends the wait, because by its contract the pid is still alive.
  */
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -789,33 +790,42 @@ export class AcpAgent {
    * while the parent pid exists; a child the parent left behind can outlive
    * this stop, though `STDIO_DRAIN_MS` still bounds the wait.
    *
-   * Resolves once the subprocess is gone, so a caller that awaits it knows
-   * the harness is not still writing to the workspace. Its stdio is given
-   * `STDIO_DRAIN_MS` to drain after exit; a leaked grandchild holding the
-   * pipes only delays this by that much, so it can never hang a stop.
+   * Resolves once the subprocess is gone, or once `killTree` reports that it
+   * could not stop it; the failure is logged, so a stuck kill cannot keep a
+   * caller or daemon shutdown pending. Its stdio is given `STDIO_DRAIN_MS` to
+   * drain after exit; a leaked grandchild holding the pipes only delays this
+   * by that much, so it can never hang a stop.
    */
   stop(): Promise<void> {
     const proc = this.#proc;
     if (!proc || this.#closed) return this.#exited;
     if (this.#stopPromise) return this.#stopPromise;
     this.#stopPromise = new Promise<void>((ok) => {
+      let settled = false;
       let killing: Promise<void> | null = null;
+      const finishStop = () => {
+        if (settled) return;
+        settled = true;
+        ok();
+      };
       proc.stdin.end();
       this.#killTimer = setTimeout(() => {
         const pid = proc.pid;
         if (pid === undefined) return;
         // stop() never rejects: callers await it in `finally` or drop it.
-        // `close` still decides when it is done; the failure goes to stderr.
+        // A failed kill is logged and ends the wait: by killTree's contract
+        // it means the pid is still alive, so `close` may never arrive.
         killing = killTree(pid).catch((err: Error) => {
           const message = `failed to stop "${this.command}": ${err.message}`;
           this.#stderr.push(message);
           this.#stderrFile?.write(`${message}\n`);
+          finishStop();
         });
       }, this.stopGraceMs);
       proc.once("close", () => {
         // A kill already in flight settles before stop() reports done.
-        if (killing) void killing.then(ok);
-        else ok();
+        if (killing) void killing.then(finishStop);
+        else finishStop();
       });
     });
     return this.#stopPromise;

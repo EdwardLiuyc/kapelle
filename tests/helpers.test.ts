@@ -115,6 +115,35 @@ test("the Windows stop runs taskkill /T /F and decides by liveness, not exit cod
   });
 });
 
+test("alive and taskkillTree treat EPERM as still alive (M13-5)", (t) => {
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(new Error("operation not permitted"), {
+      code: "EPERM",
+    });
+  });
+  assert.equal(alive(4242), true);
+  assert.throws(
+    () =>
+      taskkillTree(4242, () => ({
+        status: 255,
+        stderr: "Access is denied.",
+      })),
+    /taskkill 4242 exited 255: Access is denied\./,
+  );
+});
+
+test("gone waits while process.kill reports EPERM (M13-5)", async (t) => {
+  let calls = 0;
+  t.mock.method(process, "kill", () => {
+    calls++;
+    throw Object.assign(new Error("not permitted"), {
+      code: calls < 3 ? "EPERM" : "ESRCH",
+    });
+  });
+  assert.equal(await gone(4242), true);
+  assert.equal(calls, 3, "EPERM is alive, so gone polls until it is gone");
+});
+
 test("a failed removal throws on Unix and waits for the exit on Windows (#625 review)", async () => {
   // rm refuses a NUL byte in a path on every system, for any user.
   const bad = join(tmpdir(), "kapelle-no\0such");
