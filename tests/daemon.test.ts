@@ -287,6 +287,21 @@ test("a record whose pipe answers is refused, though its port is closed as in a 
   assert.ok(refused.stderr.includes(file), refused.stderr);
 });
 
+test("a sidecar naming another pid counts as no identity, and is refused", async (t) => {
+  const runtime = await tempDir(t);
+  const file = await pipeRecord(runtime);
+  await writeFile(
+    `${file}.identity`,
+    JSON.stringify({ pid: process.pid + 1, pipe: await testPipe(t, false) }),
+    { mode: 0o600 },
+  );
+
+  const refused = await exitOf(start(t, runtime));
+  assert.ok(refused, "the daemon took over a record with a foreign identity");
+  assert.equal(refused.code, 1);
+  assert.ok(refused.stderr.includes(file), refused.stderr);
+});
+
 test("a record whose pipe is gone is taken over, though its pid is alive", async (t) => {
   const runtime = await tempDir(t);
   await pipeRecord(runtime, await testPipe(t, false));

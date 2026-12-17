@@ -22,6 +22,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { needs, REPO, testPipe, unixOnly } from "../../integration/helpers.ts";
+import { pipeAnswers } from "../../shared/process.ts";
 import { checkVersion } from "../daemon.ts";
 import { ensureDaemon, stopDaemon } from "../lifecycle.ts";
 
@@ -286,6 +287,63 @@ test("a record whose pipe is gone is replaced, though its pid is alive", async (
   const record = await readRecord(opts.file);
   assert.notEqual(record.pid, pid);
   assert.equal(alive(record.pid), true);
+});
+
+test("a record whose pipe answers is not taken over, though its port is closed", async (t) => {
+  const d = await dirs(t);
+  const opts = { ...options(d), waitMs: 1_000 };
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  await writeFile(opts.file, JSON.stringify({ pid, port: 1, token: "live" }), {
+    mode: 0o600,
+  });
+  await writeFile(
+    `${opts.file}.identity`,
+    JSON.stringify({ pid, pipe: await testPipe(t, true) }),
+    { mode: 0o600 },
+  );
+
+  await assert.rejects(
+    ensureDaemon(opts),
+    new RegExp(`the daemon \\(pid ${pid}\\) did not answer; stop it with`),
+  );
+  assert.equal((await readRecord(opts.file)).token, "live");
+  assert.equal(alive(pid), true);
+});
+
+test("a start lock holds the starter's pid, and on Windows its pipe", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  const seen = join(d.state, "lock-seen");
+  const script = join(d.state, "reads-lock-daemon.mjs");
+  await writeFile(
+    script,
+    `
+import { readFileSync, writeFileSync } from "node:fs";
+let content = "";
+try {
+  content = readFileSync(${JSON.stringify(`${opts.file}.starting`)}, "utf8");
+} catch {}
+writeFileSync(${JSON.stringify(seen)}, content, { mode: 0o600 });
+writeFileSync(
+  ${JSON.stringify(opts.file)},
+  JSON.stringify({ pid: ${process.pid}, port: 1, token: "fresh" }),
+  { mode: 0o600 },
+);
+`,
+    { mode: 0o600 },
+  );
+
+  await ensureDaemon({ ...opts, script, waitMs: 5_000 });
+
+  const lines = (await readFile(seen, "utf8")).trim().split("\n");
+  assert.equal(lines[0], String(process.pid));
+  if (process.platform === "win32") {
+    assert.match(lines[1] ?? "", /^\\\\\.\\pipe\\kapelle-[0-9a-f]{32}$/);
+    assert.equal(await pipeAnswers(lines[1] ?? ""), true);
+  } else {
+    assert.equal(lines.length, 1);
+  }
 });
 
 test("an empty current log does not overwrite the last one", async (t) => {

@@ -63,6 +63,14 @@ test("a pipe answers while it is open, and not once it is gone", async (t) => {
   assert.equal(await pipeAnswers(await testPipe(t, false)), false);
 });
 
+test("a pipe that does not answer in time counts as alive", async (t) => {
+  const name = await testPipe(t, false);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = pipeAnswers(name);
+  t.mock.timers.tick(2_000);
+  assert.equal(await pending, true);
+});
+
 test("this process's pipe is opened once and answers", {
   skip: windowsOnly,
 }, async () => {
