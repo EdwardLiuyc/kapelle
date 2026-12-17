@@ -54,6 +54,7 @@ import {
   resolveAgent,
   resolveEnv,
 } from "../protocol/registry.ts";
+import { isAlive } from "../shared/process.ts";
 
 /** The repository root, and the default cwd of subprocesses spawned here. */
 export const REPO = join(import.meta.dirname, "..");
@@ -353,6 +354,10 @@ export function childEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
 }
 
 const STOP_GRACE_MS = 5_000;
+/** The old `gone()` budget, kept for the test helper. Product `killTree`
+ *  waits 5 s for the pid; the two budgets are not interchangeable. */
+const GONE_GRACE_MS = 10_000;
+const GONE_POLL_MS = 50;
 const STDIO_DRAIN_MS = 250;
 
 type TaskkillRun = (
@@ -361,25 +366,49 @@ type TaskkillRun = (
   options: { encoding: "utf8"; windowsHide: boolean },
 ) => { status: number | null; stderr: string | null; error?: Error };
 
+type Wait = (ms: number) => Promise<void>;
+const sleep: Wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function waitGone(
+  pid: number,
+  checkAlive: (pid: number) => boolean,
+  wait: Wait,
+  graceMs: number,
+): Promise<boolean> {
+  if (!checkAlive(pid)) return true;
+  for (let waited = 0; waited < graceMs; waited += GONE_POLL_MS) {
+    await wait(GONE_POLL_MS);
+    if (!checkAlive(pid)) return true;
+  }
+  return false;
+}
+
 /**
  * Stop `pid` and its whole tree on Windows: `taskkill /PID <pid> /T /F`, run
- * directly with no shell and no SIGTERM first. Exit 0 is stopped; 128 is
- * "not found", so it is already gone (`docs/FINDINGS.md` §Windows). `run` is
- * a parameter so a test can prove the call on any system.
+ * directly with no shell and no SIGTERM first. The exit code is not a success
+ * list: 255 can mean the process already left or access was denied
+ * (`docs/FINDINGS.md` §Windows). A stop is done when the pid is gone, so
+ * throw only after the grace when it is still alive. `run`, `checkAlive` and
+ * `wait` are parameters so a test can prove the call and the grace on any
+ * system.
  */
-export function taskkillTree(
+export async function taskkillTree(
   pid: number,
   run: TaskkillRun = (command, args, options) =>
     spawnSync(command, args, options),
-): number | null {
+  checkAlive: (pid: number) => boolean = isAlive,
+  wait: Wait = sleep,
+  graceMs = GONE_GRACE_MS,
+): Promise<number | null> {
   const r = run("taskkill", ["/PID", String(pid), "/T", "/F"], {
     encoding: "utf8",
     windowsHide: true,
   });
-  if (r.status !== 0 && r.status !== 128) {
+  if (!(await waitGone(pid, checkAlive, wait, graceMs))) {
     // A taskkill that could not start has no status and no stderr: its
     // cause is in `error`.
-    const why = r.error?.message ?? r.stderr;
+    const why =
+      r.error?.message ?? (r.stderr?.trim() || "process is still alive");
     throw new Error(`taskkill ${pid} exited ${r.status}: ${why}`);
   }
   return r.status;
@@ -391,20 +420,20 @@ export function taskkillTree(
  * ignores SIGTERM.
  *
  * On Windows SIGTERM ends one process at once and leaves its children, so it
- * is not sent: `taskkill /T /F` stops the whole tree, and its exit 128 ("not
- * found") means the process is already gone (`docs/FINDINGS.md` §Windows).
+ * is not sent: `taskkill /T /F` stops the whole tree. Its exit code does not
+ * decide success; the pid being gone does (`docs/FINDINGS.md` §Windows).
  */
 export async function stopProcess(pid: number): Promise<void> {
   if (!alive(pid)) return;
   if (process.platform === "win32") {
-    taskkillTree(pid);
-    if (!(await gone(pid))) throw new Error(`process ${pid} survived taskkill`);
+    await taskkillTree(pid);
     return;
   }
   try {
     process.kill(pid, "SIGTERM");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") return;
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ESRCH" || code === "EPERM") return;
     throw err;
   }
 
@@ -416,7 +445,8 @@ export async function stopProcess(pid: number): Promise<void> {
     try {
       process.kill(pid, "SIGKILL");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== "ESRCH" && code !== "EPERM") throw err;
     }
   }
   if (!(await gone(pid))) {
@@ -952,27 +982,12 @@ export function hasBranch(root: string, branch: string): boolean {
   );
 }
 
-/** Is `pid` a live process right now? */
-export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+/** Is `pid` a live process right now? `EPERM` means it exists but is not ours. */
+export const alive = isAlive;
 
 /** True once `pid` is gone, false if it is still alive after 10s. */
-export async function gone(pid: number): Promise<boolean> {
-  for (const until = Date.now() + 10_000; Date.now() < until; ) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return true;
-    }
-    await new Promise((ok) => setTimeout(ok, 50));
-  }
-  return false;
+export function gone(pid: number): Promise<boolean> {
+  return waitGone(pid, alive, sleep, GONE_GRACE_MS);
 }
 
 export async function until(

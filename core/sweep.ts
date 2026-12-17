@@ -73,7 +73,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { processIdentity } from "../shared/process.ts";
+import { isAlive, processIdentity } from "../shared/process.ts";
 import {
   archivedChatDir,
   type ChatRecord,
@@ -149,16 +149,6 @@ export interface RunWriter {
   pid: number;
   /** `ps`'s start time, or `null` when `ps` could not answer at write time. */
   startedAt: string | null;
-}
-
-/** Is `pid` a live process? `EPERM` means it is, and is someone else's. */
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 /** What the sweep managed to do to a harness whose identity it verified. */

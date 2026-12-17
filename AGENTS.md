@@ -162,6 +162,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | `protocol/launch.ts` | What to spawn for a command (M13-3): on Windows the `PATH` and `PATHEXT` search, `cmd-shim` launchers and the bundled npm, with no shell. |
 | `protocol/path-guard.ts` | The disk-reading, realpath-based workspace guard; it applies in every mode. |
 | `protocol/permission.ts` | Pure policy-answer interpretation and permission-option selection. |
+| `protocol/process.ts` | The process-tree stop (M13-5): `killTree(pid)`, Unix group kill, Windows `taskkill /T /F` with no shell and `windowsHide`; `taskkill /T` cannot reach a child after its parent exits. |
 | `protocol/registry.ts` | The whole adapter layer: one entry per harness, `launch` plus `measured`. |
 | `protocol/types.ts` | Hand-written wire types, and the `_client_*` synthetic events. |
 | `core/policy.ts` | `safe` / `ask` / `auto`, mode negotiation, `resolvePolicy`. |
@@ -189,7 +190,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | `core/chat.ts` | A chat (M11-12): one agent outside every room, with its own `chat.json`, log and archive. |
 | `core/ids.ts`, `core/markdown.ts` | Ids and branch names; the only file that knows `marked`. |
 | `core/text.ts` | A harness's text made safe for a terminal (#229). |
-| `shared/process.ts` | A process's identity, its `ps` start time: one copy for the daemon and the client. |
+| `shared/process.ts` | A process's identity and liveness: its `ps` start time and EPERM-aware alive check, one copy for the daemon, protocol, client and test helpers. |
 | `shared/folders.ts` | The owner check for the user's folders and files, and the `XDG_*` folder rule: one copy for core and the client (M13 D2, D3). |
 | `shared/words.ts` | Command words for `cmd` (M13 D14): a quoted run is its own word, and a backslash is literal. |
 | `render.ts` | Terminal drawing of `session/update` events. |

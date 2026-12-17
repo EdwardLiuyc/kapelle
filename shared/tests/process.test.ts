@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import test from "node:test";
 import { needs } from "../../integration/helpers.ts";
-import { processIdentity } from "../process.ts";
+import { isAlive, processIdentity } from "../process.ts";
 
 test("processIdentity is normalized across TZ changes", {
   skip: needs("ps"),
@@ -26,4 +26,14 @@ test("processIdentity is null for a process that is gone", {
   const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
   await new Promise((ok) => child.once("exit", ok));
   assert.equal(await processIdentity(child.pid as number), null);
+});
+
+test("isAlive treats EPERM as alive and ESRCH as gone", (t) => {
+  let code = "EPERM";
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(new Error(code), { code });
+  });
+  assert.equal(isAlive(4242), true);
+  code = "ESRCH";
+  assert.equal(isAlive(4242), false);
 });

@@ -58,7 +58,7 @@ test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", ()
   assert.equal(unixOnly("a FIFO", "darwin"), false);
 });
 
-test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D15)", () => {
+test("the Windows stop runs taskkill /T /F and decides by liveness, not exit code (M13 D15, M13-5)", async () => {
   const calls: {
     command: string;
     args: string[];
@@ -74,16 +74,44 @@ test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D
       calls.push({ command, args, options });
       return { status, stderr, error };
     };
+  const gone = () => false;
+  const live = () => true;
+  const noWait = async () => {};
 
-  assert.equal(taskkillTree(4242, fake(0)), 0);
-  assert.equal(taskkillTree(4242, fake(128)), 128, "not found is already gone");
-  assert.throws(
-    () => taskkillTree(4242, fake(1, "access denied")),
+  assert.equal(await taskkillTree(4242, fake(0), gone), 0);
+  assert.equal(
+    await taskkillTree(4242, fake(128), gone),
+    128,
+    "not found is already gone",
+  );
+  assert.equal(
+    await taskkillTree(4242, fake(255, "no running instance"), gone),
+    255,
+    "255 with the pid gone is done",
+  );
+  assert.equal(
+    await taskkillTree(4242, fake(1, "access denied"), gone),
+    1,
+    "the exit code alone does not fail a stop",
+  );
+  // 255 and 1 still fail when the process survived taskkill.
+  await assert.rejects(
+    taskkillTree(4242, fake(255, "access denied"), live, noWait, 100),
+    /taskkill 4242 exited 255: access denied/,
+  );
+  await assert.rejects(
+    taskkillTree(4242, fake(1, "access denied"), live, noWait, 100),
     /taskkill 4242 exited 1: access denied/,
   );
   // A taskkill that cannot start names its cause, not "null" (#625 review).
-  assert.throws(
-    () => taskkillTree(4242, fake(null, null, new Error("spawn ENOENT"))),
+  await assert.rejects(
+    taskkillTree(
+      4242,
+      fake(null, null, new Error("spawn ENOENT")),
+      live,
+      noWait,
+      100,
+    ),
     /taskkill 4242 exited null: spawn ENOENT$/,
   );
   // Exact options: no `shell` key at all.
@@ -93,6 +121,91 @@ test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D
     options: { encoding: "utf8", windowsHide: true },
   });
 });
+
+test("taskkillTree waits for the pid to finish exiting before throwing (M13-5)", async () => {
+  let checks = 0;
+  const status = await taskkillTree(
+    4242,
+    () => ({ status: 0, stderr: "" }),
+    () => ++checks < 3,
+    async () => {},
+    100,
+  );
+  assert.equal(status, 0);
+  assert.equal(checks, 3, "the liveness check is retried through the grace");
+});
+
+test("alive and taskkillTree treat EPERM as still alive (M13-5)", async (t) => {
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(new Error("operation not permitted"), {
+      code: "EPERM",
+    });
+  });
+  assert.equal(alive(4242), true);
+  await assert.rejects(
+    taskkillTree(
+      4242,
+      () => ({
+        status: 255,
+        stderr: "Access is denied.",
+      }),
+      alive,
+      async () => {},
+      100,
+    ),
+    /taskkill 4242 exited 255: Access is denied\./,
+  );
+});
+
+test("gone waits while process.kill reports EPERM (M13-5)", async (t) => {
+  let calls = 0;
+  t.mock.method(process, "kill", () => {
+    calls++;
+    throw Object.assign(new Error("not permitted"), {
+      code: calls < 3 ? "EPERM" : "ESRCH",
+    });
+  });
+  assert.equal(await gone(4242), true);
+  assert.equal(calls, 3, "EPERM is alive, so gone polls until it is gone");
+});
+
+test(
+  "stopProcess treats EPERM from SIGTERM as already stopped (M13-5)",
+  sigterm,
+  async (t) => {
+    t.mock.method(process, "kill", () => {
+      throw Object.assign(new Error("operation not permitted"), {
+        code: "EPERM",
+      });
+    });
+    await stopProcess(4242);
+  },
+);
+
+test(
+  "stopProcess decides a SIGKILL EPERM result by liveness (M13-5)",
+  sigterm,
+  async (t) => {
+    // Move the clock past the 5 s SIGTERM grace instead of sleeping.
+    let clock = 0;
+    t.mock.method(Date, "now", () => (clock += 10_000));
+    let killed = false;
+    t.mock.method(process, "kill", (_pid: number, signal?: string | number) => {
+      if (signal === "SIGKILL") {
+        killed = true;
+        throw Object.assign(new Error("operation not permitted"), {
+          code: "EPERM",
+        });
+      }
+      if (signal === 0 && killed) {
+        throw Object.assign(new Error("no such process"), { code: "ESRCH" });
+      }
+      return true;
+    });
+    await stopProcess(4242);
+    assert.equal(killed, true, "the SIGKILL guard was reached");
+  },
+);
 
 test("a failed removal throws on Unix and waits for the exit on Windows (#625 review)", async () => {
   // rm refuses a NUL byte in a path on every system, for any user.

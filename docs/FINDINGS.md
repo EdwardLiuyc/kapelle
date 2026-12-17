@@ -2040,6 +2040,14 @@ within 2 ms, except these:
   instance only, so a second listen fails whatever the account, and that line could not
   measure access.
 
+**Later CI observation (not the probe).** In the Windows CI job of PR #629, test
+cleanup's `taskkill /T /F` returned exit 255 ("There is no running instance of the
+task") when a child exited during the stop. The test `GET /runs and kapelle ps list a
+live run's tasks, then its verdict` failed after its own checks passed with `The process
+with PID 964 (child process of PID 8212) could not be terminated`, and a rerun passed.
+M13-5 therefore treats a stop as done when the pid is gone, not by `taskkill`'s exit
+code.
+
 ## What this note does not cover
 
 M0's questions are answered; these are the edges, collected so that no downstream story
