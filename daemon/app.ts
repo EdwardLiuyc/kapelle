@@ -245,7 +245,8 @@ export function createDaemonApp(deps: DaemonDeps) {
    * `core/run.ts` (2 s after the abort), and `AcpAgent.stop()` closes stdin
    * before it ever signals — the only stop that also ends the shell commands a
    * harness started. Waiting on the runs is what waits on their harnesses, and
-   * it is also what lets each worktree be released.
+   * it is also what lets each worktree be released. `harnessApp.stop()` waits
+   * for `stopNpmInstalls()` and the login checks (M13-5).
    */
   async function stop(signal: string): Promise<void> {
     if (stopping) return;

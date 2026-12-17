@@ -4,6 +4,7 @@ import test from "node:test";
 import { needs, testPipe } from "../../integration/helpers.ts";
 import {
   identityCommand,
+  isAlive,
   ownPipe,
   pipeAnswers,
   pipeName,
@@ -34,6 +35,16 @@ test("processIdentity is null for a process that is gone", {
   const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
   await new Promise((ok) => child.once("exit", ok));
   assert.equal(await processIdentity(child.pid as number), null);
+});
+
+test("isAlive treats EPERM as alive and ESRCH as gone", (t) => {
+  let code = "EPERM";
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(new Error(code), { code });
+  });
+  assert.equal(isAlive(4242), true);
+  code = "ESRCH";
+  assert.equal(isAlive(4242), false);
 });
 
 test("the identity command is ps, and none on Windows (D4)", () => {

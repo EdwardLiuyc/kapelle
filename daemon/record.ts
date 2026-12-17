@@ -27,7 +27,8 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { pipeAnswers } from "../shared/process.ts";
+
+import { isAlive, pipeAnswers } from "../shared/process.ts";
 
 /** A private sidecar that ties `daemon.json`'s pid to this process start. */
 function identityPath(file: string): string {
@@ -165,16 +166,6 @@ function publish(file: string, fd: number, identity: DaemonIdentity): number {
   return fd;
 }
 
-/** Is `pid` a live process? `EPERM` means it is, and is someone else's. */
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 /** Did the daemon `pid` stop, though the pid lives? Only its pipe can say
  *  so (D11); a sidecar with no pipe, or another pid's, says nothing. */
 async function pipeGone(file: string, pid: number): Promise<boolean> {
@@ -271,7 +262,7 @@ export async function claim(
       typeof holder.pid === "number" &&
       Number.isInteger(holder.pid) &&
       holder.pid > 0 &&
-      alive(holder.pid) &&
+      isAlive(holder.pid) &&
       !(await pipeGone(file, holder.pid))
     ) {
       throw new Error(

@@ -64,7 +64,12 @@ import {
 } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { ownPipe, pipeAnswers, processIdentity } from "../shared/process.ts";
+import {
+  isAlive as alive,
+  ownPipe,
+  pipeAnswers,
+  processIdentity,
+} from "../shared/process.ts";
 import type { VersionReply } from "./contract.ts";
 import {
   call,
@@ -116,16 +121,6 @@ const heldStarts = new Set<string>();
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 const identityPath = (file: string) => `${file}.identity`;
 const startLockPath = (file: string) => `${file}.starting`;
-
-/** Is `pid` a live process? `EPERM` means it is, and is someone else's. */
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
 
 /** True when anything answers at the address, even a 401. This is enough to
  *  reuse a daemon for a chat, where the version check and its message come

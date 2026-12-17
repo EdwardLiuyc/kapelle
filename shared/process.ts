@@ -1,12 +1,13 @@
 /**
- * A process's identity (D13): one copy for every layer.
+ * A process's identity and liveness (D13): one copy for every layer.
  *
  * A bare pid can be reused, so a record that names a process also keeps its
  * start time. The daemon's sweep (`core/sweep.ts`), its harness record
  * (`daemon/children.ts`) and the client's daemon lifecycle
  * (`client/lifecycle.ts`) all compare it. Each read must match the other
  * readers byte for byte, or a live process reads as stale; that is why there
- * is one copy.
+ * is one copy. Liveness has the same rule: `EPERM` means the process exists
+ * but is not ours, so every caller must read it as alive.
  *
  * **On Windows the identity is a named pipe** (D4, D11). kapelle does not call
  * `ps` there: Git for Windows can put a `ps.exe` on the `PATH` that does not
@@ -31,6 +32,16 @@ const run = promisify(execFile);
 /** How long a pipe may take to answer. A live one answers in 1 ms
  *  (`docs/FINDINGS.md` §Windows), even while its process is busy. */
 const PIPE_WAIT_MS = 2_000;
+
+/** Is `pid` a live process? `EPERM` means it exists but is not ours. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 /**
  * The command that reads a start time, or `null` where kapelle does not call
