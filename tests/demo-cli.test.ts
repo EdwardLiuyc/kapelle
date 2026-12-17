@@ -44,10 +44,9 @@ async function repoInFolderWithSpace(t: TestContext): Promise<string> {
   const copy = join(holder, "kapelle with space");
   await cp(REPO, copy, {
     recursive: true,
-    filter: (source) => {
-      const rel = relative(REPO, source);
-      return rel !== ".git" && rel !== "node_modules";
-    },
+    // `dist` too: tests/package.test.ts rebuilds it at the same time.
+    filter: (source) =>
+      ![".git", "node_modules", "dist"].includes(relative(REPO, source)),
   });
   await symlink(
     join(REPO, "node_modules"),
