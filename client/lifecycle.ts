@@ -524,6 +524,8 @@ export async function ensureDaemon(opts: StartOptions): Promise<void> {
             detached: true,
             // It must not hold this CLI's terminal or pipes open.
             stdio: ["ignore", log, log],
+            // No console window for the daemon, nor for each child it starts.
+            windowsHide: true,
           });
           child.unref();
 

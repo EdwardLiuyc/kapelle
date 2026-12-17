@@ -159,6 +159,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | --- | --- |
 | `protocol/agent.ts` | `AcpAgent`: one harness subprocess and its ACP session; the `toolCallId` map and write decisions. |
 | `protocol/json-rpc.ts` | Newline-delimited JSON-RPC framing and the 32 MiB stdout-line refusal. |
+| `protocol/launch.ts` | What to spawn for a command (M13-3): on Windows the `PATH` and `PATHEXT` search, `cmd-shim` launchers and the bundled npm, with no shell. |
 | `protocol/path-guard.ts` | The disk-reading, realpath-based workspace guard; it applies in every mode. |
 | `protocol/permission.ts` | Pure policy-answer interpretation and permission-option selection. |
 | `protocol/registry.ts` | The whole adapter layer: one entry per harness, `launch` plus `measured`. |

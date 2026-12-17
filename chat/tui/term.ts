@@ -268,6 +268,7 @@ export function startShell(
     cwd,
     stdio: ["pipe", "pipe", "pipe", "pipe"],
     env: { ...process.env, SHELL: "/bin/sh", TERM: "xterm-256color" },
+    windowsHide: true,
   });
   // SAFETY: stdio asks for four pipes; Node types them as maybe null.
   const [stdin, stdout, stderr, told] = child.stdio as unknown as [
@@ -338,7 +339,7 @@ export function startShell(
     execFile(
       "stty",
       [flag, pts, "rows", `${r}`, "cols", `${c}`],
-      { timeout: RESIZE_TIMEOUT_MS },
+      { timeout: RESIZE_TIMEOUT_MS, windowsHide: true },
       (err) => {
         resizing = false;
         if (!err) {

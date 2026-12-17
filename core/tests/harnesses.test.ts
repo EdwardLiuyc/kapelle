@@ -17,6 +17,8 @@ import {
   tempDir,
   unixOnly,
 } from "../../integration/helpers.ts";
+import { AcpAgent, SpawnError } from "../../protocol/agent.ts";
+import type { System } from "../../protocol/launch.ts";
 import { AGENTS } from "../../protocol/registry.ts";
 import {
   describe,
@@ -550,4 +552,157 @@ test("an agent with no measured build gets no install (M9-3b)", () => {
   } finally {
     claude.measured = measured;
   }
+});
+
+test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versions (M13-3)", {
+  skip: process.platform !== "win32" && "Windows only",
+  timeout: 120_000,
+}, async (t) => {
+  const root = await tempDir(t);
+  const pkg = join(root, "pkg");
+  // A program with no package version: the find reads its version by running
+  // the launcher's target with `--version`.
+  const versionPkg = join(root, "version-pkg");
+  const prefix = join(root, "prefix");
+  await mkdir(pkg);
+  await mkdir(versionPkg);
+  await writeFile(
+    join(pkg, "mock-agent.mjs"),
+    await readFile(join(import.meta.dirname, "..", "..", "mock-agent.mjs")),
+  );
+  await writeFile(
+    join(pkg, "package.json"),
+    JSON.stringify({
+      name: "pi-acp",
+      version: "9.8.7",
+      bin: { "pi-acp": "mock-agent.mjs" },
+    }),
+  );
+  await writeFile(
+    join(versionPkg, "version.mjs"),
+    '#!/usr/bin/env node\nconsole.log("4.5.6");\n',
+  );
+  await writeFile(
+    join(versionPkg, "package.json"),
+    JSON.stringify({
+      name: "pi",
+      // Not the printed version, so the find must have run the program.
+      version: "0.0.1",
+      bin: { pi: "version.mjs" },
+    }),
+  );
+  // npm itself starts through the launcher, and it writes the `.cmd`.
+  let output = "";
+  const error = await runNpm(
+    [
+      "i",
+      "-g",
+      "--prefix",
+      prefix,
+      "--install-links",
+      "--no-audit",
+      "--no-fund",
+      pkg,
+      versionPkg,
+    ],
+    (text) => {
+      output += text;
+    },
+  );
+  assert.equal(error, undefined, output);
+  assert.ok(existsSync(join(prefix, "pi-acp.cmd")), output);
+  assert.ok(existsSync(join(prefix, "pi.cmd")), output);
+
+  // The find reads pi-acp's version from the launcher's target package, and
+  // pi's version by running the `.cmd` launcher's target with `--version`.
+  const found = await findAgents(prefix);
+  assert.equal(found.pi?.acpVersion, "9.8.7");
+  assert.equal(found.pi?.version, "4.5.6");
+
+  // The agent starts through the same launcher and answers `initialize`.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"),
+  );
+  const agent = new AcpAgent({
+    command: "pi-acp",
+    cwd: root,
+    env: { ...env, PATH: prefix },
+  });
+  t.after(() => agent.stop());
+  const init = await agent.start();
+  assert.equal(init.agentInfo?.name, "mock-agent");
+  assert.equal(init.agentInfo?.version, "0.1.0");
+
+  // A `.bat` is refused before any process starts, and the log says why.
+  await writeFile(join(prefix, "old.bat"), "@echo off\r\n");
+  const log = join(root, "old.log");
+  const old = new AcpAgent({
+    command: "old",
+    cwd: root,
+    env: { ...env, PATH: prefix },
+    stderrLog: log,
+  });
+  await assert.rejects(
+    old.start(),
+    (err) => err instanceof SpawnError && /\.bat file.*--cmd/.test(err.message),
+  );
+  assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
+});
+
+test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", async (t) => {
+  const files: Record<string, string> = {
+    "C:\\npm\\pi.exe": "",
+    "C:\\npm\\pi-acp.bat": "@echo off\r\n",
+  };
+  const sys: System = {
+    win32: true,
+    execPath: "C:\\node\\node.exe",
+    isFile: (file) => Object.hasOwn(files, file),
+    readText: (file) => files[file],
+  };
+  // A machine PATHEXT without .EXE or .BAT, so the find must use the one it is
+  // given to find pi.exe and refuse pi-acp.bat.
+  const beforePathext = process.env.PATHEXT;
+  process.env.PATHEXT = ".CMD";
+  t.after(() => {
+    if (beforePathext === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = beforePathext;
+  });
+  // Windows' own default.
+  const pathext = ".COM;.EXE;.BAT;.CMD";
+  const refused = await findAgents("C:\\npm", sys, pathext);
+  assert.equal(refused.pi?.program, true);
+  assert.equal(
+    refused.pi?.acp,
+    false,
+    "a .bat cannot start, so it is not there",
+  );
+  const pi = describe({ checkedAt: "now", done: false, found: refused }).find(
+    (a) => a.id === "pi",
+  );
+  assert.equal(pi?.state, "main_only");
+  assert.match(pi?.install ?? "", /^npm i -g pi-acp@/);
+
+  // npm's own launcher in its place is there.
+  delete files["C:\\npm\\pi-acp.bat"];
+  files["C:\\npm\\pi-acp.cmd"] = [
+    "@ECHO off",
+    "GOTO start",
+    ":find_dp0",
+    "SET dp0=%~dp0",
+    "EXIT /b",
+    ":start",
+    "SETLOCAL",
+    "CALL :find_dp0",
+    "",
+    'IF EXIST "%dp0%\\node.exe" (',
+    '  SET "_prog=%dp0%\\node.exe"',
+    ") ELSE (",
+    '  SET "_prog=node"',
+    ")",
+    "",
+    'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\node_modules\\pi-acp\\dist\\index.js" %*',
+    "",
+  ].join("\r\n");
+  assert.equal((await findAgents("C:\\npm", sys, pathext)).pi?.acp, true);
 });

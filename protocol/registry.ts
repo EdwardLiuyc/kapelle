@@ -13,6 +13,11 @@
  * its absence is the only marker of an unverified harness (#62 B5, one
  * mechanism, no second flag to drift out of sync). Every consumer must handle
  * it missing; `warningsFor` is where that conservative reading lives.
+ *
+ * **`launch.command` is a name, not a file.** `protocol/launch.ts` turns it
+ * into what to spawn. On Windows that is the `.exe`, or the target of npm's
+ * `.cmd` launcher, found on `PATH` with no shell; any other launcher needs
+ * `--cmd` (M13-3).
  */
 
 // pi-lens-ignore: no-unsafe-dictionary-unknown

@@ -640,6 +640,9 @@ pi-acp from its npm `package.json`, so no session starts.
   in the chat's setup list (`POST /harnesses/install`).
 - `not_installed`: anything else.
 
+On Windows a program is there only when kapelle can start it: a `.bat`, or a `.cmd` not
+in npm's `cmd-shim` format, counts as not there (M13-3).
+
 `warning` is set when the ACP program is not the build kapelle measured. The agent's own
 version is shown, never compared.
 
@@ -743,8 +746,9 @@ body.
 
 Installs the ACP program of each harness in `ids` (M9-3b). The body
 takes ids only, never a command: the daemon builds each command from its registry. It
-runs `npm i -g <package>@<measured version>` on the daemon's `PATH`, with no shell, one
-harness after the other, each with a 3-minute limit. kapelle never installs a harness's
+runs `npm i -g <package>@<measured version>` with no shell, one harness after the other,
+each with a 3-minute limit. On Windows it runs the npm bundled with the daemon's Node;
+elsewhere it runs the `npm` on the daemon's `PATH`. kapelle never installs a harness's
 own program.
 
 **Request:**

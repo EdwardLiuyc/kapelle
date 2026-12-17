@@ -25,20 +25,26 @@
  * no version warning follows it, and the list shows that same command. It
  * runs without a shell, one agent at a time, with a time limit. kapelle
  * never installs a main program (D6, as amended).
+ *
+ * **On Windows every program starts through `protocol/launch.ts`** (M13-3):
+ * the find, each `--version`, and npm. A find sees a `.cmd` launcher npm
+ * wrote, so pi-acp's `package.json` is the one above the launcher's target,
+ * not above the launcher. A launcher kapelle refuses counts as not found, so
+ * a run never meets an agent setup called ready. npm is the one bundled with
+ * the daemon's Node.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import {
-  accessSync,
-  constants,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
+import {
+  findOnPath,
+  type Launch,
+  resolveLaunch,
+  type Search,
+  type System,
+} from "../protocol/launch.ts";
 import { AGENTS, type EnvSpec, resolveEnv } from "../protocol/registry.ts";
 import { stateDir } from "./runtime.ts";
 
@@ -89,38 +95,44 @@ const VERSION_OUTPUT_LIMIT = 64 * 1024;
  *  Copilot CLI 1.0.91.`, `@agentclientprotocol/codex-acp 2.2.2`. */
 const VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]*[0-9A-Za-z])?/;
 
-/** The first executable file called `name` in `path`, as a shell finds it. */
-function onPath(name: string, path: string): string | undefined {
-  for (const dir of path.split(delimiter)) {
-    if (!dir) continue;
-    const file = join(dir, name);
-    try {
-      accessSync(file, constants.X_OK);
-      if (statSync(file).isFile()) return file;
-    } catch {
-      // Not here; the next folder.
-    }
-  }
-  return undefined;
-}
-
 /** What `file --version` says, or nothing. stdin is closed, so a program
  *  that ignores the flag reads its end and stops. A probe gets the
  *  environment its harness would get: no `KAPELLE_*`, and the entry's own
  *  `env` (claude drops its parent session's variables). The timeout or output limit
  *  kills its whole process group: a child can ignore SIGTERM, and one that
- *  leaves a descendant holding stdout open must not hold the find forever. */
-function versionOf(file: string, env?: EnvSpec): Promise<string | undefined> {
+ *  leaves a descendant holding stdout open must not hold the find forever.
+ *  A launcher kapelle cannot start has no version. */
+function versionOf(
+  file: string,
+  env: EnvSpec | undefined,
+  search: Search,
+  sys?: System,
+): Promise<string | undefined> {
   return new Promise((ok) => {
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let outputBytes = 0;
-    const child = spawn(file, ["--version"], {
-      env: resolveEnv(env),
+    const childEnv = resolveEnv(env);
+    let launch: Launch;
+    try {
+      launch = resolveLaunch(
+        file,
+        ["--version"],
+        launchEnv(search),
+        undefined,
+        sys,
+      );
+    } catch {
+      ok(undefined);
+      return;
+    }
+    const child = spawn(launch.file, launch.args, {
+      env: childEnv,
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
     const finish = () => {
       if (settled) return;
@@ -173,12 +185,22 @@ function versionOf(file: string, env?: EnvSpec): Promise<string | undefined> {
 }
 
 /** The `version` of the npm package `file` is in: the nearest
- *  `package.json` above the file a bin link points at. A broken one is
- *  the answer too, and gives none: the folder above is another package. */
-function packageVersion(file: string): string | undefined {
+ *  `package.json` above the file a bin link points at. On Windows `file` is
+ *  a launcher outside the package, so the search starts at its target. A
+ *  broken one is the answer too, and gives none: the folder above is another
+ *  package. */
+function packageVersion(
+  file: string,
+  search: Search,
+  sys?: System,
+): string | undefined {
   let dir: string;
   try {
-    dir = dirname(realpathSync(file));
+    dir = dirname(
+      realpathSync(
+        resolveLaunch(file, [], launchEnv(search), undefined, sys).target,
+      ),
+    );
   } catch {
     return undefined;
   }
@@ -205,8 +227,38 @@ function packageVersion(file: string): string | undefined {
   }
 }
 
-/** Looks for every registry agent on `path`, all at once. */
-export async function findAgents(path: string): Promise<Setup["found"]> {
+/** The environment a launch reads: only `PATH` and `PATHEXT`, from the
+ *  find's own search. */
+const launchEnv = (search: Search) => ({
+  PATH: search.path,
+  PATHEXT: search.pathext,
+});
+
+/** The file a run would start for `name`, or nothing. On Windows a
+ *  launcher kapelle refuses (a `.bat`, a `.cmd` not in npm's format) counts
+ *  as not there, so setup offers the install, which writes npm's own. */
+function startable(
+  name: string,
+  search: Search,
+  sys?: System,
+): string | undefined {
+  const file = findOnPath(name, search, sys);
+  if (file === undefined) return undefined;
+  try {
+    resolveLaunch(file, [], launchEnv(search), undefined, sys);
+    return file;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Looks for every registry agent on `path`, all at once. `sys` and
+ *  `pathext` are for a test, so it reads nothing of the machine it runs on. */
+export async function findAgents(
+  path: string,
+  sys?: System,
+  pathext = process.env.PATHEXT,
+): Promise<Setup["found"]> {
   const entries = Object.entries(AGENTS).flatMap(([id, a]) =>
     a.setup
       ? [{ id, command: a.launch.command, env: a.launch.env, ...a.setup }]
@@ -214,15 +266,17 @@ export async function findAgents(path: string): Promise<Setup["found"]> {
   );
   const found = await Promise.all(
     entries.map(async (e): Promise<[string, Found]> => {
-      const program = onPath(e.program, path);
-      const acp = e.command === e.program ? program : onPath(e.command, path);
+      const search = { path, pathext };
+      const program = startable(e.program, search, sys);
+      const acp =
+        e.command === e.program ? program : startable(e.command, search, sys);
       const [version, acpVersion] = await Promise.all([
-        program ? versionOf(program, e.env) : undefined,
+        program ? versionOf(program, e.env, search, sys) : undefined,
         !acp || acp === program
           ? undefined
           : e.versionFromPackage
-            ? packageVersion(acp)
-            : versionOf(acp, e.env),
+            ? packageVersion(acp, search, sys)
+            : versionOf(acp, e.env, search, sys),
       ]);
       return [
         e.id,
@@ -330,10 +384,11 @@ export function installArgs(id: string): string[] | undefined {
 /** `args` as the person would type them. */
 export const installCommand = (args: string[]) => `npm ${args.join(" ")}`;
 
-/** Runs `npm args` on the daemon's `PATH`, with no shell and no
- *  `KAPELLE_*` variable, and passes its output on as it comes. Answers why
- *  it failed, or nothing when npm exits 0. The time limit kills its whole
- *  process group, as the version probe does. */
+/** Runs `npm args` on the daemon's `PATH` (on Windows, the npm bundled with
+ *  the daemon's Node), with no shell and no `KAPELLE_*` variable, and passes
+ *  its output on as it comes. Answers why it failed, or nothing when npm
+ *  exits 0. The time limit kills its whole process group, as the version
+ *  probe does. */
 export function runNpm(
   args: string[],
   out: (text: string) => void,
@@ -342,10 +397,19 @@ export function runNpm(
   return new Promise((ok) => {
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
-    const child = spawn("npm", args, {
-      env: resolveEnv(undefined),
+    const env = resolveEnv(undefined);
+    let npm: Launch;
+    try {
+      npm = resolveLaunch("npm", args, env);
+    } catch (err) {
+      ok((err as Error).message);
+      return;
+    }
+    const child = spawn(npm.file, npm.args, {
+      env,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
     npmRunning.add(child);
     // The first answer wins. Close the pipes too: a descendant can hold them

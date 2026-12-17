@@ -27,6 +27,7 @@ import {
   type OutgoingMessage,
   parseJsonRpcLine,
 } from "./json-rpc.ts";
+import { type Launch, resolveLaunch } from "./launch.ts";
 import { guardPathOnDisk } from "./path-guard.ts";
 import { answerScope, type PolicyAnswer, pickOption } from "./permission.ts";
 import type {
@@ -412,12 +413,32 @@ export class AcpAgent {
   // ---------- lifecycle ----------
 
   async start(): Promise<InitializeResponse> {
+    // On Windows a launcher kapelle cannot start fails here, as a spawn
+    // failure: no process, so no stderr, and the log gets the reason.
+    let launch: Launch;
+    try {
+      launch = resolveLaunch(this.command, this.args, this.env, this.cwd);
+    } catch (err) {
+      const message = `failed to spawn "${this.command}": ${(err as Error).message}`;
+      this.#stderr.push(message);
+      if (this.stderrLog !== null) {
+        await writeFile(this.stderrLog, `${message}\n`, { flag: "ax" }).catch(
+          (e: Error) => {
+            process.stderr.write(
+              `[${this.name}] stderr log ${this.stderrLog}: ${e.message}\n`,
+            );
+          },
+        );
+      }
+      throw new SpawnError(message);
+    }
     // `stdio: "pipe"` is the string form of ["pipe", "pipe", "pipe"] and gives
     // us non-null stdin/stdout/stderr in the type.
-    const proc = spawn(this.command, this.args, {
+    const proc = spawn(launch.file, launch.args, {
       cwd: this.cwd,
       env: this.env,
       stdio: "pipe",
+      windowsHide: true,
     });
     this.#proc = proc;
     this.#exited = new Promise((ok) => proc.once("close", () => ok()));
