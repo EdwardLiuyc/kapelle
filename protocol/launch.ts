@@ -28,8 +28,8 @@
  * A name found nowhere goes on unchanged, so its spawn fails with `ENOENT`,
  * as on Linux.
  *
- * The rules read the system only through `System`, so a test on any system
- * runs the Windows branch with a fake one (D15).
+ * The Windows rules read the system only through `System`, so a test on any
+ * system runs them with a fake one (D15).
  */
 
 import { accessSync, constants, readFileSync, statSync } from "node:fs";

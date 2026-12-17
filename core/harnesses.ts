@@ -364,9 +364,10 @@ export function installArgs(id: string): string[] | undefined {
 export const installCommand = (args: string[]) => `npm ${args.join(" ")}`;
 
 /** Runs `npm args` on the daemon's `PATH` (on Windows, the npm bundled with
- *  the daemon's Node), with no shell and no `KAPELLE_*` variable, and passes its output on as it comes. Answers why
- *  it failed, or nothing when npm exits 0. The time limit kills its whole
- *  process group, as the version probe does. */
+ *  the daemon's Node), with no shell and no `KAPELLE_*` variable, and passes
+ *  its output on as it comes. Answers why it failed, or nothing when npm
+ *  exits 0. The time limit kills its whole process group, as the version
+ *  probe does. */
 export function runNpm(
   args: string[],
   out: (text: string) => void,
