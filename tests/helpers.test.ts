@@ -182,6 +182,31 @@ test(
   },
 );
 
+test(
+  "stopProcess decides a SIGKILL EPERM result by liveness (M13-5)",
+  sigterm,
+  async (t) => {
+    // Move the clock past the 5 s SIGTERM grace instead of sleeping.
+    let clock = 0;
+    t.mock.method(Date, "now", () => (clock += 10_000));
+    let killed = false;
+    t.mock.method(process, "kill", (_pid: number, signal?: string | number) => {
+      if (signal === "SIGKILL") {
+        killed = true;
+        throw Object.assign(new Error("operation not permitted"), {
+          code: "EPERM",
+        });
+      }
+      if (signal === 0 && killed) {
+        throw Object.assign(new Error("no such process"), { code: "ESRCH" });
+      }
+      return true;
+    });
+    await stopProcess(4242);
+    assert.equal(killed, true, "the SIGKILL guard was reached");
+  },
+);
+
 test("a failed removal throws on Unix and waits for the exit on Windows (#625 review)", async () => {
   // rm refuses a NUL byte in a path on every system, for any user.
   const bad = join(tmpdir(), "kapelle-no\0such");
