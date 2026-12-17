@@ -354,6 +354,8 @@ export function childEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
 }
 
 const STOP_GRACE_MS = 5_000;
+/** The old `gone()` budget, kept for the test helper. Product `killTree`
+ *  waits 5 s for the pid; the two budgets are not interchangeable. */
 const GONE_GRACE_MS = 10_000;
 const GONE_POLL_MS = 50;
 const STDIO_DRAIN_MS = 250;
@@ -430,7 +432,8 @@ export async function stopProcess(pid: number): Promise<void> {
   try {
     process.kill(pid, "SIGTERM");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") return;
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ESRCH" || code === "EPERM") return;
     throw err;
   }
 
@@ -442,7 +445,8 @@ export async function stopProcess(pid: number): Promise<void> {
     try {
       process.kill(pid, "SIGKILL");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== "ESRCH" && code !== "EPERM") throw err;
     }
   }
   if (!(await gone(pid))) {

@@ -169,6 +169,19 @@ test("gone waits while process.kill reports EPERM (M13-5)", async (t) => {
   assert.equal(calls, 3, "EPERM is alive, so gone polls until it is gone");
 });
 
+test(
+  "stopProcess treats EPERM from SIGTERM as already stopped (M13-5)",
+  sigterm,
+  async (t) => {
+    t.mock.method(process, "kill", () => {
+      throw Object.assign(new Error("operation not permitted"), {
+        code: "EPERM",
+      });
+    });
+    await stopProcess(4242);
+  },
+);
+
 test("a failed removal throws on Unix and waits for the exit on Windows (#625 review)", async () => {
   // rm refuses a NUL byte in a path on every system, for any user.
   const bad = join(tmpdir(), "kapelle-no\0such");

@@ -41,7 +41,12 @@ export interface ProcessSystem {
   wait(ms: number): Promise<void>;
 }
 
-const TASKKILL_WAIT_MS = 5_000;
+/** How long `taskkill` may run before it is killed. */
+const TASKKILL_SPAWN_TIMEOUT_MS = 5_000;
+/** How long to wait for the pid after `taskkill`. The test helper
+ *  `taskkillTree` keeps its older 10 s `gone()` budget; the two are not
+ *  interchangeable. */
+const PID_GONE_GRACE_MS = 5_000;
 const TASKKILL_POLL_MS = 50;
 
 /** Runs `taskkill` for one pid. `spawnTaskkill` and `timeoutMs` are for a
@@ -49,7 +54,7 @@ const TASKKILL_POLL_MS = 50;
 export function runTaskkill(
   pid: number,
   spawnTaskkill: typeof spawn = spawn,
-  timeoutMs = TASKKILL_WAIT_MS,
+  timeoutMs = TASKKILL_SPAWN_TIMEOUT_MS,
 ): Promise<{
   status: number | null;
   stderr: string;
@@ -107,7 +112,7 @@ const SYSTEM: ProcessSystem = {
 
 async function waitGone(pid: number, sys: ProcessSystem): Promise<boolean> {
   if (!sys.alive(pid)) return true;
-  for (let waited = 0; waited < TASKKILL_WAIT_MS; waited += TASKKILL_POLL_MS) {
+  for (let waited = 0; waited < PID_GONE_GRACE_MS; waited += TASKKILL_POLL_MS) {
     await sys.wait(TASKKILL_POLL_MS);
     if (!sys.alive(pid)) return true;
   }
