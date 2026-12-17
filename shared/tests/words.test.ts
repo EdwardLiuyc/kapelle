@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { words } from "../words.ts";
+
+test("words keeps quoted groups and treats a backslash as a character", () => {
+  assert.deepEqual(
+    words(
+      String.raw`node "C:\Program Files\demo agent\x.mjs" 'two words' C:\temp\y.mjs`,
+    ),
+    [
+      "node",
+      String.raw`C:\Program Files\demo agent\x.mjs`,
+      "two words",
+      String.raw`C:\temp\y.mjs`,
+    ],
+  );
+});

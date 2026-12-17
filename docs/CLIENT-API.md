@@ -1456,6 +1456,9 @@ empty.
 An agent takes:
 
 - `agent` (a harness name) or `cmd` (a command line). One of them is required.
+  `cmd` splits into words; `"..."` and `'...'` keep a word together, and a
+  backslash is an ordinary character, so a Windows path stays as typed. The
+  same rule applies to `--cmd`, a run file's `cmd` and `kapelle demo`.
 - `name`: optional. It must match `^[A-Za-z0-9_-]{1,32}$`. The default is the harness
   name. When that name does not match, give a `name`.
 - `role`: optional. One of `orchestrator`, `developer`, `tester`, `architect` or

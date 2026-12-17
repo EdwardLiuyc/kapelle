@@ -51,6 +51,7 @@
  */
 
 import { parseArgs } from "node:util";
+import { words } from "../shared/words.ts";
 import { CONFIG_APPLIES, type ConfigPatch } from "./config.ts";
 import type {
   ArchivedChat,
@@ -332,12 +333,6 @@ export function loopCommand(o: {
     },
   };
 }
-
-/** Words, with `"…"` or `'…'` keeping spaces: `--cmd "node x.mjs"`. */
-const words = (s: string) =>
-  [...s.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(
-    (m) => m[1] ?? m[2] ?? m[3] ?? "",
-  );
 
 /** Options and positionals, or the reason they do not parse. */
 function options(

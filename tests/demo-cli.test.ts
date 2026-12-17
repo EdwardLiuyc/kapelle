@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
   access,
+  cp,
   lstat,
   mkdir,
   readdir,
@@ -20,9 +21,9 @@ import {
   realpath,
   symlink,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { createInterface } from "node:readline";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import type { RoomDto, RoomListEntry } from "../client/contract.ts";
 import {
   daemonApi as api,
@@ -36,6 +37,25 @@ import {
   unixOnly,
 } from "../integration/helpers.ts";
 import { AGENTS } from "../protocol/registry.ts";
+
+/** A copy of this checkout whose path has a space, for demo's agent path. */
+async function repoInFolderWithSpace(t: TestContext): Promise<string> {
+  const holder = await realpath(await tempDir(t));
+  const copy = join(holder, "kapelle with space");
+  await cp(REPO, copy, {
+    recursive: true,
+    filter: (source) => {
+      const rel = relative(REPO, source);
+      return rel !== ".git" && rel !== "node_modules";
+    },
+  });
+  await symlink(
+    join(REPO, "node_modules"),
+    join(copy, "node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  return copy;
+}
 
 /** Wait until the demo room is open, or fail with why its process stopped. */
 async function openDemo(c: ReturnType<typeof spawnCli>): Promise<void> {
@@ -118,6 +138,31 @@ test("kapelle demo: a reply, one question, the write and its diff; a second run 
 
   // The setup list and --agent read the registry, which never names it.
   assert.ok(!Object.keys(AGENTS).some((id) => id.includes("demo")));
+});
+
+test("kapelle demo starts from a folder with a space by quoting the agent path", {
+  timeout: 90_000,
+}, async (t) => {
+  const runtime = await realpath(await tempDir(t));
+  const d = await bootDaemon(t, runtime);
+  const copy = await repoInFolderWithSpace(t);
+  const env = {
+    XDG_RUNTIME_DIR: runtime,
+    XDG_STATE_HOME: runtime,
+    XDG_CONFIG_HOME: join(runtime, "config-home"),
+  };
+  const c = spawnCli(t, ["demo"], join(copy, "cli.ts"), env, copy);
+  await openDemo(c);
+  c.child.stdin.write("hello\n");
+  await c.waitFor('You said: "hello"');
+  const asked = await pendingOne(d);
+  await api(d, "POST", `/permissions/${asked.id}`, { allow: false });
+  await c.waitFor("Nothing changed");
+  c.child.stdin.write("/leave\n");
+  const r = await c.done;
+  assert.equal(r.code, 0, r.stderr);
+  const rooms = (await listRooms<RoomListEntry>(d)).body;
+  assert.equal(rooms.length, 1, JSON.stringify(rooms));
 });
 
 test("kapelle demo cleans a removed participant's dirty checkout before the next run", {
