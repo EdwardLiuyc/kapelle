@@ -798,18 +798,23 @@ export class AcpAgent {
     const proc = this.#proc;
     if (!proc || this.#closed) return this.#exited;
     if (this.#stopPromise) return this.#stopPromise;
-    this.#stopPromise = new Promise<void>((ok, fail) => {
+    this.#stopPromise = new Promise<void>((ok) => {
       let killing: Promise<void> | null = null;
       proc.stdin.end();
       this.#killTimer = setTimeout(() => {
         const pid = proc.pid;
         if (pid === undefined) return;
-        killing = killTree(pid);
-        void killing.catch(fail);
+        // stop() never rejects: callers await it in `finally` or drop it.
+        // `close` still decides when it is done; the failure goes to stderr.
+        killing = killTree(pid).catch((err: Error) => {
+          const message = `failed to stop "${this.command}": ${err.message}`;
+          this.#stderr.push(message);
+          this.#stderrFile?.write(`${message}\n`);
+        });
       }, this.stopGraceMs);
       proc.once("close", () => {
         // A kill already in flight settles before stop() reports done.
-        if (killing) void killing.then(() => ok(), fail);
+        if (killing) void killing.then(ok);
         else ok();
       });
     });

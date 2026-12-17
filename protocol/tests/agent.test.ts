@@ -16,6 +16,7 @@
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1299,6 +1300,42 @@ test("stop() settles once the harness is killed, though a leaked grandchild hold
     "stop() resolved though the grandchild holds the pipes",
   );
   await started;
+});
+
+test("stop() still settles on close when killTree fails (M13-5)", () => {
+  // Only Windows' killTree can fail, so a child process mocks it here.
+  const script = `
+    import { mock } from "node:test";
+    mock.module(${JSON.stringify(new URL("../process.ts", import.meta.url).href)}, {
+      exports: {
+        killTree: async (pid) => {
+          process.kill(pid, "SIGKILL");
+          throw new Error("taskkill failed");
+        },
+      },
+    });
+    const { AcpAgent } = await import(${JSON.stringify(new URL("../agent.ts", import.meta.url).href)});
+    const agent = new AcpAgent({
+      command: process.execPath,
+      args: ["-e", "process.stdin.resume(); setInterval(() => {}, 1000);"],
+      stopGraceMs: 50,
+    });
+    const started = agent.start().catch(() => {});
+    await agent.stop();
+    await started;
+  `;
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--experimental-test-module-mocks",
+      "--no-warnings",
+      "--input-type=module",
+      "-e",
+      script,
+    ],
+    { encoding: "utf8", timeout: 20_000 },
+  );
+  assert.equal(r.status, 0, r.stderr);
 });
 
 // --- #62 B1 · per-request timeout --------------------------------------------

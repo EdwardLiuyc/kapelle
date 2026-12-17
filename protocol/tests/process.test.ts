@@ -56,6 +56,12 @@ test("Windows killTree does not fail on an exit code alone when the pid is gone"
   );
 });
 
+test("Windows killTree waits for a pid that is still ending after taskkill", async () => {
+  let checks = 0;
+  await killTree(4242, system({ alive: () => ++checks < 3 }));
+  assert.equal(checks, 3, "it polled until the pid was gone");
+});
+
 test("Unix killTree kills the group, then the pid when it is not a group leader", async () => {
   const calls: [number, NodeJS.Signals][] = [];
   await killTree(
