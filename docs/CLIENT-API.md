@@ -1456,12 +1456,12 @@ empty.
 An agent takes:
 
 - `agent` (a harness name) or `cmd` (a command line). One of them is required.
-  `cmd` splits into words; a quote that starts a word groups up to its
-  matching partner, while an unbalanced or mid-word quote is literal. A
-  backslash is an ordinary character, so a Windows path stays as typed. The
-  same rule applies to `--cmd`, a run file's `cmd` and `kapelle demo`. A
-  client that splits a typed line first, such as the chat's `/add --cmd`,
-  must nest the quotes so the daemon still sees the command path quoted:
+  `cmd` splits into words; a quoted run (`"..."` or `'...'`) is its own
+  word, while an unbalanced or mid-word quote is literal. A backslash is an
+  ordinary character, so a Windows path stays as typed. The same rule
+  applies to `--cmd`, a run file's `cmd` and `kapelle demo`. A client that
+  splits a typed line first, such as the chat's `/add --cmd`, must nest the
+  quotes so the daemon still sees the command path quoted:
   `/add --cmd "'C:\Program Files\nodejs\node.exe'"`.
 - `name`: optional. It must match `^[A-Za-z0-9_-]{1,32}$`. The default is the harness
   name. When that name does not match, give a `name`.
