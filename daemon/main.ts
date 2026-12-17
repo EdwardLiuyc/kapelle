@@ -376,8 +376,11 @@ export async function main(): Promise<void> {
         mode: 0o600,
       },
     );
-    renameSync(tmp, file);
+    // Closed first: when `claim` replaced an old record, `fd` is open under
+    // this very name, and Windows refuses to rename over an open file
+    // (`EPERM`). It is not a lock, so closing it changes nothing elsewhere.
     closeSync(fd);
+    renameSync(tmp, file);
     published = { port: bound, token };
     recordWatch = setInterval(() => {
       const current = readDaemonRecord(file);
