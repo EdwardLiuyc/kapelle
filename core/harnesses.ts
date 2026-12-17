@@ -37,7 +37,8 @@
  * timeout and `stopNpmInstalls()` await `killTree` (`protocol/process.ts`).
  * On Windows that runs `taskkill /T /F`, which finds a child only while the
  * first pid exists; a child the parent left behind is outside its reach.
- * The timeout and output caps still let callers settle.
+ * The timeout and output caps still let callers settle, though awaiting
+ * `killTree` can add up to its Windows worst case of about 10 s.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -85,13 +86,15 @@ export interface AgentSetup {
 }
 
 /** How long one `npm i -g` may take. Under undici's 300 s body timeout, so
- *  the chat's reply stream is not cut while npm is quiet. */
+ *  the chat's reply stream is not cut while npm is quiet. Awaiting `killTree`
+ *  can add its Windows worst case of about 10 s before `runNpm` settles. */
 const INSTALL_TIMEOUT_MS = 180_000;
 
 /** The npm processes the daemon still runs, so a shutdown can stop them. */
 const npmRunning = new Set<ChildProcess>();
 
-/** How long one `--version` may take. */
+/** How long one `--version` may take. Awaiting `killTree` can add its Windows
+ *  worst case of about 10 s before the probe settles. */
 const VERSION_TIMEOUT_MS = 5000;
 
 /** The most stdout+stderr a version probe may collect. Ordinary version

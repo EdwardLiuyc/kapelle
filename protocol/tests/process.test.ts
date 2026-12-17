@@ -81,6 +81,57 @@ test("runTaskkill kills a taskkill that does not exit and reports the timeout (M
   assert.match(result.error?.message ?? "", /did not exit within 20 ms/);
 });
 
+test("runTaskkill collects stderr from the taskkill child (M13-5)", async () => {
+  let data: ((text: string) => void) | undefined;
+  let close: ((status: number | null) => void) | undefined;
+  const spawnTaskkill = (() => ({
+    stderr: {
+      setEncoding() {},
+      on(event: string, listener: (text: string) => void) {
+        if (event === "data") data = listener;
+        return this;
+      },
+    },
+    once(event: string, listener: (value: unknown) => void) {
+      if (event === "close")
+        close = listener as (status: number | null) => void;
+      return this;
+    },
+    kill() {
+      return true;
+    },
+  })) as unknown as typeof spawn;
+
+  const resultPromise = runTaskkill(4242, spawnTaskkill, 100);
+  data?.("Access is denied.\n");
+  close?.(255);
+
+  const result = await resultPromise;
+  assert.equal(result.status, 255);
+  assert.equal(result.stderr, "Access is denied.");
+});
+
+test("runTaskkill reports a spawn error from the taskkill child (M13-5)", async () => {
+  let fail: ((err: Error) => void) | undefined;
+  const spawnTaskkill = (() => ({
+    stderr: null,
+    once(event: string, listener: (value: unknown) => void) {
+      if (event === "error") fail = listener as (err: Error) => void;
+      return this;
+    },
+    kill() {
+      return true;
+    },
+  })) as unknown as typeof spawn;
+
+  const resultPromise = runTaskkill(4242, spawnTaskkill, 100);
+  fail?.(Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" }));
+
+  const result = await resultPromise;
+  assert.equal(result.status, null);
+  assert.match(result.error?.message ?? "", /spawn ENOENT/);
+});
+
 test("Windows killTree treats 255 as done when the pid is gone", async () => {
   let called = 0;
   await killTree(

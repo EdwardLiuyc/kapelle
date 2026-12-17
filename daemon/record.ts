@@ -18,6 +18,8 @@ import {
   writeSync,
 } from "node:fs";
 
+import { isAlive } from "../shared/process.ts";
+
 /** A private sidecar that ties `daemon.json`'s pid to this process start. */
 function identityPath(file: string): string {
   return `${file}.identity`;
@@ -150,16 +152,6 @@ function publish(file: string, fd: number, startedAt: string | null): number {
   return fd;
 }
 
-/** Is `pid` a live process? `EPERM` means it is, and is someone else's. */
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 /**
  * Creates `file` holding this pid, or throws `EEXIST`.
  *
@@ -235,7 +227,7 @@ export function claim(file: string, startedAt: string | null): number {
       typeof holder.pid === "number" &&
       Number.isInteger(holder.pid) &&
       holder.pid > 0 &&
-      alive(holder.pid)
+      isAlive(holder.pid)
     ) {
       throw new Error(
         `a daemon is already running: pid ${holder.pid}, port ${holder.port} ` +

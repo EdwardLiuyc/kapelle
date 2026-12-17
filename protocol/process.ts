@@ -21,10 +21,12 @@
  *
  * **`taskkill` itself is bounded.** If it does not exit within the wait, it
  * is killed and reported as an error, so a stuck `taskkill` cannot wedge a
- * caller that is waiting for the pid to go.
+ * caller that is waiting for the pid to go. The whole Windows stop can take
+ * up to 10 s: 5 s for a stuck `taskkill`, then 5 s for the pid to disappear.
  */
 
 import { spawn } from "node:child_process";
+import { isAlive } from "../shared/process.ts";
 
 /** What `killTree` reads of the system. A test passes a fake one. */
 export interface ProcessSystem {
@@ -41,15 +43,6 @@ export interface ProcessSystem {
 
 const TASKKILL_WAIT_MS = 5_000;
 const TASKKILL_POLL_MS = 50;
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
 
 /** Runs `taskkill` for one pid. `spawnTaskkill` and `timeoutMs` are for a
  *  test that proves the command and the timeout without Windows. */
@@ -105,7 +98,7 @@ export function runTaskkill(
 const SYSTEM: ProcessSystem = {
   win32: process.platform === "win32",
   taskkill: runTaskkill,
-  alive,
+  alive: isAlive,
   kill: (pid, signal) => {
     process.kill(pid, signal);
   },

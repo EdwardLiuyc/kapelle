@@ -1,12 +1,13 @@
 /**
- * A process's identity (D13): one copy for every layer.
+ * A process's identity and liveness (D13): one copy for every layer.
  *
  * A bare pid can be reused, so a record that names a process also keeps its
  * start time. The daemon's sweep (`core/sweep.ts`), its harness record
  * (`daemon/children.ts`) and the client's daemon lifecycle
  * (`client/lifecycle.ts`) all compare it. Each read must match the other
  * readers byte for byte, or a live process reads as stale; that is why there
- * is one copy.
+ * is one copy. Liveness has the same rule: `EPERM` means the process exists
+ * but is not ours, so every caller must read it as alive.
  *
  * Like every file in `shared/`, this one imports only `shared/` and Node's
  * built-in modules, never another folder of the repo.
@@ -16,6 +17,16 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
+
+/** Is `pid` a live process? `EPERM` means it exists but is not ours. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 /**
  * A process's start time, as `ps` prints it — `null` when it cannot be read

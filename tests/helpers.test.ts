@@ -58,7 +58,7 @@ test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", ()
   assert.equal(unixOnly("a FIFO", "darwin"), false);
 });
 
-test("the Windows stop runs taskkill /T /F and decides by liveness, not exit code (M13 D15, M13-5)", () => {
+test("the Windows stop runs taskkill /T /F and decides by liveness, not exit code (M13 D15, M13-5)", async () => {
   const calls: {
     command: string;
     args: string[];
@@ -76,35 +76,42 @@ test("the Windows stop runs taskkill /T /F and decides by liveness, not exit cod
     };
   const gone = () => false;
   const live = () => true;
+  const noWait = async () => {};
 
-  assert.equal(taskkillTree(4242, fake(0), gone), 0);
+  assert.equal(await taskkillTree(4242, fake(0), gone), 0);
   assert.equal(
-    taskkillTree(4242, fake(128), gone),
+    await taskkillTree(4242, fake(128), gone),
     128,
     "not found is already gone",
   );
   assert.equal(
-    taskkillTree(4242, fake(255, "no running instance"), gone),
+    await taskkillTree(4242, fake(255, "no running instance"), gone),
     255,
     "255 with the pid gone is done",
   );
   assert.equal(
-    taskkillTree(4242, fake(1, "access denied"), gone),
+    await taskkillTree(4242, fake(1, "access denied"), gone),
     1,
     "the exit code alone does not fail a stop",
   );
   // 255 and 1 still fail when the process survived taskkill.
-  assert.throws(
-    () => taskkillTree(4242, fake(255, "access denied"), live),
+  await assert.rejects(
+    taskkillTree(4242, fake(255, "access denied"), live, noWait, 100),
     /taskkill 4242 exited 255: access denied/,
   );
-  assert.throws(
-    () => taskkillTree(4242, fake(1, "access denied"), live),
+  await assert.rejects(
+    taskkillTree(4242, fake(1, "access denied"), live, noWait, 100),
     /taskkill 4242 exited 1: access denied/,
   );
   // A taskkill that cannot start names its cause, not "null" (#625 review).
-  assert.throws(
-    () => taskkillTree(4242, fake(null, null, new Error("spawn ENOENT")), live),
+  await assert.rejects(
+    taskkillTree(
+      4242,
+      fake(null, null, new Error("spawn ENOENT")),
+      live,
+      noWait,
+      100,
+    ),
     /taskkill 4242 exited null: spawn ENOENT$/,
   );
   // Exact options: no `shell` key at all.
@@ -115,19 +122,37 @@ test("the Windows stop runs taskkill /T /F and decides by liveness, not exit cod
   });
 });
 
-test("alive and taskkillTree treat EPERM as still alive (M13-5)", (t) => {
+test("taskkillTree waits for the pid to finish exiting before throwing (M13-5)", async () => {
+  let checks = 0;
+  const status = await taskkillTree(
+    4242,
+    () => ({ status: 0, stderr: "" }),
+    () => ++checks < 3,
+    async () => {},
+    100,
+  );
+  assert.equal(status, 0);
+  assert.equal(checks, 3, "the liveness check is retried through the grace");
+});
+
+test("alive and taskkillTree treat EPERM as still alive (M13-5)", async (t) => {
   t.mock.method(process, "kill", () => {
     throw Object.assign(new Error("operation not permitted"), {
       code: "EPERM",
     });
   });
   assert.equal(alive(4242), true);
-  assert.throws(
-    () =>
-      taskkillTree(4242, () => ({
+  await assert.rejects(
+    taskkillTree(
+      4242,
+      () => ({
         status: 255,
         stderr: "Access is denied.",
-      })),
+      }),
+      alive,
+      async () => {},
+      100,
+    ),
     /taskkill 4242 exited 255: Access is denied\./,
   );
 });

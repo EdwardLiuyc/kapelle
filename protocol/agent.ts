@@ -381,7 +381,9 @@ export class AcpAgent {
   #stderr: string[] = [];
   #stderrFile: WriteStream | null = null;
   #killTimer: NodeJS.Timeout | null = null;
-  /** The one promise `stop()` returns; repeated calls share it. */
+  /** The one promise `stop()` returns; repeated calls share it. After a failed
+   *  `killTree` it has already resolved, so a later `stop()` does not retry;
+   *  the failure is in stderr. */
   #stopPromise: Promise<void> | null = null;
   /** Closes our stdio ends once the process is gone but a pipe-holder lives. */
   #drainTimer: NodeJS.Timeout | null = null;

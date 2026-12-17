@@ -21,7 +21,7 @@ import {
   unixOnly,
 } from "../../integration/helpers.ts";
 import { AcpAgent, SpawnError } from "../../protocol/agent.ts";
-import type { System } from "../../protocol/launch.ts";
+import { resolveLaunch, type System } from "../../protocol/launch.ts";
 import { AGENTS } from "../../protocol/registry.ts";
 import {
   describe,
@@ -706,6 +706,7 @@ test("Windows: stop kills a launcher-started harness and its child after the 5 s
   await writeFile(
     join(pkg, "hold.mjs"),
     [
+      "#!/usr/bin/env node",
       'import { spawn } from "node:child_process";',
       'import { writeFileSync } from "node:fs";',
       "const child = spawn(",
@@ -749,14 +750,30 @@ test("Windows: stop kills a launcher-started harness and its child after the 5 s
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"),
   );
+  const launch = resolveLaunch(
+    "pi-acp",
+    [pidFile],
+    { ...env, PATH: prefix },
+    root,
+  );
+  assert.equal(launch.file, process.execPath);
+  assert.deepEqual(launch.args, [
+    join(prefix, "node_modules", "pi-acp", "hold.mjs"),
+    pidFile,
+  ]);
+  const stderrLog = join(root, "agent.log");
   const agent = new AcpAgent({
     command: "pi-acp",
     args: [pidFile],
     cwd: root,
     env: { ...env, PATH: prefix },
+    stderrLog,
   });
   t.after(() => agent.stop());
-  const started = agent.start().catch(() => {});
+  let startError: Error | undefined;
+  const started = agent.start().catch((err: Error) => {
+    startError = err;
+  });
 
   const readPids = async () =>
     (await readFile(pidFile, "utf8").catch(() => ""))
@@ -767,14 +784,18 @@ test("Windows: stop kills a launcher-started harness and its child after the 5 s
   let pids: number[] = [];
   for (const until = Date.now() + 10_000; pids.length < 2; ) {
     pids = await readPids();
-    if (pids.length === 2 || Date.now() >= until) break;
+    if (pids.length === 2 || startError || Date.now() >= until) break;
     await delay(50);
   }
-  assert.equal(
-    pids.length,
-    2,
-    "the launcher started the harness and its child",
-  );
+  if (pids.length !== 2) {
+    const log = await readFile(stderrLog, "utf8").catch(
+      () => "(no stderr log)",
+    );
+    assert.fail(
+      "the launcher started the harness and its child; " +
+        `start: ${startError?.message ?? "still pending"}; log: ${log}`,
+    );
+  }
   for (const pid of pids) assert.equal(alive(pid), true, "both started");
   t.after(async () => {
     for (const pid of pids) {
