@@ -649,7 +649,7 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
   assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
 });
 
-test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", async () => {
+test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", async (t) => {
   const files: Record<string, string> = {
     "C:\\npm\\pi.exe": "",
     "C:\\npm\\pi-acp.bat": "@echo off\r\n",
@@ -660,7 +660,15 @@ test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", a
     isFile: (file) => Object.hasOwn(files, file),
     readText: (file) => files[file],
   };
-  // Windows' own default, so the machine's `PATHEXT` cannot hide the `.bat`.
+  // A machine PATHEXT without .EXE or .BAT, so the find must use the one it is
+  // given to find pi.exe and refuse pi-acp.bat.
+  const beforePathext = process.env.PATHEXT;
+  process.env.PATHEXT = ".CMD";
+  t.after(() => {
+    if (beforePathext === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = beforePathext;
+  });
+  // Windows' own default.
   const pathext = ".COM;.EXE;.BAT;.CMD";
   const refused = await findAgents("C:\\npm", sys, pathext);
   assert.equal(refused.pi?.program, true);
