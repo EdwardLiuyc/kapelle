@@ -622,6 +622,44 @@ test("stopDaemon leaves a live pid with no answering daemon alone", async (t) =>
   await assert.rejects(readFile(opts.file), "the stale record is gone");
 });
 
+test("stopDaemon stops a pid whose identity pipe answers", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  await writeFile(opts.file, JSON.stringify({ pid, port: 1, token: "pipe" }), {
+    mode: 0o600,
+  });
+  await writeFile(
+    `${opts.file}.identity`,
+    JSON.stringify({ pid, pipe: await testPipe(t, true) }),
+    { mode: 0o600 },
+  );
+
+  assert.equal(await stopDaemon(opts.file, 5_000), pid);
+  assert.equal(alive(pid), false);
+  await assert.rejects(readFile(opts.file), "the record is gone");
+});
+
+test("stopDaemon leaves a live pid whose identity pipe is gone alone", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  await writeFile(opts.file, JSON.stringify({ pid, port: 1, token: "gone" }), {
+    mode: 0o600,
+  });
+  await writeFile(
+    `${opts.file}.identity`,
+    JSON.stringify({ pid, pipe: await testPipe(t, false) }),
+    { mode: 0o600 },
+  );
+
+  assert.equal(await stopDaemon(opts.file, 5_000), undefined);
+  assert.equal(alive(pid), true, "the stranger was not signalled");
+  await assert.rejects(readFile(opts.file), "the stale record is gone");
+});
+
 test("stopDaemon does not trust a foreign answer on the recorded port", async (t) => {
   // A 401 is another daemon's token; a non-JSON 200 is another server. Neither
   // proves the recorded pid is the daemon, so neither may be signalled.
