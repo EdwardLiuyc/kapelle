@@ -660,7 +660,9 @@ test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", a
     isFile: (file) => Object.hasOwn(files, file),
     readText: (file) => files[file],
   };
-  const refused = await findAgents("C:\\npm", sys);
+  // Windows' own default, so the machine's `PATHEXT` cannot hide the `.bat`.
+  const pathext = ".COM;.EXE;.BAT;.CMD";
+  const refused = await findAgents("C:\\npm", sys, pathext);
   assert.equal(refused.pi?.program, true);
   assert.equal(
     refused.pi?.acp,
@@ -694,5 +696,5 @@ test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", a
     'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\node_modules\\pi-acp\\dist\\index.js" %*',
     "",
   ].join("\r\n");
-  assert.equal((await findAgents("C:\\npm", sys)).pi?.acp, true);
+  assert.equal((await findAgents("C:\\npm", sys, pathext)).pi?.acp, true);
 });

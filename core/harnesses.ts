@@ -104,7 +104,8 @@ const VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]*[0-9A-Za-z])?/;
  *  A launcher kapelle cannot start has no version. */
 function versionOf(
   file: string,
-  env?: EnvSpec,
+  env: EnvSpec | undefined,
+  search: Search,
   sys?: System,
 ): Promise<string | undefined> {
   return new Promise((ok) => {
@@ -116,7 +117,13 @@ function versionOf(
     const childEnv = resolveEnv(env);
     let launch: Launch;
     try {
-      launch = resolveLaunch(file, ["--version"], childEnv, undefined, sys);
+      launch = resolveLaunch(
+        file,
+        ["--version"],
+        launchEnv(search),
+        undefined,
+        sys,
+      );
     } catch {
       ok(undefined);
       return;
@@ -182,11 +189,17 @@ function versionOf(
  *  a launcher outside the package, so the search starts at its target. A
  *  broken one is the answer too, and gives none: the folder above is another
  *  package. */
-function packageVersion(file: string, sys?: System): string | undefined {
+function packageVersion(
+  file: string,
+  search: Search,
+  sys?: System,
+): string | undefined {
   let dir: string;
   try {
     dir = dirname(
-      realpathSync(resolveLaunch(file, [], undefined, undefined, sys).target),
+      realpathSync(
+        resolveLaunch(file, [], launchEnv(search), undefined, sys).target,
+      ),
     );
   } catch {
     return undefined;
@@ -214,6 +227,13 @@ function packageVersion(file: string, sys?: System): string | undefined {
   }
 }
 
+/** The environment a launch reads: only `PATH` and `PATHEXT`, from the
+ *  find's own search. */
+const launchEnv = (search: Search) => ({
+  PATH: search.path,
+  PATHEXT: search.pathext,
+});
+
 /** The file a run would start for `name`, or nothing. On Windows a
  *  launcher kapelle refuses (a `.bat`, a `.cmd` not in npm's format) counts
  *  as not there, so setup offers the install, which writes npm's own. */
@@ -225,18 +245,19 @@ function startable(
   const file = findOnPath(name, search, sys);
   if (file === undefined) return undefined;
   try {
-    resolveLaunch(file, [], undefined, undefined, sys);
+    resolveLaunch(file, [], launchEnv(search), undefined, sys);
     return file;
   } catch {
     return undefined;
   }
 }
 
-/** Looks for every registry agent on `path`, all at once. `sys` is for a
- *  test only. */
+/** Looks for every registry agent on `path`, all at once. `sys` and
+ *  `pathext` are for a test, so it reads nothing of the machine it runs on. */
 export async function findAgents(
   path: string,
   sys?: System,
+  pathext = process.env.PATHEXT,
 ): Promise<Setup["found"]> {
   const entries = Object.entries(AGENTS).flatMap(([id, a]) =>
     a.setup
@@ -245,17 +266,17 @@ export async function findAgents(
   );
   const found = await Promise.all(
     entries.map(async (e): Promise<[string, Found]> => {
-      const search = { path, pathext: process.env.PATHEXT };
+      const search = { path, pathext };
       const program = startable(e.program, search, sys);
       const acp =
         e.command === e.program ? program : startable(e.command, search, sys);
       const [version, acpVersion] = await Promise.all([
-        program ? versionOf(program, e.env, sys) : undefined,
+        program ? versionOf(program, e.env, search, sys) : undefined,
         !acp || acp === program
           ? undefined
           : e.versionFromPackage
-            ? packageVersion(acp, sys)
-            : versionOf(acp, e.env, sys),
+            ? packageVersion(acp, search, sys)
+            : versionOf(acp, e.env, search, sys),
       ]);
       return [
         e.id,
