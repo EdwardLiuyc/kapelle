@@ -87,7 +87,7 @@ test("a name connect cannot take at all counts as alive", async () => {
 });
 
 test("this process's pipe is refused off Windows", {
-  skip: process.platform === "win32" && "not on Windows",
+  skip: process.platform === "win32" && "Windows: ownPipe opens a pipe there",
 }, async () => {
   await assert.rejects(ownPipe(), /Windows only/);
 });

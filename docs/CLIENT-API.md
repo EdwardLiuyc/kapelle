@@ -238,7 +238,10 @@ daemon API. See [`docs/CONFIG.md`](CONFIG.md#client-file--xdg_config_homekapelle
   port is. A starting daemon tells an old file from a live one by the daemon's pipe,
   which it records beside the file. A file with no pipe recorded and a live `pid` is
   refused: a file from an older build, or one caught in the instant inside another
-  daemon's claim. The error names the file to remove.
+  daemon's claim. That error names the file to remove, and it goes to the daemon's log.
+  A client that started the daemon sees only that the start failed; Kapelle's CLI names
+  the log and `kapelle daemon stop`. That command clears such a file when it names a
+  port; a file with only a `pid` must be removed by hand.
 - A new daemon makes a new operator token. Read the file again after a restart to
   retrieve it. Person and bridge keys stay the same across a restart.
 - The file and its folder are private to your user. Keep the token secret. Never write it
