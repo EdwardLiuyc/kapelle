@@ -189,7 +189,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | `core/chat.ts` | A chat (M11-12): one agent outside every room, with its own `chat.json`, log and archive. |
 | `core/ids.ts`, `core/markdown.ts` | Ids and branch names; the only file that knows `marked`. |
 | `core/text.ts` | A harness's text made safe for a terminal (#229). |
-| `shared/process.ts` | A process's identity, its `ps` start time: one copy for the daemon and the client. |
+| `shared/process.ts` | A process's identity, its `ps` start time or on Windows its named pipe (D11): one copy for the daemon and the client. |
 | `shared/folders.ts` | The owner check for the user's folders and files, and the `XDG_*` folder rule: one copy for core and the client (M13 D2, D3). |
 | `shared/words.ts` | Command words for `cmd` (M13 D14): a quoted run is its own word, and a backslash is literal. |
 | `render.ts` | Terminal drawing of `session/update` events. |

@@ -33,6 +33,13 @@
  * at the address, and then to the old behaviour of waiting for a live pid, so
  * an older daemon still works.
  *
+ * **On Windows the identity is a pipe** (D11, `shared/process.ts`). There
+ * `${daemon.json}.identity` holds the daemon's pipe name, not a start time,
+ * and the start lock holds the starter's pid and, on a second line, its pipe.
+ * A pipe that answers is a live owner; a missing one makes the record or the
+ * lock old at once, whatever its pid. The checks read the file, not the
+ * system, so a record that names no pipe keeps the rules above.
+ *
  * **A stop is SIGTERM and a wait.** `daemon/main.ts` closes the listener,
  * then the app cancels its runs and pauses its rooms, and `shutdown` removes
  * `daemon.json` and exits. This waits for the pid to go, then removes a record
@@ -55,7 +62,7 @@ import {
 } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { processIdentity } from "../shared/process.ts";
+import { ownPipe, pipeAnswers, processIdentity } from "../shared/process.ts";
 import type { VersionReply } from "./contract.ts";
 import {
   call,
@@ -95,10 +102,11 @@ interface RecordLike {
   address?: DaemonAddress;
 }
 
-interface DaemonIdentity {
-  pid: number;
-  startedAt: string;
-}
+/** A start time on Linux and macOS, a pipe on Windows. */
+type DaemonIdentity = { pid: number } & (
+  | { startedAt: string; pipe?: undefined }
+  | { pipe: string; startedAt?: undefined }
+);
 
 /** Start locks this process holds, so a second call does not take ours for stale. */
 const heldStarts = new Set<string>();
@@ -162,30 +170,39 @@ async function readIdentity(file: string): Promise<DaemonIdentity | undefined> {
       await readFile(identityPath(file), "utf8"),
     );
     if (typeof parsed !== "object" || parsed === null) return undefined;
-    const { pid, startedAt } = parsed as {
+    const { pid, startedAt, pipe } = parsed as {
       pid?: unknown;
       startedAt?: unknown;
+      pipe?: unknown;
     };
-    if (
-      typeof pid === "number" &&
-      Number.isInteger(pid) &&
-      pid > 0 &&
-      typeof startedAt === "string" &&
-      startedAt !== ""
-    ) {
+    if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) {
+      return undefined;
+    }
+    if (typeof startedAt === "string" && startedAt !== "") {
       return { pid, startedAt };
     }
+    if (typeof pipe === "string" && pipe !== "") return { pid, pipe };
   } catch {
     // Missing, unreadable or malformed: the address is the fallback.
   }
   return undefined;
 }
 
+/** Does the process `identity` names still run? `undefined` when `ps`
+ *  cannot say; a pipe always can. */
+async function identityLive(
+  identity: DaemonIdentity,
+): Promise<boolean | undefined> {
+  if (identity.pipe !== undefined) return pipeAnswers(identity.pipe);
+  const actual = await processIdentity(identity.pid);
+  return actual === null ? undefined : actual === identity.startedAt;
+}
+
 /**
  * What `record.pid` names now: `"live"` when its start time matches the
- * identity, `"stale"` when it is gone or differs, and `"unknown"` when there
- * is no identity or `ps` cannot answer. Unknown is never treated as stale by
- * itself.
+ * identity or its pipe answers, `"stale"` when it is gone or differs, and
+ * `"unknown"` when there is no identity or `ps` cannot answer. Unknown is
+ * never treated as stale by itself.
  */
 async function ownerState(
   file: string,
@@ -199,27 +216,32 @@ async function ownerState(
   if (identity.pid !== pid) {
     return record.address === undefined ? "unknown" : "stale";
   }
-  const actual = await processIdentity(pid);
-  if (actual === identity.startedAt) return "live";
-  if (actual === null) return alive(pid) ? "unknown" : "stale";
+  const live = await identityLive(identity);
+  if (live === true) return "live";
+  if (live === undefined) return alive(pid) ? "unknown" : "stale";
   return "stale";
 }
 
-/** The pid in a start lock, when it wrote one. */
-function startLockPid(lock: string): number | undefined {
+/** The pid in a start lock, when it wrote one, and on Windows its pipe. */
+function readStartLock(lock: string): { pid?: number; pipe?: string } {
   try {
-    const pid = Number(readFileSync(lock, "utf8").trim());
-    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+    const [first = "", pipe] = readFileSync(lock, "utf8").trim().split("\n");
+    const pid = Number(first.trim());
+    if (!Number.isInteger(pid) || pid <= 0) return {};
+    return { pid, pipe: pipe?.trim() || undefined };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
 /** Is another process, or another call here, still starting the daemon? */
-function startLockHeld(lock: string): boolean {
-  const pid = startLockPid(lock);
+async function startLockHeld(lock: string): Promise<boolean> {
+  const { pid, pipe } = readStartLock(lock);
   if (pid === process.pid) return heldStarts.has(lock);
-  if (pid !== undefined) return alive(pid);
+  if (pid !== undefined) {
+    if (!alive(pid)) return false;
+    return pipe === undefined || (await pipeAnswers(pipe));
+  }
   try {
     return Date.now() - lstatSync(lock).mtimeMs < START_LOCK_GRACE_MS;
   } catch {
@@ -230,11 +252,18 @@ function startLockHeld(lock: string): boolean {
 /**
  * Take the start lock, or answer undefined when another starter holds it.
  *
- * A lock left by a dead process is removed. A lock with no pid is trusted for
- * a moment, because the winner opens it and writes the pid in two steps.
+ * A lock left by a dead process, or by one whose pipe is gone, is removed. A
+ * lock with no pid is trusted for a moment, because the winner opens it and
+ * writes the pid in two steps.
  */
-function acquireStartLock(file: string): (() => void) | undefined {
+async function acquireStartLock(
+  file: string,
+): Promise<(() => void) | undefined> {
   const lock = startLockPath(file);
+  const content =
+    process.platform === "win32"
+      ? `${process.pid}\n${await ownPipe()}`
+      : String(process.pid);
   // `cli.ts` calls `runtimeDir()` first; a test or a library caller may not
   // have made the folder yet. `daemon/main.ts` still guards it before it
   // listens.
@@ -243,7 +272,7 @@ function acquireStartLock(file: string): (() => void) | undefined {
     try {
       const fd = openSync(lock, "wx", 0o600);
       try {
-        writeSync(fd, String(process.pid));
+        writeSync(fd, content);
       } finally {
         closeSync(fd);
       }
@@ -251,7 +280,7 @@ function acquireStartLock(file: string): (() => void) | undefined {
       return () => {
         heldStarts.delete(lock);
         try {
-          if (readFileSync(lock, "utf8").trim() !== String(process.pid)) return;
+          if (readStartLock(lock).pid !== process.pid) return;
           rmSync(lock, { force: true });
         } catch {
           // Already removed, or replaced by a starter we must not touch.
@@ -260,7 +289,7 @@ function acquireStartLock(file: string): (() => void) | undefined {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     }
-    if (startLockHeld(lock)) return undefined;
+    if (await startLockHeld(lock)) return undefined;
     rmSync(lock, { force: true });
   }
   return undefined;
@@ -283,7 +312,7 @@ async function waitForOtherStart(
     ) {
       return true;
     }
-    if (!startLockHeld(lock)) return false;
+    if (!(await startLockHeld(lock))) return false;
     if (Date.now() >= until) {
       throw new Error(
         `another kapelle is starting the daemon; see ${opts.log}.`,
@@ -463,7 +492,7 @@ export async function ensureDaemon(opts: StartOptions): Promise<void> {
       return;
     }
 
-    const release = acquireStartLock(opts.file);
+    const release = await acquireStartLock(opts.file);
     if (!release) {
       const staleToken =
         record === "missing" ? undefined : record.address?.token;
@@ -630,10 +659,7 @@ export async function stopDaemon(
   // whose record has moved on; a new daemon keeps its own file.
   if (!(await targetStillCurrent(file, target))) return undefined;
   const identity = await readIdentity(file);
-  if (
-    identity?.pid === pid &&
-    (await processIdentity(pid)) !== identity.startedAt
-  ) {
+  if (identity?.pid === pid && (await identityLive(identity)) !== true) {
     return undefined;
   }
   try {

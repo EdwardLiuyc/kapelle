@@ -66,10 +66,12 @@ import {
   spawnCli,
   startDaemon as start,
   tempDir,
+  testPipe,
   unixOnly,
   until,
 } from "../integration/helpers.ts";
 import { AGENTS } from "../protocol/registry.ts";
+import { pipeAnswers } from "../shared/process.ts";
 
 // --- the token and daemon.json --------------------------------------------------
 
@@ -249,6 +251,74 @@ test("a pid 0 record is replaced, not obeyed", async (t) => {
 
   const d = await boot(t, runtime);
   assert.equal(d.pid, d.childPid);
+});
+
+/** A record that names a live pid, this test runner's, with its pipe in the
+ *  sidecar, or with no sidecar yet (M13 D11). */
+async function pipeRecord(runtime: string, pipe?: string): Promise<string> {
+  await mkdir(join(runtime, "kapelle"), { mode: 0o700 });
+  const file = join(runtime, "kapelle", "daemon.json");
+  await writeFile(
+    file,
+    JSON.stringify({ pid: process.pid, port: 1, token: "old" }),
+    { mode: 0o600 },
+  );
+  if (pipe !== undefined) {
+    await writeFile(
+      `${file}.identity`,
+      JSON.stringify({ pid: process.pid, pipe }),
+      { mode: 0o600 },
+    );
+  }
+  return file;
+}
+
+test("a record whose pipe answers is refused, though its port is closed as in a shutdown", async (t) => {
+  const runtime = await tempDir(t);
+  const file = await pipeRecord(runtime, await testPipe(t, true));
+
+  const refused = await exitOf(start(t, runtime));
+  assert.ok(refused, "the daemon took over a live record");
+  assert.equal(refused.code, 1);
+  assert.match(
+    refused.stderr,
+    new RegExp(`already running: pid ${process.pid}`),
+  );
+  assert.ok(refused.stderr.includes(file), refused.stderr);
+});
+
+test("a record whose pipe is gone is taken over, though its pid is alive", async (t) => {
+  const runtime = await tempDir(t);
+  await pipeRecord(runtime, await testPipe(t, false));
+
+  const d = await boot(t, runtime);
+  assert.notEqual(d.token, "old");
+  assert.equal(d.pid, d.childPid);
+});
+
+test("a live pid with no identity yet is refused, and the error names the file", async (t) => {
+  const runtime = await tempDir(t);
+  const file = await pipeRecord(runtime);
+
+  const refused = await exitOf(start(t, runtime));
+  assert.ok(refused, "the daemon took over a record mid-claim");
+  assert.equal(refused.code, 1);
+  assert.ok(refused.stderr.includes(file), refused.stderr);
+});
+
+test("a Windows daemon's sidecar holds its pipe, and the pipe answers", {
+  skip: process.platform !== "win32" && "Windows only",
+}, async (t) => {
+  const d = await boot(t);
+  const identity = JSON.parse(await readFile(`${d.file}.identity`, "utf8")) as {
+    pid?: unknown;
+    pipe?: unknown;
+    startedAt?: unknown;
+  };
+  assert.equal(identity.pid, d.pid);
+  assert.equal(identity.startedAt, undefined);
+  assert.equal(typeof identity.pipe, "string");
+  assert.equal(await pipeAnswers(identity.pipe as string), true);
 });
 
 test("a runtime directory other users can enter is refused", {

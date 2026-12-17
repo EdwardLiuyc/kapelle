@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
-import { needs, REPO, unixOnly } from "../../integration/helpers.ts";
+import { needs, REPO, testPipe, unixOnly } from "../../integration/helpers.ts";
 import { checkVersion } from "../daemon.ts";
 import { ensureDaemon, stopDaemon } from "../lifecycle.ts";
 
@@ -216,6 +216,75 @@ test("a start lock left by a dead process does not block a start", async (t) => 
   await ensureDaemon(opts);
 
   const record = await readRecord(opts.file);
+  assert.equal(alive(record.pid), true);
+});
+
+/** A live process that is not this one, so a lock or record can name it. */
+function stranger(t: TestContext): number {
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    stdio: "ignore",
+  });
+  t.after(() => {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Already exited.
+    }
+  });
+  assert.ok(child.pid !== undefined);
+  return child.pid;
+}
+
+test("a start lock whose pipe is gone is ignored, though its pid is alive", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  await writeFile(
+    `${opts.file}.starting`,
+    `${pid}\n${await testPipe(t, false)}`,
+    { mode: 0o600 },
+  );
+
+  await ensureDaemon(opts);
+
+  const record = await readRecord(opts.file);
+  assert.equal(alive(record.pid), true);
+});
+
+test("a start lock whose pipe answers makes a second client wait", async (t) => {
+  const d = await dirs(t);
+  const opts = { ...options(d), waitMs: 500 };
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  await writeFile(
+    `${opts.file}.starting`,
+    `${pid}\n${await testPipe(t, true)}`,
+    { mode: 0o600 },
+  );
+
+  await assert.rejects(ensureDaemon(opts), /another kapelle is starting/);
+  await assert.rejects(readFile(opts.file), "no daemon was started");
+});
+
+test("a record whose pipe is gone is replaced, though its pid is alive", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  await writeFile(opts.file, JSON.stringify({ pid, port: 1, token: "stale" }), {
+    mode: 0o600,
+  });
+  await writeFile(
+    `${opts.file}.identity`,
+    JSON.stringify({ pid, pipe: await testPipe(t, false) }),
+    { mode: 0o600 },
+  );
+
+  await ensureDaemon(opts);
+
+  const record = await readRecord(opts.file);
+  assert.notEqual(record.pid, pid);
   assert.equal(alive(record.pid), true);
 });
 

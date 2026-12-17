@@ -229,9 +229,14 @@ daemon API. See [`docs/CONFIG.md`](CONFIG.md#client-file--xdg_config_homekapelle
   start attempt claims the unreadable record and reports the unrecorded listener; the old
   daemon then sees a replacement and stops cleanly, so a following start can use the freed
   port. When host tools can identify the listener's pid, the diagnostic includes it and a
-  manual stop command.
+  manual stop command. On Windows it cannot, so the diagnostic names the two steps:
+  `netstat -ano | findstr :<port>` to find the pid, then `taskkill /PID <pid> /T /F`.
 - If the daemon crashed, the file can stay. The port then refuses your connection. Restart
   the daemon first.
+- On Windows the file can also stay after a restart, and its `pid` can then belong to
+  another process. Do not take a live `pid` as proof of a daemon; only an answer at the
+  port is. A starting daemon tells an old file from a live one by itself, so a start is
+  not blocked by it.
 - A new daemon makes a new operator token. Read the file again after a restart to
   retrieve it. Person and bridge keys stay the same across a restart.
 - The file and its folder are private to your user. Keep the token secret. Never write it

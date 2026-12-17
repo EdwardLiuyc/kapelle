@@ -35,6 +35,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { afterEach, beforeEach, type TestContext } from "node:test";
@@ -54,6 +55,7 @@ import {
   resolveAgent,
   resolveEnv,
 } from "../protocol/registry.ts";
+import { pipeName } from "../shared/process.ts";
 
 /** The repository root, and the default cwd of subprocesses spawned here. */
 export const REPO = join(import.meta.dirname, "..");
@@ -103,6 +105,28 @@ export async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "acp-it-"));
   removeAfter(t, dir);
   return dir;
+}
+
+/**
+ * A pipe name for the M13 D11 checks (`shared/process.ts`): a real named pipe
+ * on Windows, a Unix socket elsewhere, so the same rules run on every system.
+ * `open` listens on it until the test ends. Otherwise nothing ever does: a
+ * pipe that is gone.
+ */
+export async function testPipe(t: TestContext, open: boolean): Promise<string> {
+  const name =
+    process.platform === "win32"
+      ? pipeName()
+      : join(await tempDir(t), "pipe.sock");
+  if (open) {
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((ok, fail) => {
+      server.once("error", fail);
+      server.listen(name, ok);
+    });
+    t.after(() => new Promise<void>((ok) => server.close(() => ok())));
+  }
+  return name;
 }
 
 /** Folders a Windows test could not remove when it ended. */
