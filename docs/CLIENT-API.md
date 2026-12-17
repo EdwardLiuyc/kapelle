@@ -640,6 +640,9 @@ pi-acp from its npm `package.json`, so no session starts.
   in the chat's setup list (`POST /harnesses/install`).
 - `not_installed`: anything else.
 
+On Windows a program is there only when kapelle can start it: a `.bat`, or a `.cmd` not
+in npm's `cmd-shim` format, counts as not there (M13-3).
+
 `warning` is set when the ACP program is not the build kapelle measured. The agent's own
 version is shown, never compared.
 

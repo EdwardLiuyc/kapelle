@@ -18,6 +18,7 @@ import {
   unixOnly,
 } from "../../integration/helpers.ts";
 import { AcpAgent, SpawnError } from "../../protocol/agent.ts";
+import type { System } from "../../protocol/launch.ts";
 import { AGENTS } from "../../protocol/registry.ts";
 import {
   describe,
@@ -646,4 +647,52 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
     (err) => err instanceof SpawnError && /\.bat file.*--cmd/.test(err.message),
   );
   assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
+});
+
+test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", async () => {
+  const files: Record<string, string> = {
+    "C:\\npm\\pi.exe": "",
+    "C:\\npm\\pi-acp.bat": "@echo off\r\n",
+  };
+  const sys: System = {
+    win32: true,
+    execPath: "C:\\node\\node.exe",
+    isFile: (file) => Object.hasOwn(files, file),
+    readText: (file) => files[file],
+  };
+  const refused = await findAgents("C:\\npm", sys);
+  assert.equal(refused.pi?.program, true);
+  assert.equal(
+    refused.pi?.acp,
+    false,
+    "a .bat cannot start, so it is not there",
+  );
+  const pi = describe({ checkedAt: "now", done: false, found: refused }).find(
+    (a) => a.id === "pi",
+  );
+  assert.equal(pi?.state, "main_only");
+  assert.match(pi?.install ?? "", /^npm i -g pi-acp@/);
+
+  // npm's own launcher in its place is there.
+  delete files["C:\\npm\\pi-acp.bat"];
+  files["C:\\npm\\pi-acp.cmd"] = [
+    "@ECHO off",
+    "GOTO start",
+    ":find_dp0",
+    "SET dp0=%~dp0",
+    "EXIT /b",
+    ":start",
+    "SETLOCAL",
+    "CALL :find_dp0",
+    "",
+    'IF EXIST "%dp0%\\node.exe" (',
+    '  SET "_prog=%dp0%\\node.exe"',
+    ") ELSE (",
+    '  SET "_prog=node"',
+    ")",
+    "",
+    'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\node_modules\\pi-acp\\dist\\index.js" %*',
+    "",
+  ].join("\r\n");
+  assert.equal((await findAgents("C:\\npm", sys)).pi?.acp, true);
 });

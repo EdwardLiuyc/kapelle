@@ -29,14 +29,22 @@
  * **On Windows every program starts through `protocol/launch.ts`** (M13-3):
  * the find, each `--version`, and npm. A find sees a `.cmd` launcher npm
  * wrote, so pi-acp's `package.json` is the one above the launcher's target,
- * not above the launcher. npm is the one bundled with the daemon's Node.
+ * not above the launcher. A launcher kapelle refuses counts as not found, so
+ * a run never meets an agent setup called ready. npm is the one bundled with
+ * the daemon's Node.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { findOnPath, type Launch, resolveLaunch } from "../protocol/launch.ts";
+import {
+  findOnPath,
+  type Launch,
+  resolveLaunch,
+  type Search,
+  type System,
+} from "../protocol/launch.ts";
 import { AGENTS, type EnvSpec, resolveEnv } from "../protocol/registry.ts";
 import { stateDir } from "./runtime.ts";
 
@@ -94,7 +102,11 @@ const VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]*[0-9A-Za-z])?/;
  *  kills its whole process group: a child can ignore SIGTERM, and one that
  *  leaves a descendant holding stdout open must not hold the find forever.
  *  A launcher kapelle cannot start has no version. */
-function versionOf(file: string, env?: EnvSpec): Promise<string | undefined> {
+function versionOf(
+  file: string,
+  env?: EnvSpec,
+  sys?: System,
+): Promise<string | undefined> {
   return new Promise((ok) => {
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
@@ -104,7 +116,7 @@ function versionOf(file: string, env?: EnvSpec): Promise<string | undefined> {
     const childEnv = resolveEnv(env);
     let launch: Launch;
     try {
-      launch = resolveLaunch(file, ["--version"], childEnv);
+      launch = resolveLaunch(file, ["--version"], childEnv, undefined, sys);
     } catch {
       ok(undefined);
       return;
@@ -170,10 +182,12 @@ function versionOf(file: string, env?: EnvSpec): Promise<string | undefined> {
  *  a launcher outside the package, so the search starts at its target. A
  *  broken one is the answer too, and gives none: the folder above is another
  *  package. */
-function packageVersion(file: string): string | undefined {
+function packageVersion(file: string, sys?: System): string | undefined {
   let dir: string;
   try {
-    dir = dirname(realpathSync(resolveLaunch(file, []).target));
+    dir = dirname(
+      realpathSync(resolveLaunch(file, [], undefined, undefined, sys).target),
+    );
   } catch {
     return undefined;
   }
@@ -200,8 +214,30 @@ function packageVersion(file: string): string | undefined {
   }
 }
 
-/** Looks for every registry agent on `path`, all at once. */
-export async function findAgents(path: string): Promise<Setup["found"]> {
+/** The file a run would start for `name`, or nothing. On Windows a
+ *  launcher kapelle refuses (a `.bat`, a `.cmd` not in npm's format) counts
+ *  as not there, so setup offers the install, which writes npm's own. */
+function startable(
+  name: string,
+  search: Search,
+  sys?: System,
+): string | undefined {
+  const file = findOnPath(name, search, sys);
+  if (file === undefined) return undefined;
+  try {
+    resolveLaunch(file, [], undefined, undefined, sys);
+    return file;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Looks for every registry agent on `path`, all at once. `sys` is for a
+ *  test only. */
+export async function findAgents(
+  path: string,
+  sys?: System,
+): Promise<Setup["found"]> {
   const entries = Object.entries(AGENTS).flatMap(([id, a]) =>
     a.setup
       ? [{ id, command: a.launch.command, env: a.launch.env, ...a.setup }]
@@ -210,16 +246,16 @@ export async function findAgents(path: string): Promise<Setup["found"]> {
   const found = await Promise.all(
     entries.map(async (e): Promise<[string, Found]> => {
       const search = { path, pathext: process.env.PATHEXT };
-      const program = findOnPath(e.program, search);
+      const program = startable(e.program, search, sys);
       const acp =
-        e.command === e.program ? program : findOnPath(e.command, search);
+        e.command === e.program ? program : startable(e.command, search, sys);
       const [version, acpVersion] = await Promise.all([
-        program ? versionOf(program, e.env) : undefined,
+        program ? versionOf(program, e.env, sys) : undefined,
         !acp || acp === program
           ? undefined
           : e.versionFromPackage
-            ? packageVersion(acp)
-            : versionOf(acp, e.env),
+            ? packageVersion(acp, sys)
+            : versionOf(acp, e.env, sys),
       ]);
       return [
         e.id,
