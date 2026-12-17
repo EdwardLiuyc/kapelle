@@ -259,3 +259,27 @@ test("off Windows the command goes on as it is", () => {
     target: "npm",
   });
 });
+
+test("a command named with an extension other than .exe or .cmd is refused", () => {
+  // `.JS` and `.COM` are in Windows' own `PATHEXT`, so the search finds them.
+  const sys = windows({
+    "C:\\tools\\agent.js": "",
+    "C:\\tools\\agent.com": "",
+  });
+  for (const ext of ["js", "com"]) {
+    assert.throws(
+      () =>
+        resolveLaunch(
+          `C:\\tools\\agent.${ext}`,
+          [],
+          { PATHEXT: ".COM;.EXE;.BAT;.CMD;.JS" },
+          undefined,
+          sys,
+        ),
+      (err) =>
+        err instanceof LaunchError &&
+        err.message.startsWith(`C:\\tools\\agent.${ext} is a .${ext} file`) &&
+        /--cmd/.test(err.message),
+    );
+  }
+});

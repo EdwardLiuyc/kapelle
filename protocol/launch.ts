@@ -21,8 +21,9 @@
  * - `npm` is the npm bundled with the running Node: `npm-cli.js` beside
  *   `process.execPath`. `npm.cmd` is not in the `cmd-shim` format
  *   (`docs/FINDINGS.md` §Windows), so a user-updated global npm is ignored.
- * - Any other `.cmd`, a `cmd-shim` one whose program is not `node`, and every
- *   `.bat` are a `LaunchError` that names `--cmd`.
+ * - Any other `.cmd`, a `cmd-shim` one whose program is not `node`, and any
+ *   other file, such as a `.bat` or a command named with `.js`, are a
+ *   `LaunchError` that names `--cmd`.
  *
  * A name found nowhere goes on unchanged, so its spawn fails with `ENOENT`,
  * as on Linux.
@@ -200,8 +201,8 @@ export function resolveLaunch(
   );
   if (file === undefined) return same;
   const ext = win32.extname(file).toLowerCase();
-  if (ext === ".bat") throw refuse(file, "a .bat file");
-  if (ext !== ".cmd") return { file, args, target: file };
+  if (ext === ".exe") return { file, args, target: file };
+  if (ext !== ".cmd") throw refuse(file, `a ${ext} file`);
   const shim = readCmdShim(sys.readText(file));
   if (!shim) throw refuse(file, "a .cmd file not in npm's cmd-shim format");
   const target = win32.join(win32.dirname(file), shim.target);
