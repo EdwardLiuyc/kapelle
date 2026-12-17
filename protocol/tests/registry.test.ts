@@ -155,6 +155,40 @@ test("a padded --cmd resolves the same as an unpadded one", () => {
   assert.equal(padded.launch.command, "node");
 });
 
+test("a --cmd keeps a quoted Windows path with spaces, and its backslashes", () => {
+  const spec = resolveAgent(
+    "",
+    String.raw`"C:\Program Files\nodejs\node.exe" "C:\Program Files\demo agent\agent.mjs"`,
+  );
+  assert.equal(
+    spec.launch.command,
+    String.raw`C:\Program Files\nodejs\node.exe`,
+  );
+  assert.deepEqual(spec.launch.args, [
+    String.raw`C:\Program Files\demo agent\agent.mjs`,
+  ]);
+});
+
+test("single and double quotes both group words, and a bare backslash stays", () => {
+  const spec = resolveAgent(
+    "",
+    String.raw`node 'C:\Program Files\demo agent\run.mjs' "two words" C:\temp\x.mjs`,
+  );
+  assert.equal(spec.launch.command, "node");
+  assert.equal(spec.name, "run");
+  assert.deepEqual(spec.launch.args, [
+    String.raw`C:\Program Files\demo agent\run.mjs`,
+    "two words",
+    String.raw`C:\temp\x.mjs`,
+  ]);
+});
+
+test("a --cmd whose command word is blank is refused", () => {
+  for (const cmd of ['""', "''", '" "', "' '"]) {
+    assert.throws(() => resolveAgent("opencode", cmd), /names no command/);
+  }
+});
+
 test("a --cmd spec has no measured half, so it warns as unverified", () => {
   // --cmd overrides the id: nothing about `copilot` may leak into the spec.
   const spec = resolveAgent("copilot", "some-harness --acp");

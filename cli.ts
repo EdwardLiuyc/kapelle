@@ -540,7 +540,9 @@ kapelle — a minimal Agent Client Protocol client
 
 Options:
   --agent <id>     ${Object.keys(AGENTS).join(" | ")}   (default: ${DEFAULT_AGENT})
-  --cmd "<cmd>"    custom agent command, e.g. --cmd "opencode acp"
+  --cmd "<cmd>"    custom agent command, e.g. --cmd "opencode acp";
+                   inside the value, a quoted run ("..." or '...') is its own
+                   word, and a backslash is an ordinary character
   --cwd <dir>      workspace root (default: current directory). With a
                    client daemon address, run --detach, a loop start,
                    chat new and daemon add send it as typed: the daemon
@@ -2056,7 +2058,8 @@ async function openDemoRoom(
       agents: [
         {
           // `node`, as the bin's shebang needs, so the label is `demo-agent`.
-          cmd: `node ${agent}`,
+          // D14: the path may have spaces; `resolveAgent` splits with quotes.
+          cmd: `node "${agent}"`,
           name: "demo",
           role: "developer",
           mode: "ask",
@@ -2108,13 +2111,6 @@ async function runDemoCommand(): Promise<number> {
     return 1;
   }
   const agent = join(import.meta.dirname, "demo-agent.mjs");
-  // A room's `cmd` splits at whitespace (`resolveAgent`).
-  if (/\s/.test(agent)) {
-    console.error(
-      `error: kapelle demo cannot start its agent: a room's agent command splits at spaces, and this path has one: ${agent}. Install kapelle under a path with no space.`,
-    );
-    return 1;
-  }
   await startDaemon();
   const d = await findDaemon();
   if (!d) return 1;

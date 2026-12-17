@@ -18,7 +18,13 @@
  * into what to spawn. On Windows that is the `.exe`, or the target of npm's
  * `.cmd` launcher, found on `PATH` with no shell; any other launcher needs
  * `--cmd` (M13-3).
+ *
+ * **A `--cmd` string is split by `words()`** (M13-4, D14): a quoted run
+ * (`"..."` or `'...'`) is its own word, while an unbalanced or mid-word
+ * quote is literal. A backslash is an ordinary character.
  */
+
+import { words } from "../shared/words.ts";
 
 // pi-lens-ignore: no-unsafe-dictionary-unknown
 type MetaFlags = Record<string, unknown>;
@@ -366,17 +372,28 @@ export interface ResolvedAgent extends AgentEntry {
 }
 
 export function resolveAgent(id: string, customCmd?: string): ResolvedAgent {
-  // Trim before splitting: " node x.mjs" splits to ["", "node", "x.mjs"], so
-  // the command becomes the empty string and the label with it. A --cmd flag
-  // is usually stripped by the shell; a cmd read out of a JSON run file is not.
+  // Trim before testing: whitespace alone names no command, so it falls
+  // through to the registry as an absent --cmd. A --cmd flag is usually
+  // stripped by the shell; a cmd read out of a JSON run file is not.
   const trimmed = customCmd?.trim();
   if (trimmed) {
-    const [command, ...args] = trimmed.split(/\s+/);
+    const [command, ...args] = words(trimmed);
+    // A blank command word is a supplied command with no program, not an
+    // absent --cmd.
+    if (!command?.trim()) {
+      throw new Error(
+        `cmd names no command: ${JSON.stringify(trimmed)}. ` +
+          "Give a program and any args.",
+      );
+    }
     // "node mock-agent.mjs" should read as "mock-agent", not "node". A flag
     // is no script: "node -e …" reads as "node", not "-e" (#462).
     const label =
       RUNTIMES.has(command) && args[0] && !args[0].startsWith("-")
-        ? (args[0].split("/").pop() ?? args[0]).replace(/\.(mjs|js|ts|py)$/, "")
+        ? (args[0].split(/[\\/]/).pop() ?? args[0]).replace(
+            /\.(mjs|js|ts|py)$/,
+            "",
+          )
         : command;
     // No measured half: a custom command is an unverified harness by
     // definition, and warns as one.

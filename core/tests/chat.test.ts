@@ -38,6 +38,7 @@ import {
   openChat,
   readChatRecord,
   restoreChat,
+  UnknownAgentError,
 } from "../chat.ts";
 import { createEventBus } from "../events.ts";
 import { newChatId } from "../ids.ts";
@@ -598,6 +599,27 @@ test("a chat record is checked against its folder and chat shape (M11-12)", asyn
     );
   }
   writeFileSync(file, JSON.stringify(good));
+});
+
+test("restoreChat names a saved cmd when that cmd no longer resolves", async (t) => {
+  const chat = await chatIn(t, undefined);
+  await chat.pause();
+  const file = join(chatDir(chat.id), "chat.json");
+  const record = readJson(file);
+  delete record.participant.agent;
+  record.participant.cmd = '""';
+  writeFileSync(file, JSON.stringify(record));
+  await assert.rejects(
+    restoreChat({ ...deps(), id: chat.id }),
+    (err: Error) => {
+      assert.ok(err instanceof UnknownAgentError);
+      assert.equal(
+        err.message,
+        `the cmd ${JSON.stringify('""')} is no longer known, so the chat is archived`,
+      );
+      return true;
+    },
+  );
 });
 
 test("a chat with no folder gets a scratch folder, which an empty remove deletes (M11-12)", async (t) => {

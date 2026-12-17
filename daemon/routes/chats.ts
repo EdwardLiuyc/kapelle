@@ -25,8 +25,8 @@
  * finished each remove a crash left (M11-14). It skips `archive/`, a folder
  * with no `chat.json` (an open whose archive could not be written), and a
  * record it cannot read or restore, each with a stderr line. A chat whose
- * agent is no longer known is archived (`archiveChat`), with a note in its
- * record that names the agent.
+ * agent or `cmd` is no longer known is archived (`archiveChat`), with a note
+ * in its record that names it.
  *
  * **A chat's stall warnings follow its repository's config** (R38), as a
  * room's do, read at its add and at each restore. A chat with no folder has
@@ -473,8 +473,8 @@ export function chatRoutes({
     }
   }
 
-  /** Archives a chat whose agent is no longer known, and says so. A throw
-   *  leaves it `removing`, for the next boot's sweep to finish. */
+  /** Archives a chat whose agent or `cmd` is no longer known, and says so. A
+   *  throw leaves it `removing`, for the next boot's sweep to finish. */
   async function archiveUnknown(id: string, note: string) {
     try {
       const lines = await archiveChat(id, note, {

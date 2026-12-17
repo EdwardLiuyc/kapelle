@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { unixOnly } from "../../integration/helpers.ts";
+import { resolveAgent } from "../../protocol/registry.ts";
 import {
   CHAT_NO_CONFIG,
   deletePreviewLines,
@@ -115,6 +116,30 @@ test("/add takes a harness or --cmd, and quotes keep spaces", () => {
   assert.ok(bad && "error" in bad && /colour/.test(bad.error), String(bad));
   const two = parse("/add claude pi");
   assert.ok(two && "error" in two && /one harness/.test(two.error));
+});
+
+test("/add --cmd keeps nested quotes so the daemon splits a path with spaces", () => {
+  const parsed = parse(
+    String.raw`/add --cmd "'C:\Program Files\nodejs\node.exe'" --name bob`,
+  );
+  assert.ok(parsed && "agent" in parsed);
+  assert.equal(
+    parsed.agent.cmd,
+    String.raw`'C:\Program Files\nodejs\node.exe'`,
+  );
+  const spec = resolveAgent("", parsed.agent.cmd);
+  assert.equal(
+    spec.launch.command,
+    String.raw`C:\Program Files\nodejs\node.exe`,
+  );
+  assert.deepEqual(spec.launch.args, []);
+
+  // The client must not re-quote a normal two-word command.
+  const plain = parse(`/add --cmd "node x.mjs"`);
+  assert.ok(plain && "agent" in plain);
+  const plainSpec = resolveAgent("", plain.agent.cmd);
+  assert.equal(plainSpec.launch.command, "node");
+  assert.deepEqual(plainSpec.launch.args, ["x.mjs"]);
 });
 
 test("/chat starts a chat; alone it opens its form; /add in a chat refuses (M11-1, M11-15)", () => {

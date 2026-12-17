@@ -47,10 +47,13 @@
  * before M4-5.
  *
  * Quotes go around a value, not the whole option: `--cmd "node x.mjs"`.
- * `--cmd="node x.mjs"` splits at the space.
+ * `--cmd="node x.mjs"` splits at the space. A command path with spaces needs
+ * nested quotes because the daemon splits `cmd` again:
+ * `/add --cmd "'C:\Program Files\nodejs\node.exe'"`.
  */
 
 import { parseArgs } from "node:util";
+import { words } from "../shared/words.ts";
 import { CONFIG_APPLIES, type ConfigPatch } from "./config.ts";
 import type {
   ArchivedChat,
@@ -332,12 +335,6 @@ export function loopCommand(o: {
     },
   };
 }
-
-/** Words, with `"…"` or `'…'` keeping spaces: `--cmd "node x.mjs"`. */
-const words = (s: string) =>
-  [...s.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(
-    (m) => m[1] ?? m[2] ?? m[3] ?? "",
-  );
 
 /** Options and positionals, or the reason they do not parse. */
 function options(
