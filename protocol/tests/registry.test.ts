@@ -175,11 +175,18 @@ test("single and double quotes both group words, and a bare backslash stays", ()
     String.raw`node 'C:\Program Files\demo agent\run.mjs' "two words" C:\temp\x.mjs`,
   );
   assert.equal(spec.launch.command, "node");
+  assert.equal(spec.name, "run");
   assert.deepEqual(spec.launch.args, [
     String.raw`C:\Program Files\demo agent\run.mjs`,
     "two words",
     String.raw`C:\temp\x.mjs`,
   ]);
+});
+
+test("a --cmd of only empty quotes is refused, not run as an empty command", () => {
+  for (const cmd of ['""', "''"]) {
+    assert.throws(() => resolveAgent("opencode", cmd), /names no command/);
+  }
 });
 
 test("a --cmd spec has no measured half, so it warns as unverified", () => {

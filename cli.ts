@@ -541,8 +541,9 @@ kapelle — a minimal Agent Client Protocol client
 Options:
   --agent <id>     ${Object.keys(AGENTS).join(" | ")}   (default: ${DEFAULT_AGENT})
   --cmd "<cmd>"    custom agent command, e.g. --cmd "opencode acp";
-                   inside the value, single or double quotes keep words
-                   together, and a backslash is an ordinary character
+                   inside the value, single or double quotes around a whole
+                   word keep its spaces, and a backslash is an ordinary
+                   character
   --cwd <dir>      workspace root (default: current directory). With a
                    client daemon address, run --detach, a loop start,
                    chat new and daemon add send it as typed: the daemon
