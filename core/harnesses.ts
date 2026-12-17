@@ -32,6 +32,12 @@
  * not above the launcher. A launcher kapelle refuses counts as not found, so
  * a run never meets an agent setup called ready. npm is the one bundled with
  * the daemon's Node.
+ *
+ * **Stopping takes the whole tree** (M13-5): the version probe, the npm
+ * timeout and `stopNpmInstalls()` await `killTree` (`protocol/process.ts`).
+ * On Windows that runs `taskkill /T /F`, which finds a child only while the
+ * first pid exists; a child the parent left behind is outside its reach.
+ * The timeout and output caps still let callers settle.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -45,6 +51,7 @@ import {
   type Search,
   type System,
 } from "../protocol/launch.ts";
+import { killTree } from "../protocol/process.ts";
 import { AGENTS, type EnvSpec, resolveEnv } from "../protocol/registry.ts";
 import { stateDir } from "./runtime.ts";
 
@@ -99,9 +106,9 @@ const VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]*[0-9A-Za-z])?/;
  *  that ignores the flag reads its end and stops. A probe gets the
  *  environment its harness would get: no `KAPELLE_*`, and the entry's own
  *  `env` (claude drops its parent session's variables). The timeout or output limit
- *  kills its whole process group: a child can ignore SIGTERM, and one that
- *  leaves a descendant holding stdout open must not hold the find forever.
- *  A launcher kapelle cannot start has no version. */
+ *  stops its whole process tree with `killTree` (M13-5): a child can ignore
+ *  SIGTERM, and one that leaves a descendant holding stdout open must not hold
+ *  the find forever. A launcher kapelle cannot start has no version. */
 function versionOf(
   file: string,
   env: EnvSpec | undefined,
@@ -110,6 +117,7 @@ function versionOf(
 ): Promise<string | undefined> {
   return new Promise((ok) => {
     let settled = false;
+    let stopping = false;
     let timer: NodeJS.Timeout | undefined;
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
@@ -145,26 +153,28 @@ function versionOf(
       const err = Buffer.concat(stderr).toString("utf8");
       ok(VERSION.exec(`${out}\n${err}`)?.[0]);
     };
-    const killGroup = () => {
-      if (child.pid !== undefined) {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch {
-          child.kill("SIGKILL");
-        }
-      }
+    const stop = () => {
+      if (settled || stopping) return;
+      stopping = true;
+      const pid = child.pid;
+      const killed =
+        pid === undefined
+          ? Promise.resolve()
+          : killTree(pid).catch(() => {
+              // The probe's caps still settle it if the tree survives.
+            });
+      void killed.finally(finish);
     };
     const collect = (stream: "stdout" | "stderr", data: Buffer) => {
-      if (settled) return;
+      if (settled || stopping) return;
       const room = VERSION_OUTPUT_LIMIT - outputBytes;
       const kept = data.subarray(0, room);
       (stream === "stdout" ? stdout : stderr).push(kept);
       outputBytes += kept.length;
       if (kept.length === data.length) return;
       // Keep what fits so a version line at the start is still readable,
-      // then kill the group and settle: a flood is already not a version.
-      killGroup();
-      finish();
+      // then stop the tree and settle: a flood is already not a version.
+      stop();
     };
     child.stdout.on("data", (data: Buffer) => {
       collect("stdout", data);
@@ -172,15 +182,16 @@ function versionOf(
     child.stderr.on("data", (data: Buffer) => {
       collect("stderr", data);
     });
-    child.once("error", finish);
-    child.once("close", finish);
+    child.once("error", () => {
+      if (!stopping) finish();
+    });
+    child.once("close", () => {
+      if (!stopping) finish();
+    });
     child.stdin?.end();
-    // Kill the whole group, then settle here regardless: descendants can
+    // Stop the whole tree, then settle here regardless: descendants can
     // hold the pipes open after the direct child is gone.
-    timer = setTimeout(() => {
-      killGroup();
-      finish();
-    }, VERSION_TIMEOUT_MS);
+    timer = setTimeout(stop, VERSION_TIMEOUT_MS);
   });
 }
 
@@ -387,8 +398,8 @@ export const installCommand = (args: string[]) => `npm ${args.join(" ")}`;
 /** Runs `npm args` on the daemon's `PATH` (on Windows, the npm bundled with
  *  the daemon's Node), with no shell and no `KAPELLE_*` variable, and passes
  *  its output on as it comes. Answers why it failed, or nothing when npm
- *  exits 0. The time limit kills its whole process group, as the version
- *  probe does. */
+ *  exits 0. The time limit stops its whole process tree with `killTree`
+ *  (M13-5), as the version probe does. */
 export function runNpm(
   args: string[],
   out: (text: string) => void,
@@ -396,6 +407,7 @@ export function runNpm(
 ): Promise<string | undefined> {
   return new Promise((ok) => {
     let settled = false;
+    let stopping = false;
     let timer: NodeJS.Timeout | undefined;
     const env = resolveEnv(undefined);
     let npm: Launch;
@@ -413,7 +425,7 @@ export function runNpm(
     });
     npmRunning.add(child);
     // The first answer wins. Close the pipes too: a descendant can hold them
-    // after the group kill, and its output must not reach the next install.
+    // after the tree kill, and its output must not reach the next install.
     const finish = (error: string | undefined) => {
       if (settled) return;
       settled = true;
@@ -424,25 +436,32 @@ export function runNpm(
       ok(error);
     };
     timer = setTimeout(() => {
-      try {
-        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-      } catch {
-        child.kill("SIGKILL");
-      }
-      finish(`npm took longer than ${timeoutMs / 1000} s`);
+      if (settled || stopping) return;
+      stopping = true;
+      const message = `npm took longer than ${timeoutMs / 1000} s`;
+      const pid = child.pid;
+      const killed =
+        pid === undefined
+          ? Promise.resolve()
+          : killTree(pid).catch(() => {
+              // The timeout still settles npm's caller if the tree survives.
+            });
+      void killed.finally(() => finish(message));
     }, timeoutMs);
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding("utf8");
       stream.on("data", (text) => {
-        if (!settled) out(text);
+        if (!settled && !stopping) out(text);
       });
     }
     child.once("error", (err: NodeJS.ErrnoException) => {
+      if (stopping) return;
       finish(
         err.code === "ENOENT" ? "no npm on the daemon's PATH" : err.message,
       );
     });
     child.once("close", (code, signal) => {
+      if (stopping) return;
       finish(
         code === 0
           ? undefined
@@ -454,14 +473,16 @@ export function runNpm(
   });
 }
 
-/** Stops every install npm still runs. The daemon's shutdown calls it, so a
- *  stopped daemon leaves no install running in the background. */
-export function stopNpmInstalls(): void {
-  for (const child of npmRunning) {
-    try {
-      if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
-  }
+/** Stops every install npm still runs and resolves once each `killTree` has
+ *  settled. The daemon's shutdown awaits it, so a stopped daemon leaves no
+ *  install running in the background (M13-5). */
+export async function stopNpmInstalls(): Promise<void> {
+  await Promise.all(
+    [...npmRunning].map(async (child) => {
+      if (child.pid === undefined) return;
+      await killTree(child.pid).catch(() => {
+        // The daemon is exiting; an unkillable child must not block it.
+      });
+    }),
+  );
 }

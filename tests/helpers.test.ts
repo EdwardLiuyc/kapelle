@@ -58,7 +58,7 @@ test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", ()
   assert.equal(unixOnly("a FIFO", "darwin"), false);
 });
 
-test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D15)", () => {
+test("the Windows stop runs taskkill /T /F and decides by liveness, not exit code (M13 D15, M13-5)", () => {
   const calls: {
     command: string;
     args: string[];
@@ -74,16 +74,37 @@ test("the Windows stop runs taskkill /T /F directly and takes 128 as gone (M13 D
       calls.push({ command, args, options });
       return { status, stderr, error };
     };
+  const gone = () => false;
+  const live = () => true;
 
-  assert.equal(taskkillTree(4242, fake(0)), 0);
-  assert.equal(taskkillTree(4242, fake(128)), 128, "not found is already gone");
+  assert.equal(taskkillTree(4242, fake(0), gone), 0);
+  assert.equal(
+    taskkillTree(4242, fake(128), gone),
+    128,
+    "not found is already gone",
+  );
+  assert.equal(
+    taskkillTree(4242, fake(255, "no running instance"), gone),
+    255,
+    "255 with the pid gone is done",
+  );
+  assert.equal(
+    taskkillTree(4242, fake(1, "access denied"), gone),
+    1,
+    "the exit code alone does not fail a stop",
+  );
+  // 255 and 1 still fail when the process survived taskkill.
   assert.throws(
-    () => taskkillTree(4242, fake(1, "access denied")),
+    () => taskkillTree(4242, fake(255, "access denied"), live),
+    /taskkill 4242 exited 255: access denied/,
+  );
+  assert.throws(
+    () => taskkillTree(4242, fake(1, "access denied"), live),
     /taskkill 4242 exited 1: access denied/,
   );
   // A taskkill that cannot start names its cause, not "null" (#625 review).
   assert.throws(
-    () => taskkillTree(4242, fake(null, null, new Error("spawn ENOENT"))),
+    () => taskkillTree(4242, fake(null, null, new Error("spawn ENOENT")), live),
     /taskkill 4242 exited null: spawn ENOENT$/,
   );
   // Exact options: no `shell` key at all.

@@ -363,23 +363,27 @@ type TaskkillRun = (
 
 /**
  * Stop `pid` and its whole tree on Windows: `taskkill /PID <pid> /T /F`, run
- * directly with no shell and no SIGTERM first. Exit 0 is stopped; 128 is
- * "not found", so it is already gone (`docs/FINDINGS.md` §Windows). `run` is
- * a parameter so a test can prove the call on any system.
+ * directly with no shell and no SIGTERM first. The exit code is not a success
+ * list: 255 can mean the process already left or access was denied
+ * (`docs/FINDINGS.md` §Windows). A stop is done when the pid is gone, so
+ * throw only while it is still alive. `run` and `isAlive` are parameters so a
+ * test can prove the call on any system.
  */
 export function taskkillTree(
   pid: number,
   run: TaskkillRun = (command, args, options) =>
     spawnSync(command, args, options),
+  isAlive: (pid: number) => boolean = alive,
 ): number | null {
   const r = run("taskkill", ["/PID", String(pid), "/T", "/F"], {
     encoding: "utf8",
     windowsHide: true,
   });
-  if (r.status !== 0 && r.status !== 128) {
+  if (isAlive(pid)) {
     // A taskkill that could not start has no status and no stderr: its
     // cause is in `error`.
-    const why = r.error?.message ?? r.stderr;
+    const why =
+      r.error?.message ?? (r.stderr?.trim() || "process is still alive");
     throw new Error(`taskkill ${pid} exited ${r.status}: ${why}`);
   }
   return r.status;
@@ -391,8 +395,8 @@ export function taskkillTree(
  * ignores SIGTERM.
  *
  * On Windows SIGTERM ends one process at once and leaves its children, so it
- * is not sent: `taskkill /T /F` stops the whole tree, and its exit 128 ("not
- * found") means the process is already gone (`docs/FINDINGS.md` §Windows).
+ * is not sent: `taskkill /T /F` stops the whole tree. Its exit code does not
+ * decide success; the pid being gone does (`docs/FINDINGS.md` §Windows).
  */
 export async function stopProcess(pid: number): Promise<void> {
   if (!alive(pid)) return;

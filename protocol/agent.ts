@@ -1,7 +1,7 @@
 /**
  * `AcpAgent`: one harness subprocess and its ACP session over stdio.
  *
- * Two rules keep each decision honest. They are easy to break:
+ * Three rules keep each decision honest. They are easy to break:
  *
  * - **The `toolCallId → {title, kind, rawInput}` map stays here.** A
  *   permission request can carry only a `toolCallId`, so without the map
@@ -11,6 +11,13 @@
  * - **An approval covers one write per file it named, of the bytes the
  *   person saw** (#310). A denial is sticky. The detail is at
  *   `#writeDecisions`.
+ * - **A stop closes stdin first and calls `killTree` only after the grace.**
+ *   `stop()` waits `stopGraceMs` for the harness to end on EOF, then calls
+ *   `killTree` (`protocol/process.ts`). On Windows that runs
+ *   `taskkill /PID <pid> /T /F`; it reaches a child only while the parent pid
+ *   exists, so a child the parent left behind is outside its reach.
+ *   `STDIO_DRAIN_MS` still closes our pipes after exit, so a leaked pipe
+ *   holder cannot keep `stop()` pending.
  */
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -30,6 +37,7 @@ import {
 import { type Launch, resolveLaunch } from "./launch.ts";
 import { guardPathOnDisk } from "./path-guard.ts";
 import { answerScope, type PolicyAnswer, pickOption } from "./permission.ts";
+import { killTree } from "./process.ts";
 import type {
   AgentCapabilities,
   AgentEvent,
@@ -175,7 +183,7 @@ export interface AcpAgentOptions {
   /** Deadline for handshake and session-management calls. Never applied to
    * `session/prompt`. Defaults to 30s. */
   requestTimeoutMs?: number;
-  /** How long `stop()` waits after closing stdin before SIGKILL. Defaults to 5s. */
+  /** How long `stop()` waits after closing stdin before `killTree`. Defaults to 5s. */
   stopGraceMs?: number;
   /** Gets the `kind` of each `_auth/status_update` (M9-4): claude's login
    *  signal, `"none"` when logged out. Only the kind: the notice also holds
@@ -372,6 +380,8 @@ export class AcpAgent {
   #stderr: string[] = [];
   #stderrFile: WriteStream | null = null;
   #killTimer: NodeJS.Timeout | null = null;
+  /** The one promise `stop()` returns; repeated calls share it. */
+  #stopPromise: Promise<void> | null = null;
   /** Closes our stdio ends once the process is gone but a pipe-holder lives. */
   #drainTimer: NodeJS.Timeout | null = null;
   /** Settles when the subprocess has closed; `stop()` hands it out. */
@@ -764,16 +774,20 @@ export class AcpAgent {
   }
 
   /**
-   * Closes stdin, and SIGKILLs the harness only if it is still alive after
-   * `stopGraceMs` (M2-4, #34).
+   * Closes stdin, and calls `killTree` only if the harness is still alive
+   * after `stopGraceMs` (M2-4, #34; M13-5).
    *
    * **Stdin first, never a signal first.** Every harness runs its shell
    * commands in a session of their own, so no kill from here reaches them;
    * only the harness's own shutdown does, and end of file is what starts it.
    * Measured 2026-09-15: SIGTERM left opencode's running command alive, and
    * SIGKILL left opencode's and copilot's; closing stdin left none on all four.
-   * It is a convention, not an ACP guarantee, hence the SIGKILL behind it.
+   * It is a convention, not an ACP guarantee, hence the kill behind it.
    * The same end of file is what a daemon crash delivers.
+   *
+   * On Windows `killTree` runs `taskkill /T /F`, which reaches a child only
+   * while the parent pid exists; a child the parent left behind can outlive
+   * this stop, though `STDIO_DRAIN_MS` still bounds the wait.
    *
    * Resolves once the subprocess is gone, so a caller that awaits it knows
    * the harness is not still writing to the workspace. Its stdio is given
@@ -782,14 +796,24 @@ export class AcpAgent {
    */
   stop(): Promise<void> {
     const proc = this.#proc;
-    if (proc && !this.#closed && !this.#killTimer) {
+    if (!proc || this.#closed) return this.#exited;
+    if (this.#stopPromise) return this.#stopPromise;
+    this.#stopPromise = new Promise<void>((ok, fail) => {
+      let killing: Promise<void> | null = null;
       proc.stdin.end();
-      this.#killTimer = setTimeout(
-        () => proc.kill("SIGKILL"),
-        this.stopGraceMs,
-      );
-    }
-    return this.#exited;
+      this.#killTimer = setTimeout(() => {
+        const pid = proc.pid;
+        if (pid === undefined) return;
+        killing = killTree(pid);
+        void killing.catch(fail);
+      }, this.stopGraceMs);
+      proc.once("close", () => {
+        // A kill already in flight settles before stop() reports done.
+        if (killing) void killing.then(() => ok(), fail);
+        else ok();
+      });
+    });
+    return this.#stopPromise;
   }
 
   // ---------- JSON-RPC plumbing ----------

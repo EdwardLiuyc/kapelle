@@ -238,9 +238,8 @@ export function harnessRoutes(stopping: () => boolean) {
 
   /** The installs and checks are this module's in-flight work; shutdown ends
    *  it here rather than making `daemon/app.ts` reach into `core/`. */
-  function stop(): Promise<void> {
-    stopNpmInstalls();
-    return stopChecks();
+  async function stop(): Promise<void> {
+    await Promise.all([stopNpmInstalls(), stopChecks()]);
   }
 
   return { routes, stop };

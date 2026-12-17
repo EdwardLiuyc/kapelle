@@ -12,8 +12,11 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
+  alive,
   fakePath,
+  gone,
   needs,
+  stopProcess,
   tempDir,
   unixOnly,
 } from "../../integration/helpers.ts";
@@ -26,6 +29,7 @@ import {
   installArgs,
   readSetup,
   runNpm,
+  stopNpmInstalls,
   writeSetup,
 } from "../harnesses.ts";
 
@@ -500,6 +504,47 @@ test("runNpm kills an npm that takes too long, with its whole group (M9-3b)", {
   assert.ok(await waitGone(pid), "the child npm left behind is gone");
 });
 
+test("stopNpmInstalls waits for the running npm tree to stop (M13-5)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const root = await tempDir(t);
+  const bin = join(root, "bin");
+  const pidFile = join(root, "npm.pid");
+  await mkdir(bin);
+  await writeFile(
+    join(bin, "npm"),
+    `#!/bin/sh\necho $$ > ${JSON.stringify(pidFile)}\nsleep 30\n`,
+    { mode: 0o755 },
+  );
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  const running = runNpm(["i", "-g", "pi-acp@0.0.34"], () => {}, 5_000);
+  let pid = 0;
+  for (const until = Date.now() + 5_000; !pid && Date.now() < until; ) {
+    pid = Number(await readFile(pidFile, "utf8").catch(() => 0));
+    if (!pid) await delay(20);
+  }
+  assert.ok(pid > 0, "the fake npm started");
+  t.after(async () => {
+    if (!alive(pid)) return;
+    try {
+      await stopProcess(pid);
+    } catch {
+      // Already gone or left for the runner to clean up.
+    }
+  });
+  await stopNpmInstalls();
+  assert.equal(
+    await waitGone(pid),
+    true,
+    "the npm tree is gone before it settles",
+  );
+  await running;
+});
+
 test("runNpm stops forwarding output once its time limit ends (M9-3b)", {
   skip: unixOnly("a shebang script"),
 }, async (t) => {
@@ -529,7 +574,7 @@ test("runNpm stops forwarding output once its time limit ends (M9-3b)", {
     200,
   );
   assert.equal(error, "npm took longer than 0.2 s");
-  // A descendant the group kill did not reach still holds stdout. Its output
+  // A descendant the tree kill did not reach still holds stdout. Its output
   // must not arrive after the timeout and be mistaken for the next agent's.
   await delay(1_000);
   assert.equal(out, "");
@@ -647,6 +692,109 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
     (err) => err instanceof SpawnError && /\.bat file.*--cmd/.test(err.message),
   );
   assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
+});
+
+test("Windows: stop kills a launcher-started harness and its child after the 5 s grace (M13-5)", {
+  skip: process.platform !== "win32" && "Windows only",
+  timeout: 120_000,
+}, async (t) => {
+  const root = await tempDir(t);
+  const pkg = join(root, "pkg");
+  const prefix = join(root, "prefix");
+  const pidFile = join(root, "pids.txt");
+  await mkdir(pkg);
+  await writeFile(
+    join(pkg, "hold.mjs"),
+    [
+      'import { spawn } from "node:child_process";',
+      'import { writeFileSync } from "node:fs";',
+      "const child = spawn(",
+      "  process.execPath,",
+      '  ["-e", "setInterval(() => {}, 1000)"],',
+      '  { stdio: "ignore", windowsHide: true },',
+      ");",
+      "writeFileSync(process.argv[2], process.pid + '\\n' + child.pid + '\\n');",
+      "process.stdin.resume();",
+      "setInterval(() => {}, 1000);",
+      "",
+    ].join("\n"),
+  );
+  await writeFile(
+    join(pkg, "package.json"),
+    JSON.stringify({
+      name: "pi-acp",
+      version: "9.8.7",
+      bin: { "pi-acp": "hold.mjs" },
+    }),
+  );
+  let output = "";
+  const error = await runNpm(
+    [
+      "i",
+      "-g",
+      "--prefix",
+      prefix,
+      "--install-links",
+      "--no-audit",
+      "--no-fund",
+      pkg,
+    ],
+    (text) => {
+      output += text;
+    },
+  );
+  assert.equal(error, undefined, output);
+  assert.ok(existsSync(join(prefix, "pi-acp.cmd")), output);
+
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"),
+  );
+  const agent = new AcpAgent({
+    command: "pi-acp",
+    args: [pidFile],
+    cwd: root,
+    env: { ...env, PATH: prefix },
+  });
+  t.after(() => agent.stop());
+  const started = agent.start().catch(() => {});
+
+  const readPids = async () =>
+    (await readFile(pidFile, "utf8").catch(() => ""))
+      .trim()
+      .split(/\s+/)
+      .map(Number)
+      .filter((pid) => Number.isInteger(pid) && pid > 0);
+  let pids: number[] = [];
+  for (const until = Date.now() + 10_000; pids.length < 2; ) {
+    pids = await readPids();
+    if (pids.length === 2 || Date.now() >= until) break;
+    await delay(50);
+  }
+  assert.equal(
+    pids.length,
+    2,
+    "the launcher started the harness and its child",
+  );
+  for (const pid of pids) assert.equal(alive(pid), true, "both started");
+  t.after(async () => {
+    for (const pid of pids) {
+      if (!alive(pid)) continue;
+      try {
+        await stopProcess(pid);
+      } catch {
+        // Already gone or left for the runner to clean up.
+      }
+    }
+  });
+
+  const at = Date.now();
+  await agent.stop();
+  const waited = Date.now() - at;
+  assert.ok(waited >= 4_000, `it waited the 5 s grace first (${waited}ms)`);
+  await started;
+  for (const pid of pids) {
+    assert.equal(await gone(pid), true, `pid ${pid} is gone after killTree`);
+  }
 });
 
 test("on Windows a launcher kapelle cannot start counts as not there (M13-3)", async (t) => {
