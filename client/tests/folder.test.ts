@@ -251,6 +251,9 @@ test("a Windows daemon's folders complete with its rules, on any client (M13-7b)
     value: "C:\\Program",
     options: ["Program Files", "ProgramData", "programs"],
   });
+  // A bare name starts in the daemon user's home, and one match ends with
+  // the system's separator.
+  assert.equal(await value("Us"), "Users\\");
   // `~\` is the daemon user's home; a bare `~` is `~\` there.
   assert.equal(await value("~\\Win"), "~\\Windows\\");
   assert.equal(await value("~"), "~\\");
@@ -261,6 +264,7 @@ test("a Windows daemon's folders complete with its rules, on any client (M13-7b)
     "/folders C:\\x/",
     "/folders C:/x\\",
     "/folders C:\\",
+    "/folders .",
     "/folders ~\\",
     "/folders ~\\",
   ]);

@@ -906,20 +906,23 @@ test("a client setting moves the screen to a new port under the same token", asy
   assert.deepEqual(said.ends, []);
 });
 
-test("a new daemon that names no platform leaves none from the last one (M13-7b)", async (t) => {
-  const old = await fake(t, "same-key");
-  old.platform = "win32";
-  const { file, address } = daemonFile(old.d);
-  const d = { ...old.d, platform: "win32" };
+test("a new daemon's platform reaches the screen's address, and a daemon that names none clears it (M13-7b)", async (t) => {
+  const first = await fake(t, "same-key");
+  const named = await fake(t, "same-key");
+  named.platform = "win32";
+  const { file, address } = daemonFile(named.d);
+  const d = { ...first.d };
   const { set } = follow(t, d, address);
   set.start([]);
-  await until(() => old.polls >= 1);
+  await until(() => named.polls >= 1);
+  assert.equal(d.port, named.d.port, "the screen took the named daemon");
+  assert.equal(d.platform, "win32", "the screen's address kept it");
 
-  const next = await fake(t, "same-key");
-  file.now = next.d;
+  const none = await fake(t, "same-key");
+  file.now = none.d;
   await set.fresh();
-  assert.equal(d.port, next.d.port, "the screen took the new port");
-  assert.equal(d.platform, undefined);
+  assert.equal(d.port, none.d.port, "the screen took the next daemon");
+  assert.equal(d.platform, undefined, "the last daemon named none");
 });
 
 test("the newest of two address changes wins when their checks finish out of order", async (t) => {
