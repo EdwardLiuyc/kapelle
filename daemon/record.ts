@@ -4,6 +4,16 @@
  * lost one, and the removal that leaves a replacement's files alone. Split
  * from `daemon.ts` (M12-7a): the boot claims and publishes, and the app reads
  * the record before it rewrites `children.json`.
+ *
+ * **What ties the record to its process.** On Linux and macOS the sidecar
+ * holds the `ps` start time, and `claim` refuses any live pid (#604 is the
+ * small risk of a reused one). On Windows the sidecar holds the daemon's pipe
+ * (D11, `shared/process.ts`) instead, opened before the claim and never
+ * closed, so it lasts through the shutdown. `claim` checks it: a pipe that
+ * answers is a running daemon, and a missing pipe means the record is old,
+ * whatever its pid. A live pid with no pipe to check yet is refused: it is
+ * the moment inside another daemon's claim, between its record and its
+ * sidecar.
  */
 
 import {
@@ -18,7 +28,7 @@ import {
   writeSync,
 } from "node:fs";
 
-import { isAlive } from "../shared/process.ts";
+import { isAlive, pipeAnswers } from "../shared/process.ts";
 
 /** A private sidecar that ties `daemon.json`'s pid to this process start. */
 function identityPath(file: string): string {
@@ -112,8 +122,12 @@ export function removeDaemonFilesIfMine(
   removeIdentityIfMine(file);
 }
 
+/** This process's `ps` start time, or on Windows its pipe; `null` when
+ *  `ps` could not answer. */
+type DaemonIdentity = { startedAt: string } | { pipe: string } | null;
+
 /**
- * Record what `ps` calls this process's start time, beside `daemon.json`.
+ * Record this process's identity beside `daemon.json`.
  *
  * The pid alone cannot tell a live daemon from a later process that reused
  * the pid after a crash. A client compares this identity before it signals
@@ -123,15 +137,15 @@ export function removeDaemonFilesIfMine(
  * that answers is still enough for a client to verify the daemon, and a
  * missing identity is safer than an identity that does not match.
  */
-function writeIdentity(file: string, startedAt: string | null): void {
+function writeIdentity(file: string, identity: DaemonIdentity): void {
   const path = identityPath(file);
-  if (startedAt === null) {
+  if (identity === null) {
     rmSync(path, { force: true });
     return;
   }
   const tmp = `${path}.${process.pid}`;
   try {
-    writeFileSync(tmp, JSON.stringify({ pid: process.pid, startedAt }), {
+    writeFileSync(tmp, JSON.stringify({ pid: process.pid, ...identity }), {
       mode: 0o600,
     });
     renameSync(tmp, path);
@@ -141,15 +155,29 @@ function writeIdentity(file: string, startedAt: string | null): void {
 }
 
 /** Publish the identity after the claim succeeds, or leave no files behind. */
-function publish(file: string, fd: number, startedAt: string | null): number {
+function publish(file: string, fd: number, identity: DaemonIdentity): number {
   try {
-    writeIdentity(file, startedAt);
+    writeIdentity(file, identity);
   } catch (err) {
     closeSync(fd);
     removeDaemonFiles(file);
     throw err;
   }
   return fd;
+}
+
+/** Did the daemon `pid` stop, though the pid lives? Only its pipe can say
+ *  so (D11); a sidecar with no pipe, or another pid's, says nothing. */
+async function pipeGone(file: string, pid: number): Promise<boolean> {
+  const read = readDaemonRecord(identityPath(file));
+  if (read.state !== "readable") return false;
+  const { pid: owner, pipe } = read.record as { pid?: unknown; pipe?: unknown };
+  return (
+    owner === pid &&
+    typeof pipe === "string" &&
+    pipe !== "" &&
+    !(await pipeAnswers(pipe))
+  );
 }
 
 /**
@@ -187,20 +215,27 @@ function create(file: string, replace = false): number {
  * The file is the single-instance lock as well as the token's home. A second
  * daemon finds a live pid in it and refuses, rather than overwriting the token
  * every client of the first one is using. A pid that is dead was left by a
- * daemon that crashed or was stopped, and its file is replaced.
+ * daemon that crashed or was stopped, and its file is replaced; so is a live
+ * pid whose pipe is gone (D11).
  */
-export function claim(file: string, startedAt: string | null): number {
+export async function claim(
+  file: string,
+  identity: DaemonIdentity,
+): Promise<number> {
   let fd: number | undefined;
   try {
     fd = create(file);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
   }
-  if (fd !== undefined) return publish(file, fd, startedAt);
+  if (fd !== undefined) return publish(file, fd, identity);
   // Replacing a stale file is check-then-act, so two daemons starting in the
   // same instant could both see it stale and both replace it. `mkdir` is
   // atomic, so exactly one gets past here; the other refuses rather than
-  // waits, because the winner's pid is about to be live (M2-4).
+  // waits, because the winner's pid is about to be live (M2-4). The check
+  // under the lock can wait for a pipe (D11): 1 ms when it answers, at most
+  // `pipeAnswers`'s timeout. A daemon killed in that wait leaves the lock
+  // folder, and the next start's refusal names it.
   const lock = `${file}.lock`;
   try {
     mkdirSync(lock);
@@ -227,14 +262,15 @@ export function claim(file: string, startedAt: string | null): number {
       typeof holder.pid === "number" &&
       Number.isInteger(holder.pid) &&
       holder.pid > 0 &&
-      isAlive(holder.pid)
+      isAlive(holder.pid) &&
+      !(await pipeGone(file, holder.pid))
     ) {
       throw new Error(
         `a daemon is already running: pid ${holder.pid}, port ${holder.port} ` +
           `(${file}).`,
       );
     }
-    return publish(file, create(file, true), startedAt);
+    return publish(file, create(file, true), identity);
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }

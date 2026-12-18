@@ -31,7 +31,7 @@ import { peopleFile, readPeople } from "../core/people.ts";
 import { readRepos, runtimeDir } from "../core/runtime.ts";
 import { sweepBoot } from "../core/sweep.ts";
 import { oneLine } from "../core/text.ts";
-import { processIdentity } from "../shared/process.ts";
+import { ownPipe, processIdentity } from "../shared/process.ts";
 import { createDaemonApp } from "./app.ts";
 import { digest } from "./http.ts";
 import {
@@ -50,7 +50,8 @@ const execFileAsync = promisify(execFile);
 
 /** Proof of an unrecorded Kapelle daemon, with its pid when the host's tools
  *  can identify it. `undefined` is another listener, or none that answered.
- *  No token is needed and the listener is never signalled here. */
+ *  No token is needed and the listener is never signalled here. Windows has
+ *  no `ss` or `lsof`, so there the pid is never known. */
 async function unrecordedDaemon(
   port: number,
 ): Promise<{ pid?: number } | undefined> {
@@ -70,19 +71,20 @@ async function unrecordedDaemon(
     return undefined;
   }
 
-  const ss = {
-    command: "ss",
-    args: ["-ltnpH", `src 127.0.0.1:${port}`],
-    pattern: /\bpid=(\d+)\b/,
+  const probes = {
+    ss: {
+      args: ["-ltnpH", `src 127.0.0.1:${port}`],
+      pattern: /\bpid=(\d+)\b/,
+    },
+    lsof: {
+      args: ["-nP", `-iTCP@127.0.0.1:${port}`, "-sTCP:LISTEN", "-Fp"],
+      pattern: /^p(\d+)$/m,
+    },
   };
-  const lsof = {
-    command: "lsof",
-    args: ["-nP", `-iTCP@127.0.0.1:${port}`, "-sTCP:LISTEN", "-Fp"],
-    pattern: /^p(\d+)$/m,
-  };
-  for (const probe of process.platform === "darwin" ? [lsof] : [ss, lsof]) {
+  for (const command of pidTools(process.platform)) {
+    const probe = probes[command];
     try {
-      const { stdout } = await execFileAsync(probe.command, probe.args, {
+      const { stdout } = await execFileAsync(command, probe.args, {
         encoding: "utf8",
         timeout: 2_000,
         windowsHide: true,
@@ -94,6 +96,34 @@ async function unrecordedDaemon(
     }
   }
   return {};
+}
+
+/** The host tools that may name a port's pid: none on Windows (D4). */
+export function pidTools(platform: NodeJS.Platform): ("ss" | "lsof")[] {
+  if (platform === "win32") return [];
+  return platform === "darwin" ? ["lsof"] : ["ss", "lsof"];
+}
+
+/** What to tell the person about an unrecorded daemon on `port`. On Windows
+ *  the pid is never known, so the line gives the two steps to find and stop
+ *  it (decided on #612). */
+export function unrecordedLine(
+  port: number,
+  pid: number | undefined,
+  platform: NodeJS.Platform,
+): string {
+  if (platform === "win32") {
+    return (
+      "the port is owned by an unrecorded Kapelle daemon; find its pid " +
+      `with: netstat -ano | findstr :${port}, then stop it manually with: ` +
+      "taskkill /PID <pid> /T /F"
+    );
+  }
+  return pid === undefined
+    ? "the port is owned by an unrecorded Kapelle daemon; its pid could not " +
+        "be identified"
+    : `the port is owned by an unrecorded Kapelle daemon (pid ${pid}); ` +
+        `stop it manually with: kill -TERM ${pid}`;
 }
 
 /** A bad people file locks out person keys, so leave a sanitized clue without
@@ -110,6 +140,16 @@ function warnBadPeopleFile(file: string): void {
 function orExit<T>(f: () => T): T {
   try {
     return f();
+  } catch (err) {
+    console.error(messageOf(err));
+    process.exit(1);
+  }
+}
+
+/** `orExit` for a step that waits. */
+async function orExitAsync<T>(f: () => Promise<T>): Promise<T> {
+  try {
+    return await f();
   } catch (err) {
     console.error(messageOf(err));
     process.exit(1);
@@ -202,9 +242,15 @@ export async function main(): Promise<void> {
   const peoplePath = orExit(peopleFile);
   warnBadPeopleFile(peoplePath);
   // Read before the claim: the sidecar is how a client tells this process from
-  // a later one that reuses the pid.
-  const daemonStartedAt = await processIdentity(process.pid);
-  const fd = orExit(() => claim(file, daemonStartedAt));
+  // a later one that reuses the pid. On Windows it is the pipe (D11), opened
+  // here and never closed, so it lasts through the shutdown below.
+  const fd = await orExitAsync(async () => {
+    if (process.platform === "win32") {
+      return claim(file, { pipe: await ownPipe() });
+    }
+    const startedAt = await processIdentity(process.pid);
+    return claim(file, startedAt === null ? null : { startedAt });
+  });
 
   const token = randomBytes(32).toString("hex");
 
@@ -306,14 +352,7 @@ export async function main(): Promise<void> {
     void unrecordedDaemon(port)
       .then((daemon) => {
         if (daemon === undefined) return;
-        const { pid } = daemon;
-        console.error(
-          pid === undefined
-            ? "the port is owned by an unrecorded Kapelle daemon; its pid " +
-                "could not be identified"
-            : `the port is owned by an unrecorded Kapelle daemon (pid ${pid}); ` +
-                `stop it manually with: kill -TERM ${pid}`,
-        );
+        console.error(unrecordedLine(port, daemon.pid, process.platform));
       })
       .finally(() => process.exit(1));
   });
@@ -337,8 +376,11 @@ export async function main(): Promise<void> {
         mode: 0o600,
       },
     );
-    renameSync(tmp, file);
+    // Closed first: when `claim` replaced an old record, `fd` is open under
+    // this very name, and Windows refuses to rename over an open file
+    // (`EPERM`). It is not a lock, so closing it changes nothing elsewhere.
     closeSync(fd);
+    renameSync(tmp, file);
     published = { port: bound, token };
     recordWatch = setInterval(() => {
       const current = readDaemonRecord(file);

@@ -10,6 +10,10 @@
  *
  * Each entry carries the process's start time (M2-5): the sweep signals a pid
  * only when `ps` still reports the same start, so a reused pid is left alone.
+ * On Windows there is no start time (D4): kapelle does not call `ps` there,
+ * and an agent is another program, so it has no pipe of ours (D11). An entry
+ * then holds the pid only, and the next boot names a live old agent and stops
+ * none. The person stops it (D1).
  *
  * A replacement daemon can claim the runtime while this one shuts down. Once
  * either record names another process, leave both files alone: they are the

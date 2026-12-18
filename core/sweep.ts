@@ -10,7 +10,9 @@
  *    the file is the record for a build that does not — so a pid that is
  *    still the recorded process is signalled, and one that is not is left
  *    alone. A bare pid can be reused, so the daemon records `ps`'s start time
- *    at spawn and this pass compares it before sending anything.
+ *    at spawn and this pass compares it before sending anything. On Windows
+ *    there is no start time (D4), so this pass names each live old agent
+ *    and stops none; the person stops it (D1).
  * 2. **Records left `running`.** M2-6 writes `run.json` on every task
  *    transition, so a crash leaves a record mid-flight. Those are rewritten
  *    terminal (`killed`, M5-5: a status only this pass writes, so a client
