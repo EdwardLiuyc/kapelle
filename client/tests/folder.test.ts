@@ -45,10 +45,10 @@ test("~\\ is the home folder on Windows only (M13-7b)", () => {
   }
 });
 
-test("a bare ~ completes like ~/ (~\\ on Windows)", () => {
+test("a bare ~ completes like ~/", () => {
   // The same folder, so the same value and the same names under it.
-  assert.deepEqual(completeFolder("~", "/"), completeFolder(`~${sep}`, "/"));
-  assert.ok(completeFolder("~", "/").value.startsWith(`~${sep}`), "not ~/");
+  assert.deepEqual(completeFolder("~", "/"), completeFolder("~/", "/"));
+  assert.ok(completeFolder("~", "/").value.startsWith("~/"), "not ~/");
 });
 
 test("Tab completes folders only, as far as they agree", async (t) => {
@@ -254,9 +254,9 @@ test("a Windows daemon's folders complete with its rules, on any client (M13-7b)
   // A bare name starts in the daemon user's home, and one match ends with
   // the system's separator.
   assert.equal(await value("Us"), "Users\\");
-  // `~\` is the daemon user's home; a bare `~` is `~\` there.
+  // `~\` is the daemon user's home; a bare `~` is `~/` there too.
   assert.equal(await value("~\\Win"), "~\\Windows\\");
-  assert.equal(await value("~"), "~\\");
+  assert.equal(await value("~"), "~/");
   assert.deepEqual(asked, [
     "/folders C:\\",
     "/folders c:\\",
@@ -266,7 +266,7 @@ test("a Windows daemon's folders complete with its rules, on any client (M13-7b)
     "/folders C:\\",
     "/folders .",
     "/folders ~\\",
-    "/folders ~\\",
+    "/folders ~/",
   ]);
 });
 
@@ -301,6 +301,17 @@ test("a daemon before 2.5 names no platform: this system's rules complete (M13-7
       typed,
     );
   }
+});
+
+test("a bare ~ asks for ~/ with either rules: a daemon before 2.5 reads no ~\\ (M13-7b)", async (t) => {
+  // A Windows client falls back to the Windows rules with such a daemon.
+  const { d, asked } = await remoteFolders(t);
+  for (const platform of ["win32", "linux"]) {
+    d.platform = platform;
+    const { value } = await completeDaemonFolder(d, "~");
+    assert.ok(value.startsWith("~/"), `${platform}: ${value}`);
+  }
+  assert.deepEqual(asked, ["/folders ~/", "/folders ~/"]);
 });
 
 test("this disk completes with Windows rules on Windows (M13-7b)", {

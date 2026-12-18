@@ -94,13 +94,14 @@ type Completion = { value: string; options: string[] };
 
 /** The typed path cut at its last separator: the folder to list, and the
  *  start of the name. A bare `~` is the home folder itself, not a name under
- *  some parent: it completes to `~/` (`~\` on Windows), or Tab would leave it
- *  and the next name would join the `~`. */
+ *  some parent: it completes to `~/`, or Tab would leave it and the next name
+ *  would join the `~`. `~/` on Windows too: a daemon before 2.5 reads no
+ *  `~\`, and a Windows client falls back to the Windows rules with it. */
 function splitTyped(
   typed: string,
   p: PlatformPath,
 ): { dir: string; prefix: string } {
-  const full = typed === "~" ? `~${p.sep}` : typed;
+  const full = typed === "~" ? "~/" : typed;
   const cut = nameStart(full, p);
   return { dir: full.slice(0, cut), prefix: full.slice(cut) };
 }
