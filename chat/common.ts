@@ -2,8 +2,9 @@
  * `chat/common.ts` — what both chat screens use (M4-7).
  *
  * The daemon's address, the words for a stream that ended without our
- * dismiss, the colours, and the roster the resolver reads. It draws nothing
- * itself. Following a room is `client/roomset.ts` (M4-11).
+ * dismiss, the colours, the roster the resolver reads, and the refusal
+ * `/term` gives on Windows. It draws nothing itself. Following a room is
+ * `client/roomset.ts` (M4-11).
  */
 
 import { join } from "node:path";
@@ -178,6 +179,16 @@ function revivedLine(
 const rosterOf = (state: RoomState, fallback: readonly Named[]) =>
   state.participants.size > 0 ? roster(state) : fallback;
 
+/** Why `/term` cannot run here, or `undefined` where it can. Windows has no
+ *  `script(1)` and no pty, so both screens answer the same thing and start
+ *  nothing (M13 D1); `startShell` refuses too. A function of its own so the
+ *  choice is tested on every system (M13 D15). */
+function shellRefusal(
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return platform === "win32" ? "/term is not available on Windows" : undefined;
+}
+
 export {
   address,
   bg,
@@ -199,6 +210,7 @@ export {
   revivedLine,
   rosterOf,
   sgr,
+  shellRefusal,
   stoppedLine,
   underline,
   unpad,

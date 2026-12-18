@@ -75,9 +75,9 @@ import {
   NO_DAEMON,
   revivedLine,
   rosterOf,
+  shellRefusal,
   stoppedLine,
 } from "./common.ts";
-import { shellRefusal } from "./tui/term.ts";
 
 /** Prints the reducer's entries as a conversation, for a piped stdin. An
  *  answer that grows prints only its new text. A participant's name comes

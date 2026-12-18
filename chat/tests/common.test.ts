@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatEndedLine, endedLine } from "../common.ts";
+import { chatEndedLine, endedLine, shellRefusal } from "../common.ts";
 
 test("a deleted room is named plainly", () => {
   assert.equal(endedLine({ kind: "deleted" }, "r1"), "the room was deleted");
@@ -16,6 +16,13 @@ test("an unknown room does not guess that the daemon restarted", () => {
     endedLine({ kind: "unknown" }, "r1"),
     "! the daemon does not know room r1",
   );
+});
+
+test("the shell refusal names Windows only (M13-9)", () => {
+  for (const platform of ["linux", "darwin"] as const) {
+    assert.equal(shellRefusal(platform), undefined);
+  }
+  assert.equal(shellRefusal("win32"), "/term is not available on Windows");
 });
 
 test("a chat's end line names its agent and how to attach it (M11-15)", () => {

@@ -19,13 +19,8 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import xterm from "@xterm/headless";
 import { needs, windowsOnly } from "../../integration/helpers.ts";
-import {
-  keyBytes,
-  rowOf,
-  type Shell,
-  shellRefusal,
-  startShell,
-} from "../tui/term.ts";
+import { shellRefusal } from "../common.ts";
+import { keyBytes, rowOf, type Shell, startShell } from "../tui/term.ts";
 
 test("a kitty or modifyOtherKeys key reaches the shell as its legacy bytes", () => {
   const cases: [string, string, string][] = [
@@ -396,13 +391,6 @@ exit 0
     "the newer size lost its retries",
   );
   await showsPtySize(shell, 35, "5 35");
-});
-
-test("the shell refusal names Windows only (M13-9)", () => {
-  for (const platform of ["linux", "darwin"] as const) {
-    assert.equal(shellRefusal(platform), undefined);
-  }
-  assert.equal(shellRefusal("win32"), "/term is not available on Windows");
 });
 
 test("Windows: /term answers that it is not available and starts nothing (M13-9)", {

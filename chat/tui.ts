@@ -121,6 +121,7 @@ import {
   magenta,
   NO_DAEMON,
   rosterOf,
+  shellRefusal,
   unpad,
   yellow,
 } from "./common.ts";
@@ -137,7 +138,7 @@ import {
   SIDEBAR_WIDTH,
   sidebarParts,
 } from "./tui/sidebar.ts";
-import { type Shell, shellRefusal, startShell } from "./tui/term.ts";
+import { type Shell, startShell } from "./tui/term.ts";
 import { EDITOR_THEME } from "./tui/theme.ts";
 import { transcriptParts, unbar } from "./tui/transcript.ts";
 import {

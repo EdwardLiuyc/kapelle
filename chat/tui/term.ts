@@ -9,8 +9,8 @@
  *
  * **Not on Windows** (M13 D1, #615). Windows has no `script(1)` and no pty,
  * so `/term` answers that it is not available on Windows and starts nothing.
- * `shellRefusal` holds that answer; the chat screens ask it before starting
- * a shell, and `startShell` refuses too as a backstop.
+ * `shellRefusal` (`chat/common.ts`) holds that answer; the chat screens ask
+ * it before starting a shell, and `startShell` refuses too as a backstop.
  *
  * **The pty is `script(1)`, not `node-pty`.** `node-pty` 1.1.0 has no Linux
  * prebuild, and any native pty loads code into the chat that a crash takes
@@ -43,6 +43,7 @@ import { decodeKittyPrintable, parseKey } from "@earendil-works/pi-tui";
 import type { IBufferCell, IBufferLine } from "@xterm/headless";
 import xterm from "@xterm/headless";
 import { printable } from "../../client/room.ts";
+import { shellRefusal } from "../common.ts";
 
 const MAC = process.platform === "darwin";
 /** A failed or timed-out `stty` gets three tries, this far apart, before
@@ -221,22 +222,14 @@ export interface Shell {
   kill(): void;
 }
 
-/** Why `/term` cannot run here, or `undefined` where it can. Windows has no
- *  `script(1)` and no pty, so `/term` answers and starts nothing (M13 D1). A
- *  function of its own so the choice is tested on every system (M13 D15). */
-export function shellRefusal(
-  platform: NodeJS.Platform = process.platform,
-): string | undefined {
-  return platform === "win32" ? "/term is not available on Windows" : undefined;
-}
-
 /** sh's own quotes around `s`. */
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 /**
  * Starts the person's shell in `cwd`. `changed` runs when the screen has new
  * cells; `ended` once, when the shell is gone. The shell is killed when the
- * chat process exits, however it exits.
+ * chat process exits, however it exits. On Windows (M13 D1) it starts nothing
+ * and returns an already-ended shell: neither callback runs.
  */
 export function startShell(
   cwd: string,
