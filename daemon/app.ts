@@ -151,6 +151,7 @@ export function createDaemonApp(deps: DaemonDeps) {
           apiVersion: API_VERSION,
           capabilities: [...CAPABILITIES],
           person,
+          platform: process.platform,
         } satisfies VersionReply),
     },
     {

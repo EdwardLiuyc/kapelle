@@ -1,6 +1,7 @@
 /**
- * Folder completion — `client/folder.ts`, story M4-5 (#181), and which disk
- * counts with a daemon address set (M11-5, #479).
+ * Folder completion — `client/folder.ts`, story M4-5 (#181), which disk
+ * counts with a daemon address set (M11-5, #479), and Windows paths, with
+ * the daemon's own rules for its disk (M13-7b, #618).
  */
 
 import assert from "node:assert/strict";
@@ -15,10 +16,11 @@ import {
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, sep, win32 } from "node:path";
 import test, { type TestContext } from "node:test";
-import { unixOnly } from "../../integration/helpers.ts";
-import type { DaemonAddress } from "../daemon.ts";
+import { unixOnly, windowsOnly } from "../../integration/helpers.ts";
+import { API_VERSION } from "../contract.ts";
+import { checkVersion, type DaemonAddress } from "../daemon.ts";
 import {
   absoluteFolder,
   completeDaemonFolder,
@@ -33,10 +35,20 @@ test("~ and ~/… are the home folder; nothing else changes", () => {
   for (const p of ["~bob", "/a/~/b", "src"]) assert.equal(expandHome(p), p);
 });
 
-test("a bare ~ completes like ~/", () => {
+test("~\\ is the home folder on Windows only (M13-7b)", () => {
+  assert.equal(expandHome("~\\src", win32), `${homedir()}\\src`);
+  assert.equal(expandHome("~/src", win32), `${homedir()}/src`);
+  // On Linux and macOS `\` is a name character.
+  assert.equal(expandHome("~\\src", posix), "~\\src");
+  for (const p of ["a/", "a\\", "~bob\\x"]) {
+    assert.equal(expandHome(p, win32), p);
+  }
+});
+
+test("a bare ~ completes like ~/ (~\\ on Windows)", () => {
   // The same folder, so the same value and the same names under it.
-  assert.deepEqual(completeFolder("~", "/"), completeFolder("~/", "/"));
-  assert.ok(completeFolder("~", "/").value.startsWith("~/"), "not ~/");
+  assert.deepEqual(completeFolder("~", "/"), completeFolder(`~${sep}`, "/"));
+  assert.ok(completeFolder("~", "/").value.startsWith(`~${sep}`), "not ~/");
 });
 
 test("Tab completes folders only, as far as they agree", async (t) => {
@@ -60,8 +72,8 @@ test("Tab completes folders only, as far as they agree", async (t) => {
   // Hidden folders only when asked for.
   assert.deepEqual(completeFolder(`${root}/.h`, "/").value, `${root}/.hidden/`);
   assert.ok(!completeFolder(`${root}/`, "/").options.includes(".hidden"));
-  // A relative path completes from `cwd`.
-  assert.deepEqual(completeFolder("agent-t", root).value, "agent-team/");
+  // A relative path completes from `cwd`, with the system's separator.
+  assert.deepEqual(completeFolder("agent-t", root).value, `agent-team${sep}`);
   // No match, or no such folder: the text stays as typed.
   assert.deepEqual(completeFolder(`${root}/zz`, "/"), {
     value: `${root}/zz`,
@@ -134,20 +146,30 @@ test("a removed current folder matters only to a local daemon (M11-5)", {
   assert.equal(folderToSend("sub", true), "sub");
 });
 
-/** A daemon that answers `GET /folders` from a disk this machine lacks. */
-async function remoteFolders(t: TestContext, status = 200) {
+/** A daemon that answers `GET /folders` from a disk this machine lacks,
+ *  and `GET /version` with `platform` when one is given (M13-7b). */
+async function remoteFolders(
+  t: TestContext,
+  status = 200,
+  folders = [".cache", "agent-notes", "agent-team", "apps"],
+  platform?: string,
+) {
   const asked: string[] = [];
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
+    if (url.pathname === "/version") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({ apiVersion: API_VERSION, capabilities: [], platform }),
+      );
+      return;
+    }
     asked.push(`${url.pathname} ${url.searchParams.get("path")}`);
     res.writeHead(status, { "content-type": "application/json" });
     res.end(
       JSON.stringify(
         status === 200
-          ? {
-              path: "/srv/kapelle-remote-only",
-              folders: [".cache", "agent-notes", "agent-team", "apps"],
-            }
+          ? { path: "/srv/kapelle-remote-only", folders }
           : { error: { code: "invalid_request", message: "no such folder" } },
       ),
     );
@@ -164,6 +186,7 @@ async function remoteFolders(t: TestContext, status = 200) {
 
 test("a remote completion lists the daemon's folders, with the same rules as a local one (M11-5)", async (t) => {
   const { d, asked } = await remoteFolders(t);
+  d.platform = "linux";
   assert.deepEqual(await completeDaemonFolder(d, "~/src/ag"), {
     value: "~/src/agent-",
     options: ["agent-notes", "agent-team"],
@@ -199,4 +222,97 @@ test("a refused or lost remote completion leaves the text as typed (M11-5)", asy
     value: "~/x",
     options: [],
   });
+});
+
+const WINDOWS_DISK = [
+  "PerfLogs",
+  "Program Files",
+  "ProgramData",
+  "programs",
+  "Users",
+  "Windows",
+];
+
+test("a Windows daemon's folders complete with its rules, on any client (M13-7b)", async (t) => {
+  const { d, asked } = await remoteFolders(t, 200, WINDOWS_DISK, "win32");
+  assert.equal(await checkVersion(d), undefined);
+  assert.equal(d.platform, "win32");
+  const value = async (typed: string) =>
+    (await completeDaemonFolder(d, typed)).value;
+  assert.equal(await value("C:\\Us"), "C:\\Users\\");
+  // Any case matches, and the completion keeps the spelling on disk.
+  assert.equal(await value("c:\\us"), "c:\\Users\\");
+  assert.equal(await value("C:\\win"), "C:\\Windows\\");
+  // A mix of `/` and `\`: the last one typed ends the completion.
+  assert.equal(await value("C:\\x/Us"), "C:\\x/Users/");
+  assert.equal(await value("C:/x\\Us"), "C:/x\\Users\\");
+  // Several matches share the first one's spelling.
+  assert.deepEqual(await completeDaemonFolder(d, "C:\\pro"), {
+    value: "C:\\Program",
+    options: ["Program Files", "ProgramData", "programs"],
+  });
+  // `~\` is the daemon user's home; a bare `~` is `~\` there.
+  assert.equal(await value("~\\Win"), "~\\Windows\\");
+  assert.equal(await value("~"), "~\\");
+  assert.deepEqual(asked, [
+    "/folders C:\\",
+    "/folders c:\\",
+    "/folders C:\\",
+    "/folders C:\\x/",
+    "/folders C:/x\\",
+    "/folders C:\\",
+    "/folders ~\\",
+    "/folders ~\\",
+  ]);
+});
+
+test("a Linux daemon's folders keep its rules, on any client (M13-7b)", async (t) => {
+  const disk = ["Agent", "a\\b", "apps"];
+  const { d, asked } = await remoteFolders(t, 200, disk, "linux");
+  await checkVersion(d);
+  // `\` is a name character there, and case counts.
+  assert.equal((await completeDaemonFolder(d, "/srv/a\\")).value, "/srv/a\\b/");
+  assert.equal((await completeDaemonFolder(d, "/srv/ag")).value, "/srv/ag");
+  assert.equal((await completeDaemonFolder(d, "/srv/Ag")).value, "/srv/Agent/");
+  assert.deepEqual(asked, [
+    "/folders /srv/",
+    "/folders /srv/",
+    "/folders /srv/",
+  ]);
+});
+
+test("a daemon before 2.5 names no platform: this system's rules complete (M13-7b)", async (t) => {
+  const { d } = await remoteFolders(t, 200, WINDOWS_DISK);
+  // A platform from an earlier daemon at this address is not kept.
+  d.platform = "win32";
+  await checkVersion(d);
+  assert.equal(d.platform, undefined);
+  // Tab still completes, as this system's rules would.
+  assert.equal((await completeDaemonFolder(d, "/srv/Us")).value, "/srv/Users/");
+  const own: DaemonAddress = { ...d, platform: process.platform };
+  for (const typed of ["C:\\Us", "c:\\us", "~\\Win", "/srv/us", "~"]) {
+    assert.deepEqual(
+      await completeDaemonFolder(d, typed),
+      await completeDaemonFolder(own, typed),
+      typed,
+    );
+  }
+});
+
+test("this disk completes with Windows rules on Windows (M13-7b)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "folder-win-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "Agent-Team"));
+  assert.equal(
+    completeFolder(`${root}\\agent-t`, undefined).value,
+    `${root}\\Agent-Team\\`,
+  );
+  assert.equal(
+    completeFolder(`${root}/agent-t`, undefined).value,
+    `${root}/Agent-Team/`,
+  );
+  assert.equal(completeFolder("agent-t", root).value, "Agent-Team\\");
+  assert.equal(absoluteFolder("~\\"), homedir());
 });

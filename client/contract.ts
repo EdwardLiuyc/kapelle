@@ -49,7 +49,7 @@ export type { AgentEvent, Diff, PermissionReason, ToolCallStatus, ToolKind };
  * (M5-2 changed one). Which rows are stable is the table in
  * `docs/CLIENT-API.md`.
  */
-export const API_VERSION = { major: 2, minor: 4 } as const;
+export const API_VERSION = { major: 2, minor: 5 } as const;
 
 /**
  * What this daemon can do (B4). Names are only ever added, never removed or
@@ -133,11 +133,14 @@ export interface InstallResult {
 
 /** `GET /version`. `capabilities` is `string[]`, not the list above: a
  *  newer daemon sends names this file does not know yet. `person` names
- *  the caller's key (M11-9, since 2.3): `operator` for the local token. */
+ *  the caller's key (M11-9, since 2.3): `operator` for the local token.
+ *  `platform` is the daemon's `process.platform` (M13-7b, since 2.5), so a
+ *  client splits a folder path as the daemon's disk does. */
 export interface VersionReply {
   apiVersion: { major: number; minor: number };
   capabilities: string[];
   person?: string;
+  platform?: string;
 }
 
 /** `POST /daemon/stop` (M13-6b, since 2.4): `202` with this body, then the

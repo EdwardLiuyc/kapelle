@@ -79,6 +79,8 @@ async function fake(t: TestContext, token = "tok") {
     d: { port: 0, token, fromClient: false } as DaemonAddress,
     /** What `GET /version` answers. */
     version: { ...API_VERSION } as { major: number; minor: number },
+    /** The `platform` `GET /version` names; none, as before 2.5. */
+    platform: undefined as string | undefined,
     /** When set, a `GET /version` answer waits for `releaseVersion`. */
     holdVersion: false,
     /** How many times `GET /version` was asked. */
@@ -146,11 +148,19 @@ async function fake(t: TestContext, token = "tok") {
       daemon.versionChecks++;
       if (daemon.holdVersion) {
         heldVersions.push(() =>
-          json(res, 200, { apiVersion: daemon.version, capabilities: [] }),
+          json(res, 200, {
+            apiVersion: daemon.version,
+            capabilities: [],
+            platform: daemon.platform,
+          }),
         );
         return;
       }
-      return json(res, 200, { apiVersion: daemon.version, capabilities: [] });
+      return json(res, 200, {
+        apiVersion: daemon.version,
+        capabilities: [],
+        platform: daemon.platform,
+      });
     }
     const [, kind, id, events] = (req.url ?? "/").split("/");
     if (kind === "chats" && !events) {
@@ -894,6 +904,22 @@ test("a client setting moves the screen to a new port under the same token", asy
   assert.deepEqual(d, next.d, "the screen took the new port");
   assert.deepEqual(said.restarts, [undefined]);
   assert.deepEqual(said.ends, []);
+});
+
+test("a new daemon that names no platform leaves none from the last one (M13-7b)", async (t) => {
+  const old = await fake(t, "same-key");
+  old.platform = "win32";
+  const { file, address } = daemonFile(old.d);
+  const d = { ...old.d, platform: "win32" };
+  const { set } = follow(t, d, address);
+  set.start([]);
+  await until(() => old.polls >= 1);
+
+  const next = await fake(t, "same-key");
+  file.now = next.d;
+  await set.fresh();
+  assert.equal(d.port, next.d.port, "the screen took the new port");
+  assert.equal(d.platform, undefined);
 });
 
 test("the newest of two address changes wins when their checks finish out of order", async (t) => {

@@ -7,13 +7,16 @@
  * the shape of a route table row. Kept apart from `daemon.ts` because that file
  * starts a daemon when imported, and this is the security code, which needs
  * tests that call it directly.
+ *
+ * A folder path (`existingDir`) reads `~\` as `~/` on Windows only (M13-7b):
+ * on Linux and macOS `\` is a name character, so `~\x` stays a relative name.
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { realpathSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import path, { type PlatformPath, resolve } from "node:path";
 import type { ErrorCode } from "../client/contract.ts";
 import type { KeyDigest } from "../core/people.ts";
 
@@ -211,6 +214,12 @@ function notFolder(path: string): string | undefined {
   }
 }
 
+/** `value` with a leading `~`, `~/` or on Windows `~\` as `.`, so `resolve`
+ *  puts it under the home folder. `p` is this system's path rules; a test
+ *  passes the other system's. */
+export const homeRelative = (value: string, p: PlatformPath = path) =>
+  value.replace(p.sep === "\\" ? /^~(?=[\\/]|$)/ : /^~(?=\/|$)/, ".");
+
 /**
  * `value` as the real path of a folder that exists, or a 400 naming `field`.
  * `~`, `~/…` and a relative path start from the daemon user's home (M11-5):
@@ -225,11 +234,10 @@ export function existingDir(value: unknown, field: string): string {
       `"${field}" must be a folder path; got ${JSON.stringify(value)}`,
     );
   }
-  // `~` becomes `.`, so `resolve` puts both forms under the home folder.
-  const path = resolve(homedir(), value.replace(/^~(?=\/|$)/, "."));
-  const why = notFolder(path);
-  if (why) throw refusal(400, "invalid_request", `"${field}": ${path} ${why}`);
-  return realpathSync(path);
+  const full = resolve(homedir(), homeRelative(value));
+  const why = notFolder(full);
+  if (why) throw refusal(400, "invalid_request", `"${field}": ${full} ${why}`);
+  return realpathSync(full);
 }
 
 /**

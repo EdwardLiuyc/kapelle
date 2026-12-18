@@ -7,7 +7,11 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.4** (M13-6b, #613). The operator can stop the daemon with
+Contract version: **2.5** (M13-7b, #618). `GET /version` names the daemon's
+`platform`, so a client splits a folder path as the daemon's disk does. On a Windows
+daemon a [folder path](#rules-for-every-request) can start with `~\`.
+
+Before it, 2.4: M13-6b, #613. The operator can stop the daemon with
 [`POST /daemon/stop`](#post-daemonstop); a person or bridge key gets `403 operator_only`.
 
 Before it, 2.3: M11-9, #483. The daemon names whose key sent each message and each
@@ -141,7 +145,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | --- | --- |
 | Finding the daemon (`daemon.json`) | |
 | Host check and token | Person and bridge keys are accepted beside the local operator token since 2.2 (M11-8). |
-| `GET /version` | `person` since 2.3 (M11-9). |
+| `GET /version` | `person` since 2.3 (M11-9). `platform` since 2.5 (M13-7b). |
 | `POST /daemon/stop` | Since 2.4 (M13-6b). |
 | `POST /repos`, `GET /repos` | |
 | `POST /runs` request body | |
@@ -302,11 +306,13 @@ must follow these rules:
 path on the daemon's machine. Since 1.33 (M11-5) it is one of these:
 
 - an absolute path, such as `/home/me/src/app`;
-- `~` or `~/…`, the daemon user's home and a path under it;
+- `~` or `~/…`, the daemon user's home and a path under it. On a Windows daemon `~\…`
+  is too, since 2.5, and an absolute path is a drive path such as `C:\Users\me`;
 - a relative path, such as `src/app`. It starts from the daemon user's home, as `ssh` and
   `scp` do, never from the daemon's own current folder.
 
-`~bob` is not another user's home: it is a relative path. An empty string is refused. The
+`~bob` is not another user's home: it is a relative path. On Linux and macOS `\` is a
+character in a name, so `~\src` there is a relative path too. An empty string is refused. The
 folder must exist. The reply names it by its real path, with every link resolved. A client
 on the daemon's machine resolves a typed relative path against its own current folder,
 then sends the absolute result. A client that reaches a daemon on another machine sends
@@ -478,9 +484,10 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 4 },
+  "apiVersion": { "major": 2, "minor": 5 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"],
-  "person": "operator"
+  "person": "operator",
+  "platform": "linux"
 }
 ```
 
@@ -490,6 +497,12 @@ with the answer.
 `person` is whose key the request carried: `operator` for the local operator token, or
 the person a key from `kapelle daemon key add` names. Since 2.3. A client compares it
 with a line's `person` to tell its own messages: see [Who sent it](#who-sent-it).
+
+`platform` is the daemon's Node.js `process.platform`, such as `linux`, `darwin` or
+`win32`. Since 2.5. A client that completes a typed folder from
+[`GET /folders`](#get-folders) splits the path as that system does: on `win32` at `\` as
+well as `/`, with a name matched in any case; elsewhere at `/` only, with case kept. A
+daemon before 2.5 sends no `platform`: a client then uses its own system's rules.
 
 ### `POST /daemon/stop`
 
