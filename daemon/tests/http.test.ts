@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import { unixOnly } from "../../integration/helpers.ts";
@@ -27,6 +27,7 @@ import {
   callerOf,
   digest,
   existingDir,
+  homeRelative,
   hostAllowed,
   Refusal,
   readBody,
@@ -220,6 +221,22 @@ test("existingDir starts ~, ~/… and a relative path from the daemon user's hom
     () => existingDir("~bob", "cwd"),
     (err) => err instanceof Refusal && err.message.includes(join(home, "~bob")),
   );
+});
+
+test("~\\ starts from the home folder on Windows only (M13-7b)", () => {
+  for (const [typed, want] of [
+    ["~", "."],
+    ["~/src", "./src"],
+    ["~\\src", ".\\src"],
+    ["~\\", ".\\"],
+    ["~bob", "~bob"],
+    ["C:\\Users", "C:\\Users"],
+  ]) {
+    assert.equal(homeRelative(typed, win32), want, typed);
+  }
+  // On Linux and macOS `\` is a name character: `~\src` is a relative name.
+  assert.equal(homeRelative("~\\src", posix), "~\\src");
+  assert.equal(homeRelative("~/src", posix), "./src");
 });
 
 test("existingDir says a path it cannot check is not missing (M11-5)", {

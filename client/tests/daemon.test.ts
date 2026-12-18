@@ -339,6 +339,23 @@ test("the version check keeps whose key the daemon named, and clears it (M11-9)"
   assert.equal(old.person, undefined, "a daemon that names nobody");
 });
 
+test("the version check keeps the daemon's platform, and clears it for an old daemon (M13-7b)", async (t) => {
+  const d = await fake(t, (res) =>
+    json(res, 200, {
+      apiVersion: API_VERSION,
+      capabilities: [],
+      platform: "win32",
+    }),
+  );
+  await checkVersion(d);
+  assert.equal(d.platform, "win32");
+  // A daemon before 2.5 sends no platform: none is kept from the last one.
+  const old = await fake(t, version(API_VERSION.major, 4));
+  Object.assign(old, { platform: "win32" });
+  await checkVersion(old);
+  assert.equal(old.platform, undefined);
+});
+
 test("request keeps the caller's headers in every form fetch takes", async (t) => {
   const d = await fake(t, (res) => res.end());
   for (const headers of [

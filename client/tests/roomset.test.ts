@@ -79,6 +79,8 @@ async function fake(t: TestContext, token = "tok") {
     d: { port: 0, token, fromClient: false } as DaemonAddress,
     /** What `GET /version` answers. */
     version: { ...API_VERSION } as { major: number; minor: number },
+    /** The `platform` `GET /version` names; none, as before 2.5. */
+    platform: undefined as string | undefined,
     /** When set, a `GET /version` answer waits for `releaseVersion`. */
     holdVersion: false,
     /** How many times `GET /version` was asked. */
@@ -146,11 +148,19 @@ async function fake(t: TestContext, token = "tok") {
       daemon.versionChecks++;
       if (daemon.holdVersion) {
         heldVersions.push(() =>
-          json(res, 200, { apiVersion: daemon.version, capabilities: [] }),
+          json(res, 200, {
+            apiVersion: daemon.version,
+            capabilities: [],
+            platform: daemon.platform,
+          }),
         );
         return;
       }
-      return json(res, 200, { apiVersion: daemon.version, capabilities: [] });
+      return json(res, 200, {
+        apiVersion: daemon.version,
+        capabilities: [],
+        platform: daemon.platform,
+      });
     }
     const [, kind, id, events] = (req.url ?? "/").split("/");
     if (kind === "chats" && !events) {
@@ -894,6 +904,25 @@ test("a client setting moves the screen to a new port under the same token", asy
   assert.deepEqual(d, next.d, "the screen took the new port");
   assert.deepEqual(said.restarts, [undefined]);
   assert.deepEqual(said.ends, []);
+});
+
+test("a new daemon's platform reaches the screen's address, and a daemon that names none clears it (M13-7b)", async (t) => {
+  const first = await fake(t, "same-key");
+  const named = await fake(t, "same-key");
+  named.platform = "win32";
+  const { file, address } = daemonFile(named.d);
+  const d = { ...first.d };
+  const { set } = follow(t, d, address);
+  set.start([]);
+  await until(() => named.polls >= 1);
+  assert.equal(d.port, named.d.port, "the screen took the named daemon");
+  assert.equal(d.platform, "win32", "the screen's address kept it");
+
+  const none = await fake(t, "same-key");
+  file.now = none.d;
+  await set.fresh();
+  assert.equal(d.port, none.d.port, "the screen took the next daemon");
+  assert.equal(d.platform, undefined, "the last daemon named none");
 });
 
 test("the newest of two address changes wins when their checks finish out of order", async (t) => {

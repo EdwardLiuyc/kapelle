@@ -178,9 +178,12 @@ class DaemonSync {
         try {
           const warning = await checkVersion(fresh);
           if (checked !== this.revision) return;
-          // A daemon that names nobody leaves no person from the last one.
+          // A daemon that names nobody leaves no person from the last one,
+          // and one that names no platform leaves none either.
           // pi-lens-ignore: ts-delete-property
           delete this.d.person;
+          // pi-lens-ignore: ts-delete-property
+          delete this.d.platform;
           Object.assign(this.d, fresh);
           this.onNew(warning);
         } catch (err) {

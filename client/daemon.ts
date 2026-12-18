@@ -41,6 +41,10 @@ export interface DaemonAddress {
   /** Whose key `token` is, as `GET /version` named it (M11-9). Set by
    *  `checkVersion`; absent before it, or from a daemon before 2.3. */
   person?: string;
+  /** The daemon's `process.platform`, as `GET /version` named it
+   *  (M13-7b). Set by `checkVersion`; absent before it, or from a daemon
+   *  before 2.5, and then folder completion uses this system's rules. */
+  platform?: string;
 }
 
 /** The client connection file: `$XDG_CONFIG_HOME/kapelle/client.json`. */
@@ -321,7 +325,9 @@ export class VersionRefused extends StreamClosed {}
  * a different `minor`. A daemon it cannot reach throws with the address it
  * tried; an invalid bearer key throws its own error before a request. The
  * token is never part of either message. A usable reply also sets
- * `d.person`, so the screens can tell their own lines (M11-9).
+ * `d.person`, so the screens can tell their own lines (M11-9), and
+ * `d.platform`, so folder completion splits a path as the daemon's disk does
+ * (M13-7b).
  */
 export async function checkVersion(
   d: DaemonAddress,
@@ -386,6 +392,14 @@ export async function checkVersion(
     // Absent, not undefined: an address without this field predates 2.3.
     // pi-lens-ignore: ts-delete-property
     delete d.person;
+  }
+  const platform = r.body?.platform;
+  if (typeof platform === "string") {
+    d.platform = platform;
+  } else {
+    // Absent: a daemon before 2.5 names no platform.
+    // pi-lens-ignore: ts-delete-property
+    delete d.platform;
   }
   if (theirs.minor !== API_VERSION.minor) {
     return `${both}; something was added or is missing`;
