@@ -50,10 +50,14 @@ const rulesOf = (platform: string): PlatformPath =>
 const nameStart = (typed: string, p: PlatformPath) =>
   Math.max(typed.lastIndexOf("/"), typed.lastIndexOf(p.sep)) + 1;
 
+/** Whether `c` is a separator: `/` everywhere and `\` on Windows too. */
+const isSep = (c: string | undefined, p: PlatformPath) =>
+  c === "/" || c === p.sep;
+
 /** `~`, `~/…` and on Windows `~\…` as the home folder: no shell expands
  *  them in a form. */
 export const expandHome = (typed: string, p: PlatformPath = path) =>
-  typed === "~" || (typed[0] === "~" && nameStart(typed.slice(0, 2), p) === 2)
+  typed === "~" || (typed[0] === "~" && isSep(typed[1], p))
     ? homedir() + typed.slice(1)
     : typed;
 
@@ -108,14 +112,14 @@ function splitTyped(
 
 /** Whether `name` starts with `prefix`: in any case on Windows. */
 const startsAs = (name: string, prefix: string, p: PlatformPath) =>
-  p.sep === "\\"
+  p === win32
     ? name.toLowerCase().startsWith(prefix.toLowerCase())
     : name.startsWith(prefix);
 
 /** The typed path, completed as far as `names` (the folders in `dir`)
  *  allow, and the names that still match when there is more than one.
  *  Hidden folders match only when the typed name starts with `.`. One match
- *  ends with the separator `dir` ends with, else the system's. The part
+ *  ends with the separator `dir` ends with, else the disk's. The part
  *  every match shares keeps the first match's spelling on disk. */
 function narrow(
   typed: string,
@@ -145,9 +149,8 @@ export function completeFolder(
   typed: string,
   cwd: string | undefined,
 ): Completion {
-  const p = path;
-  const { dir, prefix } = splitTyped(typed, p);
-  const real = expandHome(dir, p);
+  const { dir, prefix } = splitTyped(typed, path);
+  const real = expandHome(dir, path);
   const where = isAbsolute(real) ? real : cwd && join(cwd, real);
   // A relative path with the current folder removed: nothing to list.
   if (!where) return { value: typed, options: [] };
@@ -155,7 +158,7 @@ export function completeFolder(
   try {
     for (const e of readdirSync(where, { withFileTypes: true })) {
       // `narrow` drops these too; skipping them first saves a link's stat.
-      if (startsAs(e.name, prefix, p) && isFolder(e, where)) {
+      if (startsAs(e.name, prefix, path) && isFolder(e, where)) {
         names.push(e.name);
       }
     }
@@ -165,7 +168,7 @@ export function completeFolder(
   return narrow(
     typed,
     names.sort((a, b) => a.localeCompare(b)),
-    p,
+    path,
   );
 }
 

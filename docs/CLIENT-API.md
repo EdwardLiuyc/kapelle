@@ -306,8 +306,8 @@ must follow these rules:
 path on the daemon's machine. Since 1.33 (M11-5) it is one of these:
 
 - an absolute path, such as `/home/me/src/app`;
-- `~` or `~/…`, the daemon user's home and a path under it. On a Windows daemon `~\…`
-  is too, since 2.5, and an absolute path is a drive path such as `C:\Users\me`;
+- `~` or `~/…`, the daemon user's home and a path under it. On a Windows daemon `~\…` is
+  too, since 2.5. There an absolute path is a drive path, such as `C:\Users\me`;
 - a relative path, such as `src/app`. It starts from the daemon user's home, as `ssh` and
   `scp` do, never from the daemon's own current folder.
 
