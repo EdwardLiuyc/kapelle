@@ -27,7 +27,7 @@ import { request } from "node:http";
 import { join, sep } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
-import { openWorktrees } from "../core/worktree.ts";
+import { openWorktrees, stateDirRoot } from "../core/worktree.ts";
 import {
   addRepo as added,
   alive,
@@ -545,7 +545,9 @@ test("a live external writer keeps its run across a boot, and DELETE refuses it;
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const first = await boot(t, runtime, [], state);
-  const root = await added(first, await gitRepo(t));
+  // The daemon's spelling of the root: on Windows git's, which can differ
+  // from the temp folder's, and the state folder is named after it.
+  const { root } = await stateDirRoot(await added(first, await gitRepo(t)));
   assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
   assert.equal((await first.done).code, 0);
 
