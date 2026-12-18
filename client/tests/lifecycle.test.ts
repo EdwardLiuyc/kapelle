@@ -1141,16 +1141,11 @@ test("stopDaemon on Windows waits for the pipe, not a reused live pid", async (t
     pipeServer.once("error", fail);
     pipeServer.listen(pipe, ok);
   });
-  let pipeClosed = false;
+  // `listening` turns false at `close()`, so a second call is a no-op.
   const closePipe = () =>
-    new Promise<void>((ok) => {
-      if (pipeClosed) {
-        ok();
-        return;
-      }
-      pipeClosed = true;
-      pipeServer.close(() => ok());
-    });
+    new Promise<void>((ok) =>
+      pipeServer.listening ? pipeServer.close(() => ok()) : ok(),
+    );
   t.after(closePipe);
   const server = createHttpServer((req, res) => {
     res.writeHead(req.method === "POST" ? 202 : 200, {
