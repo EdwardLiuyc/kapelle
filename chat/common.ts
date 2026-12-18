@@ -179,10 +179,10 @@ function revivedLine(
 const rosterOf = (state: RoomState, fallback: readonly Named[]) =>
   state.participants.size > 0 ? roster(state) : fallback;
 
-/** Why `/term` cannot run here, or `undefined` where it can. Windows has no
- *  `script(1)` and no pty, so both screens answer the same thing and start
- *  nothing (M13 D1); `startShell` refuses too. A function of its own so the
- *  choice is tested on every system (M13 D15). */
+/** Why `/term` cannot run here, or `undefined` where it can. The reason is
+ *  the top of `chat/tui/term.ts` (M13 D1); both screens ask this and start
+ *  nothing. A function of its own so the choice is tested on every system
+ *  (M13 D15). */
 function shellRefusal(
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
