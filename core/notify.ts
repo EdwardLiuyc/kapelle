@@ -72,7 +72,7 @@ function desktop(title: string, body: string): void {
   const [cmd, args] = command;
   try {
     // `unref`: a notification is never a reason for the process to stay alive.
-    spawn(cmd, [...args], { stdio: "ignore", windowsHide: true })
+    spawn(cmd, args, { stdio: "ignore", windowsHide: true })
       .on("error", () => {})
       .unref();
   } catch {
