@@ -43,6 +43,7 @@ import {
   hasBranch,
   MOCK_AGENT,
   mockRun,
+  needs,
   type Pending,
   pendingOne,
   type Reply,
@@ -53,7 +54,7 @@ import {
   unixOnly,
   until,
 } from "../integration/helpers.ts";
-import { processIdentity } from "../shared/process.ts";
+import { ownPipe, processIdentity } from "../shared/process.ts";
 
 /** A finished run written straight to disk with a real checkout and branch:
  *  the shape M2-5's boot sweep reaps, without going through `POST /runs`. */
@@ -534,6 +535,53 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error.code, "run_not_owned");
   assert.match(refused.body.error.message, new RegExp(`pid ${cli.child.pid}`));
+});
+
+// The same claim with no `kapelle run`, so it runs on Windows today: a task
+// run in a git checkout still fails there, which other M13 stories fix.
+test("a live external writer keeps its run across a boot, and DELETE refuses it; on Windows by its pipe (M13-6c)", {
+  skip: process.platform !== "win32" && needs("ps"),
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const first = await boot(t, runtime, [], state);
+  const root = await added(first, await gitRepo(t));
+  assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
+  assert.equal((await first.done).code, 0);
+
+  const id = "20261218-000000-pipe";
+  const dir = join(stateDirFor(root), "runs", id);
+  await mkdir(dir, { recursive: true });
+  const recordPath = join(dir, "run.json");
+  const pid = process.pid;
+  await writeFile(
+    recordPath,
+    JSON.stringify({
+      runId: id,
+      root,
+      cwd: root,
+      status: "running",
+      startedAt: "2026-12-18T00:00:00.000Z",
+      tasks: [{ id: "a", status: "running" }],
+      writer:
+        process.platform === "win32"
+          ? { pid, startedAt: null, pipe: await ownPipe() }
+          : { pid, startedAt: await processIdentity(pid) },
+    }),
+  );
+  const before = await readFile(recordPath, "utf8");
+
+  const second = await boot(t, runtime, [], state);
+
+  assert.equal(
+    await readFile(recordPath, "utf8"),
+    before,
+    "the boot sweep leaves the live writer's record alone",
+  );
+  const refused = await api(second, "DELETE", `/runs/${id}`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.code, "run_not_owned");
+  assert.match(refused.body.error.message, new RegExp(`pid ${pid}`));
 });
 
 test("DELETE /runs/:id answers 404 for an external record that is not an object", async (t) => {
