@@ -600,22 +600,30 @@ async function targetStillCurrent(
   );
 }
 
+/** On Windows, the command that stops a daemon by force, in an error. */
+function forceStop(pid: number): string {
+  return `stop it with: taskkill /PID ${pid} /T /F`;
+}
+
 /** The error for a daemon that did not stop; on Windows it names the
- *  command that stops it by force. `retry` adds "Try again" before it. */
+ *  command that stops it by force. */
 function notStopped(
   pid: number,
   why: string,
   platform: NodeJS.Platform,
-  retry = false,
 ): string {
   const line = `the daemon (pid ${pid}) ${why}`;
-  const force = `stop it with: taskkill /PID ${pid} /T /F`;
-  if (retry) {
-    return platform === "win32"
-      ? `${line}. Try again, or ${force}`
-      : `${line}. Try again.`;
-  }
-  return platform === "win32" ? `${line}; ${force}` : line;
+  return platform === "win32" ? `${line}; ${forceStop(pid)}` : line;
+}
+
+/** The error for a daemon that did not write its address within the wait.
+ *  It asks for a retry, and on Windows names the command that stops it by
+ *  force. */
+function addressTimedOut(pid: number, platform: NodeJS.Platform): string {
+  const line =
+    `the daemon (pid ${pid}) has not written its address; ` +
+    "cannot verify it. Try again";
+  return platform === "win32" ? `${line}, or ${forceStop(pid)}` : `${line}.`;
 }
 
 /** Windows' stop: `POST /daemon/stop`. No answer is not a refusal: a daemon
@@ -695,14 +703,7 @@ export async function stopDaemon(
       return undefined;
     }
     if (Date.now() >= readyBy) {
-      throw new Error(
-        notStopped(
-          pid,
-          "has not written its address; cannot verify it",
-          platform,
-          true,
-        ),
-      );
+      throw new Error(addressTimedOut(pid, platform));
     }
     await sleep(POLL_MS);
   }
