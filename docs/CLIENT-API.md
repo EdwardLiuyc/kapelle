@@ -334,7 +334,7 @@ request that is not valid HTTP gets `400`.
 | --- | --- | --- | --- |
 | `host_not_allowed` | `403` | The `Host` is not a loopback name. | Connect to `127.0.0.1`. |
 | `unauthorized` | `401` | Token missing, wrong, or cancelled. | Read `daemon.json` again for the operator token, or check that the person key is current. |
-| `operator_only` | `403` | A person key called a route only the operator token may call: `POST /daemon/stop`. Since 2.4. | Use the operator token from `daemon.json`, on the daemon's machine. |
+| `operator_only` | `403` | A person or bridge key called a route only the operator token may call: `POST /daemon/stop`. Since 2.4. | Use the operator token from `daemon.json`, on the daemon's machine. |
 | `no_route` | `404` | No route has this method and path. | Fix the client. |
 | `unsupported_media_type` | `415` | The body is not `application/json`. | Set the header. |
 | `body_too_large` | `413` | The body is larger than 4 MiB. | Send less. |
@@ -509,7 +509,8 @@ Only the local operator token may call it. A person or bridge key gets `403`
 
 The shutdown starts after the reply is sent. The reply does not mean the daemon is gone:
 wait until the port refuses a connection, or until the daemon's pid ends. A second call
-that still reaches the daemon while it stops gets `202` again. A daemon before 2.4 answers `404` `no_route`.
+that still reaches the daemon while it stops gets `202` again. A daemon before 2.4
+answers `404` `no_route`.
 
 ### Repositories
 

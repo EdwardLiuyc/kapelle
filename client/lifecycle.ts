@@ -668,7 +668,10 @@ export async function stopDaemon(
       await removeRecordIfUnchanged(file, record);
       return undefined;
     }
-    if (owner === "live" && (platform !== "win32" || record.address)) {
+    if (
+      owner === "live" &&
+      (platform !== "win32" || record.address !== undefined)
+    ) {
       target = { pid, address: record.address };
       break;
     }
@@ -704,7 +707,7 @@ export async function stopDaemon(
   if (identity?.pid === pid && (await identityLive(identity)) !== true) {
     return undefined;
   }
-  if (platform === "win32" && target.address) {
+  if (platform === "win32" && target.address !== undefined) {
     await askToStop(pid, target.address);
   } else {
     try {
