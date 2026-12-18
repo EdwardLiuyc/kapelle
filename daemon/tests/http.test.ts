@@ -221,6 +221,11 @@ test("existingDir starts ~, ~/… and a relative path from the daemon user's hom
   assert.equal(existingDir("~", "cwd"), home);
   assert.equal(existingDir(".", "cwd"), home);
   assert.equal(existingDir("~/src/app", "cwd"), join(home, "src", "app"));
+  // The platform separator gives `~\src\app` on Windows, `~/src/app` elsewhere.
+  assert.equal(
+    existingDir(join("~", "src", "app"), "cwd"),
+    join(home, "src", "app"),
+  );
   assert.equal(existingDir("src/app", "cwd"), join(home, "src", "app"));
   // `~bob` is a name, not another user's home.
   assert.throws(

@@ -1163,10 +1163,10 @@ test("a folder path starts from the daemon user's home, and GET /folders lists o
   assert.equal((await api(d, "GET", "/folders")).status, 400);
 });
 
-test("~\\src\\app resolves under the daemon user's home end to end (#640)", async (t) => {
+test("a typed home path with the platform separator resolves under the daemon user's home (#640)", async (t) => {
   const home = await realpath(await tempDir(t));
   const app = join(home, "src", "app");
-  await mkdir(app, { recursive: true });
+  await mkdir(join(app, "child"), { recursive: true });
   // `os.homedir()` reads `USERPROFILE` on Windows and `HOME` elsewhere.
   const d = await boot(t, undefined, [], undefined, {
     HOME: home,
@@ -1180,7 +1180,7 @@ test("~\\src\\app resolves under the daemon user's home end to end (#640)", asyn
     `/folders?path=${encodeURIComponent(typed)}`,
   );
   assert.equal(listed.status, 200, typed);
-  assert.equal(listed.body.path, app, typed);
+  assert.deepEqual(listed.body, { path: app, folders: ["child"] }, typed);
 });
 
 test("GET /folders refuses a folder it cannot read (M11-5)", {
