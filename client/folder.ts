@@ -25,7 +25,9 @@
  * the module, so a test with `path.win32` runs the Windows rules on any
  * system. This disk uses this system's rules. The daemon's disk uses the
  * `platform` that `GET /version` named (since 2.5); a daemon older than 2.5
- * names none, and this system's rules stand in.
+ * names none, and this system's rules stand in. A bare `~` always asks for
+ * `~/`, which every daemon reads, so that fallback never sends a bare `~` as
+ * the `~\` a daemon before 2.5 refuses.
  */
 
 import { type Dirent, readdirSync, statSync } from "node:fs";
