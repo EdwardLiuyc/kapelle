@@ -205,16 +205,27 @@ test("existingDir starts ~, ~/… and a relative path from the daemon user's hom
   const home = realpathSync(mkdtempSync(join(tmpdir(), "kapelle-home-")));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, "src", "app"), { recursive: true });
-  // `os.homedir()` reads `HOME` on POSIX.
-  const before = process.env.HOME;
+  // `os.homedir()` reads `USERPROFILE` on Windows and `HOME` elsewhere.
+  const before = {
+    HOME: process.env.HOME,
+    USERPROFILE: process.env.USERPROFILE,
+  };
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   t.after(() => {
-    if (before === undefined) delete process.env.HOME;
-    else process.env.HOME = before;
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   });
   assert.equal(existingDir("~", "cwd"), home);
   assert.equal(existingDir(".", "cwd"), home);
   assert.equal(existingDir("~/src/app", "cwd"), join(home, "src", "app"));
+  // The platform separator gives `~\src\app` on Windows, `~/src/app` elsewhere.
+  assert.equal(
+    existingDir(join("~", "src", "app"), "cwd"),
+    join(home, "src", "app"),
+  );
   assert.equal(existingDir("src/app", "cwd"), join(home, "src", "app"));
   // `~bob` is a name, not another user's home.
   assert.throws(
