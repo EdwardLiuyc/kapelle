@@ -21,6 +21,9 @@
  *    the run visible to the restore scan that follows. A record that names
  *    its writer is left alone while that exact process is still alive: a
  *    `cli.ts run --file` run in an added repository writes the same file.
+ *    On Windows there is no start time (D4), so the writer's pipe proves it
+ *    alive instead (D11, M13-6c). A record with no pipe there is killed,
+ *    as a record with no start time is elsewhere.
  * 3. **Worktrees.** `git worktree list` is reconciled against the records: a
  *    run that is terminal **and** past the retention window loses its
  *    worktree, its branches and its run directory (log included, M2-2's only
@@ -75,7 +78,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { isAlive, processIdentity } from "../shared/process.ts";
+import { isAlive, pipeAnswers, processIdentity } from "../shared/process.ts";
 import {
   archivedChatDir,
   type ChatRecord,
@@ -149,8 +152,12 @@ export interface SweepOptions {
 /** The process a `run.json` names as its writer. */
 export interface RunWriter {
   pid: number;
-  /** `ps`'s start time, or `null` when `ps` could not answer at write time. */
+  /** `ps`'s start time, or `null` when `ps` could not answer at write time.
+   *  Always `null` on Windows (D4). */
   startedAt: string | null;
+  /** On Windows only, the writer's own pipe (D11). Absent when it could not
+   *  be opened, and in a record written before M13-6c. */
+  pipe?: string;
 }
 
 /** What the sweep managed to do to a harness whose identity it verified. */
@@ -288,32 +295,61 @@ function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
-/** The usable pid and raw start time a record names as its writer. */
+/** The usable pid a record names as its writer, and the raw proof that can
+ *  verify it: the start time, or on Windows the pipe. */
 interface RecordedRunWriter {
   pid: number;
   startedAt: unknown;
+  pipe: unknown;
 }
 
 function recordedRunWriter(value: unknown): RecordedRunWriter | null {
   if (!isObject(value)) return null;
   const pid = value.pid;
   if (!isNumber(pid) || !Number.isInteger(pid) || pid <= 0) return null;
-  return { pid, startedAt: value.startedAt };
+  return { pid, startedAt: value.startedAt, pipe: value.pipe };
+}
+
+/** What `platform` checks a writer by, and the record's value for it, or
+ *  `null` when the record has none: on Windows a pipe name (D11), elsewhere a
+ *  start time. An empty name is none: `pipeAnswers("")` reads as alive. */
+function writerProof(
+  writer: RecordedRunWriter,
+  platform: NodeJS.Platform,
+): { kind: "pipe" | "start time"; value: string | null } {
+  if (platform === "win32") {
+    const { pipe } = writer;
+    return { kind: "pipe", value: isString(pipe) && pipe !== "" ? pipe : null };
+  }
+  const { startedAt } = writer;
+  return { kind: "start time", value: isString(startedAt) ? startedAt : null };
 }
 
 /**
  * The writer a record names, when that exact process is still alive.
  *
  * A pid alone can be reused. Matching the recorded `ps` start time is what
- * tells a live writer from a later process with the same number.
+ * tells a live writer from a later process with the same number. On Windows
+ * there is no start time (D4), so the writer's pipe answers instead: Windows
+ * deletes it when the process ends, so a reused pid cannot fool it (D11). A
+ * record with no pipe there reads as one with no start time does elsewhere.
+ * `platform` is a parameter so both checks are tested on every system.
  */
 export async function verifiedRunWriter(
   value: unknown,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<RunWriter | null> {
   const writer = recordedRunWriter(value);
-  if (!writer || !isString(writer.startedAt)) return null;
-  return (await processIdentity(writer.pid)) === writer.startedAt
-    ? { pid: writer.pid, startedAt: writer.startedAt }
+  if (!writer) return null;
+  const proof = writerProof(writer, platform);
+  if (proof.value === null) return null;
+  if (proof.kind === "pipe") {
+    return (await pipeAnswers(proof.value))
+      ? { pid: writer.pid, startedAt: null, pipe: proof.value }
+      : null;
+  }
+  return (await processIdentity(writer.pid)) === proof.value
+    ? { pid: writer.pid, startedAt: proof.value }
     : null;
 }
 
@@ -1170,10 +1206,11 @@ async function markCrashed(
       liveWriters.add(id);
       continue;
     }
-    if (recorded && !isString(recorded.startedAt) && isAlive(recorded.pid)) {
+    const proof = recorded && writerProof(recorded, process.platform);
+    if (recorded && proof?.value === null && isAlive(recorded.pid)) {
       onNotice(
         `marking run ${id} in ${pass.root} killed: its recorded writer pid ` +
-          `${recorded.pid} is alive but has no start time, so it cannot be ` +
+          `${recorded.pid} is alive but has no ${proof.kind}, so it cannot be ` +
           "verified; stop it by hand if it is still running",
       );
     }

@@ -27,7 +27,7 @@ import { request } from "node:http";
 import { join, sep } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
-import { openWorktrees } from "../core/worktree.ts";
+import { openWorktrees, stateDirRoot } from "../core/worktree.ts";
 import {
   addRepo as added,
   alive,
@@ -43,6 +43,7 @@ import {
   hasBranch,
   MOCK_AGENT,
   mockRun,
+  needs,
   type Pending,
   pendingOne,
   type Reply,
@@ -53,7 +54,7 @@ import {
   unixOnly,
   until,
 } from "../integration/helpers.ts";
-import { processIdentity } from "../shared/process.ts";
+import { ownPipe, processIdentity } from "../shared/process.ts";
 
 /** A finished run written straight to disk with a real checkout and branch:
  *  the shape M2-5's boot sweep reaps, without going through `POST /runs`. */
@@ -438,15 +439,15 @@ test("DELETE cancels a live run, and refuses a settled or unknown one", async (t
   assert.equal((await api(d, "GET", "/runs/nope")).status, 404);
 });
 
-test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", {
-  skip: unixOnly("SIGTERM"),
-}, async (t) => {
+// On Windows the writer is proved by its pipe, not a start time (M13-6c).
+test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const env = dirs(runtime, state);
   const first = await boot(t, runtime, [], state);
   const root = await added(first, await gitRepo(t));
-  process.kill(first.pid, "SIGTERM");
+  // The route, not SIGTERM: SIGTERM ends a Windows process at once (D5).
+  assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
   assert.equal((await first.done).code, 0);
 
   const file = join(await tempDir(t), "external.run.json");
@@ -513,6 +514,11 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
   );
   const record = JSON.parse(await readFile(recordPath, "utf8"));
   assert.equal(record.status, "running");
+  assert.equal(
+    typeof record.writer.pipe === "string",
+    process.platform === "win32",
+    "only a Windows writer records a pipe",
+  );
 
   const listed = await api<{ id: string }[]>(second, "GET", "/runs");
   assert.equal(
@@ -529,6 +535,55 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error.code, "run_not_owned");
   assert.match(refused.body.error.message, new RegExp(`pid ${cli.child.pid}`));
+});
+
+// The same claim with no `kapelle run`, so it runs on Windows today: a task
+// run in a git checkout still fails there, which other M13 stories fix.
+test("a live external writer keeps its run across a boot, and DELETE refuses it; on Windows by its pipe (M13-6c)", {
+  skip: process.platform !== "win32" && needs("ps"),
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const state = await tempDir(t);
+  const first = await boot(t, runtime, [], state);
+  // The daemon's spelling of the root: on Windows git's, which can differ
+  // from the temp folder's, and the state folder is named after it.
+  const { root } = await stateDirRoot(await added(first, await gitRepo(t)));
+  assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
+  assert.equal((await first.done).code, 0);
+
+  const id = "20261218-000000-pipe";
+  const dir = join(stateDirFor(root), "runs", id);
+  await mkdir(dir, { recursive: true });
+  const recordPath = join(dir, "run.json");
+  const pid = process.pid;
+  await writeFile(
+    recordPath,
+    JSON.stringify({
+      runId: id,
+      root,
+      cwd: root,
+      status: "running",
+      startedAt: "2026-12-18T00:00:00.000Z",
+      tasks: [{ id: "a", status: "running" }],
+      writer:
+        process.platform === "win32"
+          ? { pid, startedAt: null, pipe: await ownPipe() }
+          : { pid, startedAt: await processIdentity(pid) },
+    }),
+  );
+  const before = await readFile(recordPath, "utf8");
+
+  const second = await boot(t, runtime, [], state);
+
+  assert.equal(
+    await readFile(recordPath, "utf8"),
+    before,
+    "the boot sweep leaves the live writer's record alone",
+  );
+  const refused = await api(second, "DELETE", `/runs/${id}`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.code, "run_not_owned");
+  assert.match(refused.body.error.message, new RegExp(`pid ${pid}`));
 });
 
 test("DELETE /runs/:id answers 404 for an external record that is not an object", async (t) => {
