@@ -15,6 +15,11 @@
  * `kapelle daemon add`, bare `kapelle` and `kapelle daemon stop` (M2-4, #34;
  * M9-2). `daemon.ts` cannot be imported for it — importing it starts a
  * daemon.
+ *
+ * **Windows path spelling (M13-7a).** `stateDir` and `stateDirFor` resolve
+ * paths through `realPathSyncOnDisk`, which uses `realpathSync.native` on
+ * Windows, so an 8.3 name and the long name of one folder name one state
+ * folder.
  */
 
 import { createHash } from "node:crypto";
@@ -29,6 +34,11 @@ import {
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { envFolder, notOwned } from "../shared/folders.ts";
+
+/** The disk's own spelling of a real path. Plain `realpathSync` keeps an 8.3
+ *  name as typed on Windows. */
+export const realPathSyncOnDisk =
+  process.platform === "win32" ? realpathSync.native : realpathSync;
 
 /**
  * `$XDG_RUNTIME_DIR/kapelle`, or a per-user directory under the system temp
@@ -152,7 +162,7 @@ export function stateDir(): string {
   // (macOS: `tmpdir()` is `/var`, realpath is `/private/var`), so a spelling
   // that disagreed with that would make every managed checkout look unrelated
   // to `core/sweep.ts`'s `managedWorktrees()` and go unreconciled.
-  return ours(join(realpathSync(base), "kapelle"));
+  return ours(join(realPathSyncOnDisk(base), "kapelle"));
 }
 
 /** Where the repository list lives. */
@@ -206,7 +216,7 @@ function reposFile(): string {
 export function stateDirFor(root: string): string {
   let real: string;
   try {
-    real = realpathSync(root);
+    real = realPathSyncOnDisk(root);
   } catch {
     real = resolve(root);
   }

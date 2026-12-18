@@ -1559,6 +1559,28 @@ test("a trailing slash on a file link is normalized (#274)", async (t) => {
   await worktrees.release("plan", "keep");
 });
 
+test("linkPaths treats a backslash .git component by the system's path rules", async (t) => {
+  const root = await repo(t);
+  await mkdir(join(root, ".kapelle"), { recursive: true });
+  const linkPaths = ["sub\\.git"];
+  await writeFile(
+    join(root, ".kapelle", "config.json"),
+    `${JSON.stringify({ linkPaths })}\n`,
+    { mode: 0o644 },
+  );
+
+  if (process.platform === "win32") {
+    assert.throws(() => readProjectConfig(root), /must not name \.git/);
+    await assert.rejects(
+      openWorktrees(root, RUN_ID, { linkPaths }),
+      /must not name \.git/,
+    );
+  } else {
+    assert.deepEqual(readProjectConfig(root), { linkPaths });
+    assert.ok((await openWorktrees(root, RUN_ID, { linkPaths })).worktrees);
+  }
+});
+
 test("the config and worktree shape checks refuse the same link paths (#274)", async (t) => {
   const root = await repo(t);
   await mkdir(join(root, ".kapelle"), { recursive: true });
@@ -1611,13 +1633,15 @@ test("an 8.3 spelling of the repository shares its queue and its checkout (M13-7
   const root = realpathSync.native(await repo(t));
   const short = shortNameOf(root);
   if (short === undefined) {
-    t.diagnostic("8.3 names are off for this folder");
+    t.diagnostic("no distinct 8.3 name for this folder");
     return;
   }
 
   assert.equal(await mutationKey(short), await mutationKey(root));
+  assert.equal(stateDirFor(short), stateDirFor(root));
   const { worktrees } = await openWorktrees(short, RUN_ID);
   assert.ok(worktrees);
   const path = await worktrees.acquire("short");
+  assert.equal(path, wtOf(root, "short"));
   assert.equal(existsSync(join(path, "README.md")), true);
 });

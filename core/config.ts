@@ -35,7 +35,8 @@
  * **Path comparison (M13-7a).** `linkPaths` overlap checks use
  * `relativePathKey` and `relativePathsOverlap` in `protocol/path-guard.ts`:
  * the path module's separators compare as `/`, and on Windows case is
- * ignored. Linux and macOS keep today's rules.
+ * ignored. On POSIX `\` is a name character, including in the `.git` check;
+ * the `..` shape check stays conservative under both separators.
  */
 
 import { randomBytes } from "node:crypto";
@@ -244,12 +245,16 @@ function linkPathEntry(entry: unknown, at: string, seen: string[]): string {
   if (isAbsolute(entry)) {
     throw new Error(`${at} must be relative; got ${JSON.stringify(entry)}.`);
   }
+  // `..` stays refused under either separator on every system: this is a
+  // conservative shape check, while overlap keys follow the path module.
   if (entry.split(/[\\/]+/).includes("..")) {
     throw new Error(
       `${at} must stay inside the checkout; got ${JSON.stringify(entry)}.`,
     );
   }
   const key = relativePathKey(entry);
+  // `relativePathKey` folds case only on Windows, so fold again here:
+  // `.GIT` is git's directory on every system.
   if (key === "" || key.toLowerCase().split("/").includes(".git")) {
     throw new Error(
       `${at} must not name .git or anything inside it; ` +

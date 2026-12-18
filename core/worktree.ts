@@ -62,13 +62,16 @@
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
  * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
  * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
- * as one path while Linux and macOS keep their rules. The sync real paths
- * (the queue key and the workspace prefix) come from `realpathSync.native`
- * on Windows, because the plain `realpathSync` keeps an 8.3 name as typed.
+ * as one path while Linux and macOS keep their rules. On POSIX `\` is a name
+ * character, including in the `.git` check; the `..` shape check stays
+ * conservative under both separators. The sync real paths (the queue key and
+ * the workspace prefix) use `realPathSyncOnDisk` from `core/runtime.ts`,
+ * which calls `realpathSync.native` on Windows because plain `realpathSync`
+ * keeps an 8.3 name as typed.
  */
 
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, realpathSync, type Stats } from "node:fs";
+import { existsSync, readdirSync, type Stats } from "node:fs";
 import {
   lstat,
   mkdir,
@@ -88,14 +91,10 @@ import {
 import { isAncestor } from "./diff.ts";
 import { GitError, type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { branchName } from "./ids.ts";
-import { stateDirFor } from "./runtime.ts";
+import { realPathSyncOnDisk, stateDirFor } from "./runtime.ts";
 
 const run = promisify(execFile);
 const GIT = { exitCodes: [0], maxBuffer: 1024 * 1024 } satisfies GitOptions;
-
-/** Windows' own spelling of a real path; elsewhere today's resolver. */
-const realPathSync =
-  process.platform === "win32" ? realpathSync.native : realpathSync;
 
 /**
  * The one thing still kept **inside** the repository: `<repo>/.kapelle/`, which
@@ -236,7 +235,7 @@ export async function mutationKey(root: string): Promise<string> {
   // `realpath`, because two spellings of one directory — a symlinked `.git`,
   // or macOS's `/var` and `/private/var` — must share one queue (#85).
   try {
-    return realPathSync(key);
+    return realPathSyncOnDisk(key);
   } catch {
     return key;
   }
@@ -676,12 +675,16 @@ async function planLinkSources(
  *  overlap with an earlier entry. */
 function checkLinkPath(path: string, where: string, seen: string[]): void {
   const key = relativePathKey(path);
+  // `..` stays refused under either separator on every system: this is a
+  // conservative shape check, while overlap keys follow the path module.
   if (path === "" || isAbsolute(path) || path.split(/[\\/]+/).includes("..")) {
     throw new LinkPathError(
       `${where} must be a relative path inside the checkout; ` +
         `got ${JSON.stringify(path)}.`,
     );
   }
+  // `relativePathKey` folds case only on Windows, so fold again here:
+  // `.GIT` is git's directory on every system.
   if (key === "" || key.toLowerCase().split("/").includes(".git")) {
     throw new LinkPathError(
       `${where} must not name .git or anything inside it; got ` +
@@ -1061,7 +1064,7 @@ export async function openWorktrees(
   // task's checkout* — the collision worktrees exist to prevent, with the
   // escaping task's own branch left empty. `process.cwd()` is already real, so
   // this only ever changes an explicit `--cwd`.
-  const prefix = relative(realPathSync(root), realPathSync(cwd));
+  const prefix = relative(realPathSyncOnDisk(root), realPathSyncOnDisk(cwd));
 
   const held = new Map<string, Held>();
   const queueKey = await mutationKey(root);
