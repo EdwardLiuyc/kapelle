@@ -9,8 +9,9 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { windowsOnly } from "../../integration/helpers.ts";
 import type { AgentEventEnvelope } from "../../protocol/agent.ts";
-import { makeNotifier, type NotifyOptions } from "../notify.ts";
+import { desktopCommand, makeNotifier, type NotifyOptions } from "../notify.ts";
 import { READ_ONLY_KINDS } from "../policy.ts";
 
 const BELL = "\x07";
@@ -181,6 +182,29 @@ test("the real desktop half never throws when no notifier is installed", async (
   } finally {
     process.env.PATH = path;
   }
+});
+
+test("the desktop command is osascript, notify-send, and none on Windows (M13-9)", () => {
+  assert.deepEqual(desktopCommand("kapelle: t1", "hello", "darwin"), [
+    "osascript",
+    ["-e", 'display notification "hello" with title "kapelle: t1"'],
+  ]);
+  assert.deepEqual(desktopCommand("kapelle: t1", "hello", "linux"), [
+    "notify-send",
+    ["kapelle: t1", "hello"],
+  ]);
+  assert.equal(desktopCommand("kapelle: t1", "hello", "win32"), undefined);
+});
+
+test("on Windows a desktop notice starts no process, and the bell still rings (M13-9)", {
+  skip: windowsOnly(),
+}, async () => {
+  // `undefined` makes `desktop` return before `spawn`; the bell line is enough.
+  assert.equal(desktopCommand("kapelle: t1", "no events for 120s"), undefined);
+  const lines: string[] = [];
+  makeNotifier({ asks: true, write: (line) => lines.push(line) })(stall);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(lines, [`${BELL}! [t1] no events for 120s\n`]);
 });
 
 test("the harness's title and a stall's text ring as one clean line each (#229)", () => {

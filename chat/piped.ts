@@ -75,6 +75,7 @@ import {
   NO_DAEMON,
   revivedLine,
   rosterOf,
+  shellRefusal,
   stoppedLine,
 } from "./common.ts";
 
@@ -437,8 +438,9 @@ async function chatPiped(
       continue;
     }
     if (c.verb === "term") {
+      // On Windows no screen has a shell, so the full-screen chat is no fix.
       console.error(
-        "! a shell needs the full-screen chat: run kapelle chat on a terminal",
+        `! ${shellRefusal() ?? "a shell needs the full-screen chat: run kapelle chat on a terminal"}`,
       );
       continue;
     }
