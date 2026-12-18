@@ -1713,7 +1713,8 @@ async function attachRun(): Promise<number> {
  * else the one named in `daemon.json` (M2-4, #34).
  *
  * `kapelle daemon stop` is the other old verb (M9-2): SIGTERM to the pid in
- * `daemon.json`, then wait. It deliberately skips `findDaemon`, because the
+ * `daemon.json`, or `POST /daemon/stop` on Windows (M13-6b), then wait
+ * (`stopDaemon`). It deliberately skips `findDaemon`, because the
  * very daemon whose version this client refuses is the one that has to stop.
  *
  * `person` and `key` edit `<stateDir>/people.json` on the daemon's machine

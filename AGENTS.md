@@ -114,7 +114,7 @@ node cli.ts loop list [--cwd dir]              # every recipe on the daemon's ma
 node cli.ts workspace [--cwd dir]              # where this repo's worktrees and records live
 node cli.ts workspace move <old-repo> <new-repo>
 node cli.ts daemon start [--port n] [--permission-timeout s]   # same as: node daemon.ts
-node cli.ts daemon stop                        # SIGTERM to the pid in daemon.json, then wait
+node cli.ts daemon stop                        # SIGTERM to the pid in daemon.json (POST /daemon/stop on Windows), then wait
 node cli.ts daemon add <path>
 node cli.ts daemon person add <name>
 node cli.ts daemon key add <person> --label <label>

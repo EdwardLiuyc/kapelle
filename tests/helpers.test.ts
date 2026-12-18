@@ -40,11 +40,12 @@ import {
   tempDir,
   unixOnly,
   until,
+  windowsOnly,
 } from "../integration/helpers.ts";
 
 const sigterm = { skip: unixOnly("SIGTERM") };
 
-test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", () => {
+test("needs, unixOnly and windowsOnly name the system a test skips (M13 D15)", () => {
   assert.equal(needs("sh", "win32"), "Unix only: sh, found with sh");
   // A harness test skips on Windows too, and the reason does not call the
   // harness a Unix program (#625 review).
@@ -56,6 +57,9 @@ test("needs and unixOnly skip on Windows and name what is missing (M13 D15)", ()
   assert.equal(unixOnly("a FIFO", "win32"), "Unix only: a FIFO");
   assert.equal(unixOnly("a FIFO", "linux"), false);
   assert.equal(unixOnly("a FIFO", "darwin"), false);
+  assert.equal(windowsOnly("win32"), false);
+  assert.equal(windowsOnly("linux"), "Windows only");
+  assert.equal(windowsOnly("darwin"), "Windows only");
 });
 
 test("the Windows stop runs taskkill /T /F and decides by liveness, not exit code (M13 D15, M13-5)", async () => {

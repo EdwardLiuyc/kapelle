@@ -28,7 +28,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
-import { unixOnly } from "../../integration/helpers.ts";
+import { unixOnly, windowsOnly } from "../../integration/helpers.ts";
 import { runtimeDir, stateDir, stateDirFor } from "../runtime.ts";
 
 /** A private `XDG_STATE_HOME`, so a test never meets the developer's own. */
@@ -155,8 +155,6 @@ test("a symlinked repository path resolves to the same state dir as its realpath
   });
 });
 
-const windowsOnly = process.platform !== "win32" && "Windows only";
-
 /** Runs `fn` with `env` set, then puts every variable back. */
 function withEnv<T>(env: Record<string, string | undefined>, fn: () => T): T {
   const before = Object.fromEntries(
@@ -236,7 +234,7 @@ test("the Windows branch refuses a link, a dangling link or a file at kapelle or
 });
 
 test("on Windows, a drive-less XDG_RUNTIME_DIR, XDG_STATE_HOME or LOCALAPPDATA is refused", {
-  skip: windowsOnly,
+  skip: windowsOnly(),
 }, () => {
   withEnv({ XDG_RUNTIME_DIR: "/c/Users/me/run" }, () => {
     assert.throws(runtimeDir, /^Error: XDG_RUNTIME_DIR must/);

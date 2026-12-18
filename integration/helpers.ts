@@ -92,6 +92,14 @@ export function unixOnly(
   return platform === "win32" ? `Unix only: ${what}` : false;
 }
 
+/** The skip reason for a test of what only Windows does (M13 D15). `false`
+ *  on Windows. */
+export function windowsOnly(
+  platform: NodeJS.Platform = process.platform,
+): false | string {
+  return platform === "win32" ? false : "Windows only";
+}
+
 /** The path is absent: assert a spawn or command left no marker behind. */
 export async function assertAbsent(
   path: string,

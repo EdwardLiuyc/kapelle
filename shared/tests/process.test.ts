@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import test from "node:test";
-import { needs, testPipe } from "../../integration/helpers.ts";
+import { needs, testPipe, windowsOnly } from "../../integration/helpers.ts";
 import {
   identityCommand,
   isAlive,
@@ -10,8 +10,6 @@ import {
   pipeName,
   processIdentity,
 } from "../process.ts";
-
-const windowsOnly = process.platform !== "win32" && "Windows only";
 
 test("processIdentity is normalized across TZ changes", {
   skip: needs("ps"),
@@ -58,7 +56,7 @@ test("the identity command is ps, and none on Windows (D4)", () => {
 });
 
 test("processIdentity starts no process on Windows", {
-  skip: windowsOnly,
+  skip: windowsOnly(),
 }, async () => {
   assert.equal(await processIdentity(process.pid), null);
 });
@@ -93,7 +91,7 @@ test("this process's pipe is refused off Windows", {
 });
 
 test("this process's pipe is opened once and answers", {
-  skip: windowsOnly,
+  skip: windowsOnly(),
 }, async () => {
   const name = await ownPipe();
   assert.equal(await ownPipe(), name);

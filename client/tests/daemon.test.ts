@@ -28,7 +28,7 @@ import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { userConfigPath } from "../../core/config.ts";
-import { unixOnly } from "../../integration/helpers.ts";
+import { unixOnly, windowsOnly } from "../../integration/helpers.ts";
 import { API_VERSION } from "../contract.ts";
 import {
   call,
@@ -88,7 +88,7 @@ test("client.json follows core/config.ts's XDG_CONFIG_HOME rule", () => {
 });
 
 test("on Windows, both config files refuse a drive-less XDG_CONFIG_HOME", {
-  skip: process.platform !== "win32" && "Windows only",
+  skip: windowsOnly(),
 }, () => {
   const env = { XDG_CONFIG_HOME: "/c/Users/me/config" };
   assert.throws(() => clientConfigPath(env), /^Error: XDG_CONFIG_HOME must/);

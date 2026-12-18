@@ -19,6 +19,7 @@ const TOKEN = "routes-test-token";
 /** One request per row of the table, in no special order. */
 const SAMPLES: [string, string][] = [
   ["GET", "/version"],
+  ["POST", "/daemon/stop"],
   ["POST", "/repos"],
   ["GET", "/repos"],
   ["GET", "/folders"],
@@ -90,6 +91,7 @@ async function serve(t: TestContext) {
     daemonFile: join(state, "daemon.json"),
     childrenFile: join(state, "children.json"),
     permissionTimeoutMs: 120_000,
+    onStop: () => {},
   });
   const calls = new Map<Route, unknown[]>();
   for (const row of app.routes) {
