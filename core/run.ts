@@ -18,6 +18,11 @@
  * supervisor's own record (did we send a cancel, did the watchdog fire) is
  * authoritative, and `stopReason` is consulted only where the two agree.
  *
+ * **The record names its writer** (M12-6): its pid and the proof that this
+ * process still runs, so a daemon boot (`core/sweep.ts`) leaves a live CLI
+ * run alone. The proof is `ps`'s start time, or on Windows this process's
+ * own pipe (D4, D11, M13-6c), which Windows deletes when the process ends.
+ *
  * The `exec` parameter of `runRun` is a seam, not an abstraction layer: the
  * concurrency invariant — never more than `maxConcurrency` subprocesses live —
  * cannot be observed from outside a real spawn, and a test that counted real
@@ -37,7 +42,7 @@ import {
   warningsFor,
 } from "../protocol/registry.ts";
 import type { StopReason, Usage } from "../protocol/types.ts";
-import { processIdentity } from "../shared/process.ts";
+import { ownPipe, processIdentity } from "../shared/process.ts";
 import { startHelp } from "./check.ts";
 import { createEventLog, type EventLog } from "./eventlog.ts";
 import { createEventBus, type EventBus } from "./events.ts";
@@ -398,11 +403,16 @@ export async function runRun(
   // live writer, so the sweep treats it like a record written before this field.
   // The lookup can block for up to `ps`'s 2 s timeout, but no worktree or task
   // exists yet, and filling it after the first write would leave that record
-  // unverifiable to a daemon boot.
-  const writer: RunWriter = {
-    pid: process.pid,
-    startedAt: await processIdentity(process.pid),
-  };
+  // unverifiable to a daemon boot. On Windows the pipe takes that place, and a
+  // pipe that cannot open is left out, the same honest gap.
+  const writer: RunWriter =
+    process.platform === "win32"
+      ? {
+          pid: process.pid,
+          startedAt: null,
+          pipe: await ownPipe().catch(() => undefined),
+        }
+      : { pid: process.pid, startedAt: await processIdentity(process.pid) };
 
   // Beside the worktrees, in the same per-repository state directory, and
   // made once for the run (M1b-7). Since #129 that is outside the repository:

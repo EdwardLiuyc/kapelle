@@ -23,8 +23,9 @@ import {
   scriptedGit,
   tempDir,
   unixOnly,
+  windowsOnly,
 } from "../../integration/helpers.ts";
-import { processIdentity } from "../../shared/process.ts";
+import { ownPipe, pipeName, processIdentity } from "../../shared/process.ts";
 import { archivedChatDir, chatDir } from "../chat.ts";
 import { DEFAULT_RETENTION_MS } from "../config.ts";
 import { HALL_ID, newChatId, newRoomId } from "../ids.ts";
@@ -355,6 +356,81 @@ test("a writer-less record written before this story is read as today", async (t
   await sweep(root, join(await tempDir(t), "children.json"));
 
   assert.equal((await readRun(dir)).status, "killed");
+});
+
+test("Windows: a running record is left alone while its writer's pipe answers (M13-6c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await gitRepo(t);
+  const dir = await writeRun(root, {
+    runId: RUN_ID,
+    root,
+    cwd: root,
+    status: "running",
+    startedAt: "2026-09-01T00:00:00.000Z",
+    tasks: [{ id: "a", status: "running" }],
+    writer: { pid: process.pid, startedAt: null, pipe: await ownPipe() },
+  });
+  const path = join(dir, "run.json");
+  const before = await readFile(path, "utf8");
+
+  const notices = await sweep(root, join(await tempDir(t), "children.json"));
+
+  assert.equal(await readFile(path, "utf8"), before, "the record is untouched");
+  assert.ok(
+    notices.some((notice) => notice.includes(`leaving run ${RUN_ID}`)),
+    notices.join("\n"),
+  );
+});
+
+test("Windows: a running record whose writer's pipe is gone is killed, though its pid lives (M13-6c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await gitRepo(t);
+  const dir = await writeRun(root, {
+    runId: RUN_ID,
+    root,
+    cwd: root,
+    status: "running",
+    startedAt: "2026-09-01T00:00:00.000Z",
+    tasks: [{ id: "a", status: "running" }],
+    // A live pid, as a reused one is, and a pipe nothing holds.
+    writer: { pid: process.pid, startedAt: null, pipe: pipeName() },
+  });
+
+  const notices = await sweep(root, join(await tempDir(t), "children.json"));
+
+  assert.equal((await readRun(dir)).status, "killed");
+  assert.ok(
+    !notices.some((notice) => notice.includes("cannot be verified")),
+    notices.join("\n"),
+  );
+});
+
+test("Windows: a running record whose writer has no pipe is killed and named (M13-6c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await gitRepo(t);
+  const dir = await writeRun(root, {
+    runId: RUN_ID,
+    root,
+    cwd: root,
+    status: "running",
+    startedAt: "2026-09-01T00:00:00.000Z",
+    tasks: [{ id: "a", status: "running" }],
+    writer: { pid: process.pid, startedAt: null },
+  });
+
+  const notices = await sweep(root, join(await tempDir(t), "children.json"));
+
+  assert.equal((await readRun(dir)).status, "killed");
+  assert.ok(
+    notices.some(
+      (notice) =>
+        notice.includes(`pid ${process.pid}`) && notice.includes("no pipe"),
+    ),
+    notices.join("\n"),
+  );
 });
 
 test("a running record with missing or malformed tasks still becomes killed", async (t) => {

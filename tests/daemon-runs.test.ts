@@ -438,15 +438,15 @@ test("DELETE cancels a live run, and refuses a settled or unknown one", async (t
   assert.equal((await api(d, "GET", "/runs/nope")).status, 404);
 });
 
-test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", {
-  skip: unixOnly("SIGTERM"),
-}, async (t) => {
+// On Windows the writer is proved by its pipe, not a start time (M13-6c).
+test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", async (t) => {
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const env = dirs(runtime, state);
   const first = await boot(t, runtime, [], state);
   const root = await added(first, await gitRepo(t));
-  process.kill(first.pid, "SIGTERM");
+  // The route, not SIGTERM: SIGTERM ends a Windows process at once (D5).
+  assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
   assert.equal((await first.done).code, 0);
 
   const file = join(await tempDir(t), "external.run.json");
@@ -513,6 +513,11 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
   );
   const record = JSON.parse(await readFile(recordPath, "utf8"));
   assert.equal(record.status, "running");
+  assert.equal(
+    typeof record.writer.pipe === "string",
+    process.platform === "win32",
+    "only a Windows writer records a pipe",
+  );
 
   const listed = await api<{ id: string }[]>(second, "GET", "/runs");
   assert.equal(
