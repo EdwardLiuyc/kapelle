@@ -310,12 +310,19 @@ function recordedRunWriter(value: unknown): RecordedRunWriter | null {
   return { pid, startedAt: value.startedAt, pipe: value.pipe };
 }
 
-/** Does the record hold what this system checks: on Windows a pipe name
- *  (D11), elsewhere a start time? */
-function hasProof(writer: RecordedRunWriter): boolean {
-  return process.platform === "win32"
-    ? isString(writer.pipe) && writer.pipe !== ""
-    : isString(writer.startedAt);
+/** What `platform` checks a writer by, and the record's value for it, or
+ *  `null` when the record has none: on Windows a pipe name (D11), elsewhere a
+ *  start time. An empty name is none: `pipeAnswers("")` reads as alive. */
+function writerProof(
+  writer: RecordedRunWriter,
+  platform: NodeJS.Platform,
+): { kind: "pipe" | "start time"; value: string | null } {
+  if (platform === "win32") {
+    const { pipe } = writer;
+    return { kind: "pipe", value: isString(pipe) && pipe !== "" ? pipe : null };
+  }
+  const { startedAt } = writer;
+  return { kind: "start time", value: isString(startedAt) ? startedAt : null };
 }
 
 /**
@@ -326,21 +333,23 @@ function hasProof(writer: RecordedRunWriter): boolean {
  * there is no start time (D4), so the writer's pipe answers instead: Windows
  * deletes it when the process ends, so a reused pid cannot fool it (D11). A
  * record with no pipe there reads as one with no start time does elsewhere.
+ * `platform` is a parameter so both checks are tested on every system.
  */
 export async function verifiedRunWriter(
   value: unknown,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<RunWriter | null> {
   const writer = recordedRunWriter(value);
-  if (!writer || !hasProof(writer)) return null;
-  if (process.platform === "win32") {
-    const pipe = writer.pipe as string;
-    return (await pipeAnswers(pipe))
-      ? { pid: writer.pid, startedAt: null, pipe }
+  if (!writer) return null;
+  const proof = writerProof(writer, platform);
+  if (proof.value === null) return null;
+  if (proof.kind === "pipe") {
+    return (await pipeAnswers(proof.value))
+      ? { pid: writer.pid, startedAt: null, pipe: proof.value }
       : null;
   }
-  const startedAt = writer.startedAt as string;
-  return (await processIdentity(writer.pid)) === startedAt
-    ? { pid: writer.pid, startedAt }
+  return (await processIdentity(writer.pid)) === proof.value
+    ? { pid: writer.pid, startedAt: proof.value }
     : null;
 }
 
@@ -1197,11 +1206,11 @@ async function markCrashed(
       liveWriters.add(id);
       continue;
     }
-    if (recorded && !hasProof(recorded) && isAlive(recorded.pid)) {
-      const proof = process.platform === "win32" ? "pipe" : "start time";
+    const proof = recorded && writerProof(recorded, process.platform);
+    if (recorded && proof?.value === null && isAlive(recorded.pid)) {
       onNotice(
         `marking run ${id} in ${pass.root} killed: its recorded writer pid ` +
-          `${recorded.pid} is alive but has no ${proof}, so it cannot be ` +
+          `${recorded.pid} is alive but has no ${proof.kind}, so it cannot be ` +
           "verified; stop it by hand if it is still running",
       );
     }
