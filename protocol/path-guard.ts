@@ -13,7 +13,8 @@
  * drive-letter case and 8.3 names get the disk's spelling. `relativePathKey`
  * makes a relative git path comparable under the path module's rules: one
  * separator, no empty or `.` parts, and on Windows `\` splits too and case is
- * folded. `relativePathsOverlap` applies that key to two paths.
+ * folded. `keysOverlap` compares two such keys; `relativePathsOverlap` applies
+ * it to two raw paths.
  */
 
 import { lstat, realpath } from "node:fs/promises";
@@ -60,16 +61,19 @@ export function relativePathKey(value: string, p: PlatformPath = path): string {
   return windows ? key.toLowerCase() : key;
 }
 
-/** Whether two relative git paths name the same tree position under `p`:
+/** Whether two normalized relative-path keys name the same tree position:
  *  equal, or one below the other. */
+export function keysOverlap(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+/** Whether two relative git paths name the same tree position under `p`. */
 export function relativePathsOverlap(
   a: string,
   b: string,
   p: PlatformPath = path,
 ): boolean {
-  const ka = relativePathKey(a, p);
-  const kb = relativePathKey(b, p);
-  return ka === kb || ka.startsWith(`${kb}/`) || kb.startsWith(`${ka}/`);
+  return keysOverlap(relativePathKey(a, p), relativePathKey(b, p));
 }
 
 /**

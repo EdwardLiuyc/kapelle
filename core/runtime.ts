@@ -19,7 +19,8 @@
  * **Windows path spelling (M13-7a).** `stateDir` and `stateDirFor` resolve
  * paths through `realPathSyncOnDisk`, which uses `realpathSync.native` on
  * Windows, so an 8.3 name and the long name of one folder name one state
- * folder.
+ * folder. Resolving `XDG_STATE_HOME` also follows a mapped or substituted
+ * drive to its real target, which is the folder the state lands in.
  */
 
 import { createHash } from "node:crypto";
@@ -161,7 +162,9 @@ export function stateDir(): string {
   // check. `git worktree list --porcelain` reports symlink-resolved paths
   // (macOS: `tmpdir()` is `/var`, realpath is `/private/var`), so a spelling
   // that disagreed with that would make every managed checkout look unrelated
-  // to `core/sweep.ts`'s `managedWorktrees()` and go unreconciled.
+  // to `core/sweep.ts`'s `managedWorktrees()` and go unreconciled. On Windows
+  // the native resolver also follows a mapped or substituted drive to its
+  // real target, so the state folder and git's worktree paths agree.
   return ours(join(realPathSyncOnDisk(base), "kapelle"));
 }
 

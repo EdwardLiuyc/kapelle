@@ -15,14 +15,15 @@
  * result is unstaged. A merge that still fails is rolled back over the touched
  * paths.
  *
- * **Path comparison (M13-7a).** Path keys come from `relativePathKey` in
- * `protocol/path-guard.ts`: the path module's separators compare as `/` and
- * on Windows paths that differ only in case are the same tree position.
+ * **Path comparison (M13-7a).** Path keys come from `relativePathKey` and
+ * are compared with `keysOverlap` in `protocol/path-guard.ts`: the path
+ * module's separators compare as `/` and on Windows paths that differ only in
+ * case are the same tree position.
  */
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { relativePathKey } from "../protocol/path-guard.ts";
+import { keysOverlap, relativePathKey } from "../protocol/path-guard.ts";
 import { type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { assertRunId } from "./ids.ts";
 import { stateDirFor } from "./runtime.ts";
@@ -262,19 +263,14 @@ async function changedFilesBetween(
   }
 }
 
-/** The task that already touches a path in the same tree position, if any. */
+/** The task that first touched the same tree position as `key`, if any.
+ *  Callers pass a `relativePathKey(...)` key, not a raw path. */
 function conflictTask(
   key: string,
   touchedBy: Map<string, TouchedPath>,
 ): TouchedPath | undefined {
   for (const [existing, touched] of touchedBy) {
-    if (
-      key === existing ||
-      key.startsWith(`${existing}/`) ||
-      existing.startsWith(`${key}/`)
-    ) {
-      return touched;
-    }
+    if (keysOverlap(key, existing)) return touched;
   }
   return undefined;
 }
