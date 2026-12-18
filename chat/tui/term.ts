@@ -7,6 +7,11 @@
  * the same shell, in the folder it started in; `exit`, then `/term`, starts
  * one in the open room's. It is not ACP `terminal/*` (§M0-3).
  *
+ * **Not on Windows** (M13 D1, #615). Windows has no `script(1)` and no pty,
+ * so `/term` answers that it is not available on Windows and starts nothing.
+ * `shellRefusal` holds that answer; the chat screens ask it before starting
+ * a shell, and `startShell` refuses too as a backstop.
+ *
  * **The pty is `script(1)`, not `node-pty`.** `node-pty` 1.1.0 has no Linux
  * prebuild, and any native pty loads code into the chat that a crash takes
  * down with it. `script` makes the pty in a process of its own, so its worst
@@ -216,6 +221,15 @@ export interface Shell {
   kill(): void;
 }
 
+/** Why `/term` cannot run here, or `undefined` where it can. Windows has no
+ *  `script(1)` and no pty, so `/term` answers and starts nothing (M13 D1). A
+ *  function of its own so the choice is tested on every system (M13 D15). */
+export function shellRefusal(
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return platform === "win32" ? "/term is not available on Windows" : undefined;
+}
+
 /** sh's own quotes around `s`. */
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
@@ -230,6 +244,18 @@ export function startShell(
   changed: () => void,
   ended: (how: string) => void,
 ): Shell {
+  const refused = shellRefusal();
+  if (refused) {
+    // No screen and no process: the pane shows why, and no key is taken.
+    return {
+      cwd,
+      ended: refused,
+      rows: () => [refused],
+      key: () => {},
+      scroll: () => {},
+      kill: () => {},
+    };
+  }
   const shell = process.env.SHELL || "/bin/sh";
   // A tiny screen can ask for less than one; `stty` refuses that.
   let cols = Math.max(1, size.cols);

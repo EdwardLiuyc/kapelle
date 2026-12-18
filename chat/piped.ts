@@ -77,6 +77,7 @@ import {
   rosterOf,
   stoppedLine,
 } from "./common.ts";
+import { shellRefusal } from "./tui/term.ts";
 
 /** Prints the reducer's entries as a conversation, for a piped stdin. An
  *  answer that grows prints only its new text. A participant's name comes
@@ -437,8 +438,9 @@ async function chatPiped(
       continue;
     }
     if (c.verb === "term") {
+      // On Windows no screen has a shell, so the full-screen chat is no fix.
       console.error(
-        "! a shell needs the full-screen chat: run kapelle chat on a terminal",
+        `! ${shellRefusal() ?? "a shell needs the full-screen chat: run kapelle chat on a terminal"}`,
       );
       continue;
     }

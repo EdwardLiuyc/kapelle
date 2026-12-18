@@ -18,8 +18,14 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import xterm from "@xterm/headless";
-import { needs } from "../../integration/helpers.ts";
-import { keyBytes, rowOf, type Shell, startShell } from "../tui/term.ts";
+import { needs, windowsOnly } from "../../integration/helpers.ts";
+import {
+  keyBytes,
+  rowOf,
+  type Shell,
+  shellRefusal,
+  startShell,
+} from "../tui/term.ts";
 
 test("a kitty or modifyOtherKeys key reaches the shell as its legacy bytes", () => {
   const cases: [string, string, string][] = [
@@ -390,6 +396,37 @@ exit 0
     "the newer size lost its retries",
   );
   await showsPtySize(shell, 35, "5 35");
+});
+
+test("the shell refusal names Windows only (M13-9)", () => {
+  for (const platform of ["linux", "darwin"] as const) {
+    assert.equal(shellRefusal(platform), undefined);
+  }
+  assert.equal(shellRefusal("win32"), "/term is not available on Windows");
+});
+
+test("Windows: /term answers that it is not available and starts nothing (M13-9)", {
+  skip: windowsOnly(),
+}, async () => {
+  assert.equal(shellRefusal(), "/term is not available on Windows");
+  let ran = false;
+  const shell: Shell = startShell(
+    process.cwd(),
+    { cols: 40, rows: 5 },
+    () => {
+      ran = true;
+    },
+    () => {
+      ran = true;
+    },
+  );
+  assert.equal(shell.ended, "/term is not available on Windows");
+  assert.deepEqual(shell.rows(40, 5, false), [
+    "/term is not available on Windows",
+  ]);
+  // No `script` was spawned, so nothing reports back.
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal(ran, false);
 });
 
 test("after a burst of resizes the pty has the last size (PR #286)", {

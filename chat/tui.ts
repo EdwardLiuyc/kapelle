@@ -137,7 +137,7 @@ import {
   SIDEBAR_WIDTH,
   sidebarParts,
 } from "./tui/sidebar.ts";
-import { type Shell, startShell } from "./tui/term.ts";
+import { type Shell, shellRefusal, startShell } from "./tui/term.ts";
 import { EDITOR_THEME } from "./tui/theme.ts";
 import { transcriptParts, unbar } from "./tui/transcript.ts";
 import {
@@ -1016,8 +1016,15 @@ function chatTui(
     return c.shell.ended === undefined;
   };
   /** Shows the shell in the side pane, and starts it in the open room's
-   *  `cwd` first when there is none, or the last one exited. */
+   *  `cwd` first when there is none, or the last one exited. On Windows it
+   *  answers in the status line and starts nothing (M13 D1). */
   const term = () => {
+    const refused = shellRefusal();
+    if (refused) {
+      flash = `! ${refused}`;
+      setStatus();
+      return;
+    }
     if (!shell || shell.ended !== undefined) {
       const r = rooms.get(view.roomId);
       if (!r) {

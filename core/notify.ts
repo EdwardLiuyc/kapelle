@@ -24,8 +24,10 @@
  * `notify-send`/`osascript` and swallow whatever happens. Checking for the
  * binary first would cost a lookup on every event to learn what the failing
  * spawn tells us for free, and a missing notifier must never change an exit
- * code. macOS and Linux are the supported platforms (M1c-5); elsewhere the
- * spawn simply fails and the bell still rings.
+ * code. macOS and Linux are the supported platforms (M1c-5). On Windows
+ * (M13 D1) no process runs at all: the bell is the only notice, because a
+ * `notify-send` spawn there can only fail. Elsewhere the spawn simply fails
+ * and the bell still rings.
  */
 
 import { spawn } from "node:child_process";
@@ -38,26 +40,39 @@ import { oneLine } from "./text.ts";
  *  colour, nothing `NO_COLOR` or a pipe has an opinion about. */
 const BELL = "\x07";
 
-/** Fire a desktop notification and forget it. */
-function desktop(title: string, body: string): void {
+/** The desktop notifier for `platform`, or `undefined` where kapelle starts
+ *  none: on Windows the bell is the only notice (M13 D1). A function of its
+ *  own so the choice is tested on every system (M13 D15). */
+export function desktopCommand(
+  title: string,
+  body: string,
+  platform: NodeJS.Platform = process.platform,
+): [string, string[]] | undefined {
+  if (platform === "win32") return undefined;
   // ponytail: AppleScript string literals accept JSON's escaping for the
   // characters a tool title can contain. A body with a newline in it would
   // arrive literal rather than wrapped — swap in a real escaper if a producer
   // ever sends one; `oneLine` keeps every text on both events a single line.
-  const [command, args] =
-    process.platform === "darwin"
-      ? ([
-          "osascript",
-          [
-            "-e",
-            `display notification ${JSON.stringify(body)} with title ${JSON.stringify(title)}`,
-          ],
-        ] as const)
-      : (["notify-send", [title, body]] as const);
+  if (platform === "darwin") {
+    return [
+      "osascript",
+      [
+        "-e",
+        `display notification ${JSON.stringify(body)} with title ${JSON.stringify(title)}`,
+      ],
+    ];
+  }
+  return ["notify-send", [title, body]];
+}
 
+/** Fire a desktop notification and forget it. */
+function desktop(title: string, body: string): void {
+  const command = desktopCommand(title, body);
+  if (!command) return;
+  const [cmd, args] = command;
   try {
     // `unref`: a notification is never a reason for the process to stay alive.
-    spawn(command, [...args], { stdio: "ignore", windowsHide: true })
+    spawn(cmd, [...args], { stdio: "ignore", windowsHide: true })
       .on("error", () => {})
       .unref();
   } catch {
