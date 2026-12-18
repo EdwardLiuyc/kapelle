@@ -1408,6 +1408,21 @@ test("the loop recipe row reports a removed current folder, and accepts a full p
   await until("recipes through a full path", () => /fix/.test(shownOf(box)));
 });
 
+test("the loop recipe title names the row while its empty pick list is open (#641)", async (t) => {
+  const fake = await fakeDaemon(t, {
+    loops: () => ({ folders: [], recipes: [] }),
+  });
+  const box = makeBox(fake.d);
+  box.loopForm();
+  down(box, 1);
+  pressKey(box, "\r");
+  assert.equal(box.panel?.title, "loop › recipe", "named while it loads");
+  await until("the empty recipe list", () => /no recipes/.test(shownOf(box)));
+  assert.equal(box.panel?.title, "loop › recipe");
+  pressKey(box, "\r");
+  assert.equal(box.panel?.title, "loop");
+});
+
 test("a recipe load failure does not write into a replacement pop-up (#468)", async (t) => {
   await isolatedRecipeConfig(t);
   t.mock.method(process, "cwd", () => {

@@ -1454,7 +1454,7 @@ test("an open form row names itself in the title, and closing it puts the form's
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
   const repo = await added(d, await gitRepo(t));
-  const { child, press, exited, out } = await ptyScreen(
+  const { press, exited, out } = await ptyScreen(
     t,
     `stty cols 120 rows 40; cd ${repo} && node ${join(REPO, "cli.ts")} chat`,
     { XDG_RUNTIME_DIR: runtime },
@@ -1467,8 +1467,7 @@ test("an open form row names itself in the title, and closing it puts the form's
   await press(`${DOWN.repeat(4)}\r`, "new room › name");
   await press("\x1b", "command");
   assert.match(title(), /┏ new room ━/);
-  child.stdin.write("\x1b");
-  await new Promise((ok) => setTimeout(ok, 300));
+  await press("\x1b", "enter to send");
   // The config title drops the root while a row is open.
   await press("/config\r", "ttlMs");
   assert.match(title(), /┏ config · /);
