@@ -1448,6 +1448,41 @@ test("/config asks to add the start folder, then edits, resets and saves only th
   assert.equal(await exited, 0, out());
 });
 
+test("an open form row names itself in the title, and closing it puts the form's title back (#641)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const repo = await added(d, await gitRepo(t));
+  const { press, exited, out } = await ptyScreen(
+    t,
+    `stty cols 120 rows 40; cd ${repo} && node ${join(REPO, "cli.ts")} chat`,
+    { XDG_RUNTIME_DIR: runtime },
+    "ctrl+o → new room",
+  );
+  /** The pop-up's top border as it is drawn now, from one snapshot. */
+  const title = () => {
+    const now = out();
+    return screenRows(now).get(rowOf(now, /┏ /)) ?? "";
+  };
+  // name is the fifth row.
+  await press("/new\r", "folder");
+  await press(`${DOWN.repeat(4)}\r`, "new room › name");
+  await press("\x1b", "command");
+  assert.match(title(), /┏ new room ━/, out());
+  await press("\x1b", "enter to send");
+  // The config title drops the root while a row is open.
+  await press("/config\r", "ttlMs");
+  assert.match(title(), /┏ config · /, out());
+  // ttlMs is the third row.
+  await press(`${DOWN.repeat(2)}\r`, "config › ttlMs");
+  assert.doesNotMatch(title(), /config · /, out());
+  await press("\x1b", "maxConcurrency");
+  assert.match(title(), /┏ config · /, out());
+  await press(LEAVE, "left the chat");
+  assert.equal(await exited, 0, out());
+});
+
 test("/config opens an invalid file with its error above the rows, then replaces it (#504)", {
   skip: noPty,
 }, async (t) => {
