@@ -53,9 +53,9 @@
  * SIGTERM there ends a process at once and skips that shutdown, so this asks
  * the daemon with the operator token from `daemon.json`, and the route runs
  * the same `shutdown`. It then waits until the daemon's pipe is gone, which a
- * reused pid cannot fake. A daemon that does not stop in time, or one older
- * than 2.4 with no such route, gets the error Linux shows plus the
- * `taskkill /PID <pid> /T /F` command.
+ * reused pid cannot fake. A daemon that does not stop in time, one that never
+ * publishes its address, or one older than 2.4 with no such route, gets the
+ * error Linux shows plus the `taskkill /PID <pid> /T /F` command.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -644,6 +644,8 @@ async function askToStop(pid: number, d: DaemonAddress): Promise<void> {
  * pid, or a complete record does not verify as a daemon at its address, the
  * record is cleared instead. A record with only a pid is waited on until it
  * publishes an address; on Windows a live one is too, as the stop needs it.
+ * An address that does not come within the start wait is an error, which on
+ * Windows names `taskkill`.
  */
 export async function stopDaemon(
   file: string,
