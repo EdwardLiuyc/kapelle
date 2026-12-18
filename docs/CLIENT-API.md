@@ -387,7 +387,7 @@ request that is not valid HTTP gets `400`.
 | `202` | Accepted. The work goes on after the reply. |
 | `400` | Your request is wrong. The message says what is wrong. |
 | `401` | Token missing, wrong, or cancelled. |
-| `403` | The `Host` is not allowed, or the folder is not in an added repository. |
+| `403` | The `Host` is not allowed, the folder is not in an added repository, or a person key called a route only the operator may call (`POST /daemon/stop`). |
 | `404` | No such route, run, room, chat, permission or recipe. |
 | `408` | The request was not fully sent within 30 seconds. Empty body. |
 | `409` | The request is fine, but the thing is not in a state to accept it. |

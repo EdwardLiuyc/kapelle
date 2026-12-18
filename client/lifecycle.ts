@@ -42,7 +42,8 @@
  * process cannot open its pipe, the start fails with that error: the daemon
  * it would spawn opens a pipe too, and would fail the same way, later.
  *
- * **A stop is SIGTERM and a wait.** `daemon/main.ts` closes the listener,
+ * **A stop is SIGTERM and a wait, except on Windows** (below).
+ * `daemon/main.ts` closes the listener,
  * then the app cancels its runs and pauses its rooms, and `shutdown` removes
  * `daemon.json` and exits. This waits for the pid to go, then removes a record
  * the daemon did not remove itself — only while it still names that pid, so a
