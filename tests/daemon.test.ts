@@ -35,6 +35,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { createServer, request } from "node:http";
+import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -1019,6 +1020,61 @@ test("POST /daemon/stop takes the operator key only, then runs the full shutdown
   assert.match(done.stdout, /POST \/daemon\/stop: cancelling .* then exiting/);
   await assert.rejects(readFile(d.file), "daemon.json is removed");
   await assert.rejects(fetch(`${d.url}/version`), "the port is closed");
+});
+
+test("a second POST /daemon/stop in flight gets 202 too, and shutdown runs once", async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await realpath(await gitRepo(t)));
+  const open = await api<RoomReply>(d, "POST", "/rooms", { cwd });
+  assert.equal(open.status, 201, open.body.error?.message);
+
+  const { port } = new URL(d.url);
+  const socket = connect(Number(port), "127.0.0.1");
+  let replies = "";
+  try {
+    await new Promise<void>((ok, fail) => {
+      socket.once("connect", ok);
+      socket.once("error", fail);
+    });
+    await new Promise<void>((ok, fail) => {
+      const timeout = setTimeout(
+        () => fail(new Error(`only got: ${replies}`)),
+        5_000,
+      );
+      socket.on("data", (chunk) => {
+        replies += chunk;
+        if ((replies.match(/HTTP\/1\.1 202 /g) ?? []).length === 2) {
+          clearTimeout(timeout);
+          ok();
+        }
+      });
+      socket.once("error", fail);
+      const request =
+        "POST /daemon/stop HTTP/1.1\r\n" +
+        `Host: 127.0.0.1:${port}\r\n` +
+        `Authorization: Bearer ${d.token}\r\n` +
+        "Content-Length: 0\r\n\r\n";
+      socket.write(request + request);
+    });
+  } finally {
+    socket.destroy();
+  }
+  assert.equal((replies.match(/HTTP\/1\.1 202 /g) ?? []).length, 2);
+  const done = await d.done;
+  assert.equal(done.code, 0, done.stderr);
+  assert.equal(
+    (done.stdout.match(/POST \/daemon\/stop: cancelling/g) ?? []).length,
+    1,
+  );
+  await assert.rejects(readFile(d.file), "daemon.json is removed");
+  const record = JSON.parse(
+    await readFile(
+      join(stateDirFor(cwd), "rooms", open.body.id, "room.json"),
+      "utf8",
+    ),
+  ) as { status: string };
+  assert.equal(record.status, "paused");
 });
 
 test("kapelle daemon stop on Windows uses the route: the rooms are paused and the record is gone", {

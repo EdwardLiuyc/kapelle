@@ -22,7 +22,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { needs, REPO, testPipe, unixOnly } from "../../integration/helpers.ts";
-import { pipeAnswers } from "../../shared/process.ts";
+import { pipeAnswers, pipeName } from "../../shared/process.ts";
 import { checkVersion } from "../daemon.ts";
 import { ensureDaemon, stopDaemon } from "../lifecycle.ts";
 
@@ -1127,6 +1127,61 @@ test("stopDaemon on Windows asks POST /daemon/stop, and the daemon runs its full
     await readFile(opts.log, "utf8"),
     /POST \/daemon\/stop: cancelling .* then exiting/,
   );
+});
+
+test("stopDaemon on Windows waits for the pipe, not a reused live pid", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  const pipe =
+    process.platform === "win32" ? pipeName() : join(d.state, "stop-pipe.sock");
+  const pipeServer = createServer((socket) => socket.destroy());
+  await new Promise<void>((ok, fail) => {
+    pipeServer.once("error", fail);
+    pipeServer.listen(pipe, ok);
+  });
+  let pipeClosed = false;
+  const closePipe = () =>
+    new Promise<void>((ok) => {
+      if (pipeClosed) {
+        ok();
+        return;
+      }
+      pipeClosed = true;
+      pipeServer.close(() => ok());
+    });
+  t.after(closePipe);
+  const server = createHttpServer((req, res) => {
+    res.writeHead(req.method === "POST" ? 202 : 200, {
+      "content-type": "application/json",
+    });
+    res.end(
+      req.method === "POST"
+        ? JSON.stringify({ stopping: true })
+        : JSON.stringify({ apiVersion: { major: 2, minor: 4 } }),
+    );
+    if (req.method === "POST") void closePipe();
+  });
+  await new Promise<void>((ok, fail) => {
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", ok);
+  });
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  await writeFile(
+    opts.file,
+    JSON.stringify({ pid, port: address.port, token: "pipe" }),
+    { mode: 0o600 },
+  );
+  await writeFile(`${opts.file}.identity`, JSON.stringify({ pid, pipe }), {
+    mode: 0o600,
+  });
+
+  assert.equal(await stopDaemon(opts.file, 2_000, "win32"), pid);
+  assert.equal(alive(pid), true, "the live pid did not decide the wait");
+  await assert.rejects(readFile(opts.file), "the record is removed");
 });
 
 test("stopDaemon on Windows names taskkill for a daemon with no route, or one that does not stop", async (t) => {
