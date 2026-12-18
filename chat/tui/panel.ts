@@ -1084,7 +1084,6 @@ function panelParts({
         // identify the owner by the body rather than the Panel object.
         const owner = panel?.body;
         if (panel) panel.title = `${crumb} › ${f.label}`;
-        tui.requestRender();
         let open = true;
         const finish = (v?: string) => {
           open = false;
