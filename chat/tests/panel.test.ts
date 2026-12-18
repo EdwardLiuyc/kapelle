@@ -1090,6 +1090,12 @@ test("a form opened before the harness reply shows its pick list when it lands (
   box.panel?.body.handleInput?.("\x1b");
   box.panel?.body.handleInput?.("\r");
   assert.match(shownOf(box), /pi[\s\S]*other…/);
+  // other… turns the row into a text box, and the title still names it (#641).
+  type(box, "other\r");
+  assert.doesNotMatch(shownOf(box), /other…/);
+  assert.equal(box.panel?.title, "add agent › harness");
+  pressKey(box, "\x1b");
+  assert.equal(box.panel?.title, "add agent");
   box.hidePanel();
 });
 
@@ -1387,9 +1393,11 @@ test("the loop recipe row reports a removed current folder, and accepts a full p
   box.loopForm();
   down(box, 1);
   pressKey(box, "\r");
+  assert.equal(box.panel?.title, "loop › recipe", "named while it loads");
   await new Promise((ok) => setImmediate(ok));
   assert.equal(box.panel?.error, `cannot load recipe: ${FOLDER_GONE}`);
   assert.doesNotMatch(shownOf(box), /no recipes/);
+  assert.equal(box.panel?.title, "loop", "a load error closes the row");
 
   // A full path needs no current folder, so it recovers after the refusal.
   pressKey(box, "\x1b[A");
@@ -1436,12 +1444,15 @@ test("a recipe load lands when askToAdd puts the same form back (#468 review)", 
   assert.equal(box.panel?.title, "folder not added");
   down(box, 1);
   pressKey(box, "\r");
-  assert.equal(box.panel?.title, "loop", "back returns to the form");
+  // The recipe row is still open, so the title still names it (#641).
+  assert.equal(box.panel?.title, "loop › recipe", "back returns to the form");
 
   await until("the recipe load in the restored form", () =>
     /fix/.test(shownOf(box)),
   );
   assert.doesNotMatch(shownOf(box), /loading/);
+  pressKey(box, "\r");
+  assert.equal(box.panel?.title, "loop");
 });
 
 test("the loop recipe row reads the same folder again when it opens again (#458)", async (t) => {

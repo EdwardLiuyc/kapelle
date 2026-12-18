@@ -18,6 +18,9 @@
  * replaces both: the one at start, each `/setup` find and each install. A
  * reply older than the last one used is dropped.
  *
+ * Enter on a form's row shows only that row's text box or pick list, so the
+ * title names the row while it is open: `new room › name` (#641).
+ *
  * The box has a thick border, yellow for a question and cyan for the rest,
  * with the title as a chip. `Screen` in `chat/tui.ts` dims what is behind.
  */
@@ -972,7 +975,10 @@ function panelParts({
    * A form in the pop-up: one row per field, then the row that sends it.
    * Enter on a row opens a text box, or a pick list for a field with
    * `pick`. A refusal keeps the form open with its values. `back` is where
-   * Esc goes; by default the pop-up closes.
+   * Esc goes; by default the pop-up closes. An open row hides the list, so
+   * the title names it, `<form> › <label>` (#641): `<form>` is the title up
+   * to its first ` · `, so `config · <root>` edits as `config › ttlMs`.
+   * Closing the row puts the title back.
    */
   // The fifth parameter is the optional Esc fallback, not a required input.
   // The shared row coordinator keeps text, folder, pick and async states together.
@@ -1011,6 +1017,8 @@ function panelParts({
     );
     const verbatim = new Set(fields.flatMap((f) => (f.verbatim ? [f.id] : [])));
     const show = (v: string) => v || "–";
+    // A long root would push the field off the right of the border.
+    const crumb = title.split(" · ")[0];
     /** A text box that hands its value to `done`, or nothing on Esc. */
     const field = (
       value: string,
@@ -1075,9 +1083,13 @@ function panelParts({
         // askToAdd can put the same form body back under a new Panel, so
         // identify the owner by the body rather than the Panel object.
         const owner = panel?.body;
+        if (panel) panel.title = `${crumb} › ${f.label}`;
+        tui.requestRender();
         let open = true;
         const finish = (v?: string) => {
           open = false;
+          // A pop-up that replaced the form keeps its own title.
+          if (panel && panel.body === owner) panel.title = title;
           done(v);
         };
         let now: Component = {
