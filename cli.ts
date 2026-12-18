@@ -42,7 +42,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import type { ParseArgsOptionsConfig } from "node:util";
 import { parseArgs } from "node:util";
@@ -117,6 +117,7 @@ import { roomCheckouts } from "./core/sweep.ts";
 import { clean, oneLine } from "./core/text.ts";
 import { moveWorkspace, stateDirRoot } from "./core/worktree.ts";
 import { AcpAgent } from "./protocol/agent.ts";
+import { isPathInside } from "./protocol/path-guard.ts";
 import type { ClientMode } from "./protocol/registry.ts";
 import {
   AGENTS,
@@ -1937,16 +1938,11 @@ async function ownCheckout(
   const self = r.body.participants.find((p) => p.id === id);
   if (!self) return refused;
   const workspace = await real(self.worktree);
-  // `relative` rather than a string prefix: a sibling such as
-  // `<checkout>-copy` must not count as inside the checkout.
-  const inside = (child: string, parent: string) => {
-    const rel = relative(parent, child);
-    return (
-      rel === "" ||
-      (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
-    );
-  };
-  if (!inside(workspace, checkout) || !inside(cwd, checkout)) return refused;
+  // `isPathInside` compares with `relative` and handles a `\\?\` prefix and
+  // Windows casing; a sibling such as `<checkout>-copy` is still outside.
+  if (!isPathInside(checkout, workspace) || !isPathInside(checkout, cwd)) {
+    return refused;
+  }
   return { room: r.body, self };
 }
 

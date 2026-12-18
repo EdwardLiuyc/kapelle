@@ -25,7 +25,9 @@ import path, {
   resolve,
 } from "node:path";
 
-/** A Windows extended-length path without its `\\?\` prefix. */
+/** A Windows extended-length path without its `\\?\` prefix. Other device
+ *  prefixes such as `\\.\` stay as typed: this compares workspace spellings,
+ *  not device namespaces. */
 function stripLongPrefix(value: string, p: PlatformPath): string {
   if (p.sep !== "\\" || !value.startsWith("\\\\?\\")) return value;
   const rest = value.slice(4);

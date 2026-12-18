@@ -100,8 +100,8 @@ export function windowsOnly(
   return platform === "win32" ? false : "Windows only";
 }
 
-/** The 8.3 name of an existing Windows folder, or `undefined` when 8.3 is
- *  off. */
+/** The distinct 8.3 name of an existing Windows folder, or `undefined` when
+ *  8.3 names are off or the name is already short. */
 export function shortNameOf(path: string): string | undefined {
   const result = spawnSync(
     process.env.ComSpec ?? "cmd.exe",

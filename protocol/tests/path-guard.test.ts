@@ -162,7 +162,7 @@ test("Windows native realpath normalizes case, 8.3 names and \\\\?\\ paths", {
 
   const short = shortNameOf(root);
   if (short === undefined) {
-    t.diagnostic("8.3 names are off for this folder");
+    t.diagnostic("no distinct 8.3 name for this folder");
   } else {
     assert.equal(await guardPathOnDisk(short, file, { write: false }), file);
   }

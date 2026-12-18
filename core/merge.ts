@@ -15,14 +15,14 @@
  * result is unstaged. A merge that still fails is rolled back over the touched
  * paths.
  *
- * **Path comparison (M13-7a).** Through `relativePathsOverlap` in
- * `protocol/path-guard.ts`, the path module's separators compare as `/` and
+ * **Path comparison (M13-7a).** Path keys come from `relativePathKey` in
+ * `protocol/path-guard.ts`: the path module's separators compare as `/` and
  * on Windows paths that differ only in case are the same tree position.
  */
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { relativePathsOverlap } from "../protocol/path-guard.ts";
+import { relativePathKey } from "../protocol/path-guard.ts";
 import { type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { assertRunId } from "./ids.ts";
 import { stateDirFor } from "./runtime.ts";
@@ -47,6 +47,11 @@ interface RunRecord {
   tasks: RecordTask[];
 }
 
+interface TouchedPath {
+  path: string;
+  taskId: string;
+}
+
 /** Merge a run's branches into the current working tree, unstaged. */
 export async function mergeRun(runId: string, cwd: string): Promise<void> {
   const record = await readRunRecord(runId, cwd);
@@ -65,7 +70,7 @@ export async function mergeRun(runId: string, cwd: string): Promise<void> {
     );
   }
 
-  const touchedBy = new Map<string, string>();
+  const touchedBy = new Map<string, TouchedPath>();
   for (const task of release) {
     if (!task.branch || !task.baseSha) {
       throw new Error(
@@ -75,19 +80,20 @@ export async function mergeRun(runId: string, cwd: string): Promise<void> {
     }
     const files = await changedFiles(record.root, task);
     for (const file of files) {
-      const other = conflictTask(file, touchedBy);
+      const key = relativePathKey(file);
+      const other = conflictTask(key, touchedBy);
       if (other !== undefined) {
         throw new Error(
-          `cannot merge ${runId}: ${file} is touched by both ${other} and ${task.id}.`,
+          `cannot merge ${runId}: ${file} is touched by both ${other.taskId} and ${task.id}.`,
         );
       }
-      touchedBy.set(file, task.id);
+      touchedBy.set(key, { path: file, taskId: task.id });
     }
   }
 
   const dirty = await changedPaths(record.root);
   const conflicts = dirty.filter(
-    (path) => conflictTask(path, touchedBy) !== undefined,
+    (path) => conflictTask(relativePathKey(path), touchedBy) !== undefined,
   );
   if (conflicts.length > 0) {
     throw new Error(
@@ -108,18 +114,18 @@ export async function mergeRun(runId: string, cwd: string): Promise<void> {
       `on current HEAD since ${task.baseSha}`,
     );
     for (const path of headFiles) {
-      const other = conflictTask(path, touchedBy);
+      const other = conflictTask(relativePathKey(path), touchedBy);
       if (other !== undefined) {
         throw new Error(
           `cannot merge ${runId}: current HEAD has changes on ${path}, ` +
-            `conflicting with ${other}. Move or merge those changes before running merge.`,
+            `conflicting with ${other.taskId}. Move or merge those changes before running merge.`,
         );
       }
     }
   }
 
   const branches = release.map((t) => t.branch as string);
-  const touched = [...touchedBy.keys()];
+  const touched = [...touchedBy.values()].map((entry) => entry.path);
   try {
     await git(
       record.root,
@@ -258,11 +264,17 @@ async function changedFilesBetween(
 
 /** The task that already touches a path in the same tree position, if any. */
 function conflictTask(
-  path: string,
-  touchedBy: Map<string, string>,
-): string | undefined {
-  for (const [existing, taskId] of touchedBy) {
-    if (relativePathsOverlap(path, existing)) return taskId;
+  key: string,
+  touchedBy: Map<string, TouchedPath>,
+): TouchedPath | undefined {
+  for (const [existing, touched] of touchedBy) {
+    if (
+      key === existing ||
+      key.startsWith(`${existing}/`) ||
+      existing.startsWith(`${key}/`)
+    ) {
+      return touched;
+    }
   }
   return undefined;
 }
