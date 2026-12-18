@@ -15,14 +15,14 @@
  * result is unstaged. A merge that still fails is rolled back over the touched
  * paths.
  *
- * **Path comparison (M13-7a).** Through `relativePathKey` in
- * `protocol/path-guard.ts`, separators compare as `/` and on Windows paths
- * that differ only in case are the same tree position.
+ * **Path comparison (M13-7a).** Through `relativePathsOverlap` in
+ * `protocol/path-guard.ts`, the path module's separators compare as `/` and
+ * on Windows paths that differ only in case are the same tree position.
  */
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { relativePathKey } from "../protocol/path-guard.ts";
+import { relativePathsOverlap } from "../protocol/path-guard.ts";
 import { type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { assertRunId } from "./ids.ts";
 import { stateDirFor } from "./runtime.ts";
@@ -262,16 +262,9 @@ function conflictTask(
   touchedBy: Map<string, string>,
 ): string | undefined {
   for (const [existing, taskId] of touchedBy) {
-    if (pathsConflict(path, existing)) return taskId;
+    if (relativePathsOverlap(path, existing)) return taskId;
   }
   return undefined;
-}
-
-/** Two paths conflict when one is the other or one is under the other. */
-function pathsConflict(a: string, b: string): boolean {
-  const ka = relativePathKey(a);
-  const kb = relativePathKey(b);
-  return ka === kb || ka.startsWith(`${kb}/`) || kb.startsWith(`${ka}/`);
 }
 
 /** Put touched paths back to HEAD after a failed squash merge. */

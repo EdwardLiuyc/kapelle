@@ -32,9 +32,10 @@
  * not know may be a secret rather than a typo. A known name with a bad value
  * is still a refusal.
  *
- * **Path comparison (M13-7a).** `linkPaths` overlap keys come from
- * `relativePathKey` in `protocol/path-guard.ts`: separators compare as `/`,
- * and on Windows case is ignored. Linux and macOS keep today's rules.
+ * **Path comparison (M13-7a).** `linkPaths` overlap checks use
+ * `relativePathKey` and `relativePathsOverlap` in `protocol/path-guard.ts`:
+ * the path module's separators compare as `/`, and on Windows case is
+ * ignored. Linux and macOS keep today's rules.
  */
 
 import { randomBytes } from "node:crypto";
@@ -51,7 +52,10 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { relativePathKey } from "../protocol/path-guard.ts";
+import {
+  relativePathKey,
+  relativePathsOverlap,
+} from "../protocol/path-guard.ts";
 import { SECRET_PREFIX } from "../protocol/registry.ts";
 import { envFolder, notOwned, type OwnStat } from "../shared/folders.ts";
 import { DEFAULT_ORCHESTRATOR_TURN_CAP } from "./room/types.ts";
@@ -221,18 +225,14 @@ function linkPathList(value: unknown, where: string): string[] {
         `${JSON.stringify(value)}.`,
     );
   }
-  const seen: { original: string; key: string }[] = [];
+  const seen: string[] = [];
   return value.map((entry, index) =>
     linkPathEntry(entry, `${where} "linkPaths[${index}]"`, seen),
   );
 }
 
 /** One `linkPaths` entry: shape, containment, and overlap with earlier ones. */
-function linkPathEntry(
-  entry: unknown,
-  at: string,
-  seen: { original: string; key: string }[],
-): string {
+function linkPathEntry(entry: unknown, at: string, seen: string[]): string {
   if (typeof entry !== "string" || entry.length === 0) {
     throw new Error(
       `${at} must be a non-empty string; got ${JSON.stringify(entry)}.`,
@@ -257,18 +257,14 @@ function linkPathEntry(
     );
   }
   for (const other of seen) {
-    if (
-      key === other.key ||
-      key.startsWith(`${other.key}/`) ||
-      other.key.startsWith(`${key}/`)
-    ) {
+    if (relativePathsOverlap(entry, other)) {
       throw new Error(
-        `${at} overlaps ${JSON.stringify(other.original)}; ` +
+        `${at} overlaps ${JSON.stringify(other)}; ` +
           "each path must stand alone.",
       );
     }
   }
-  seen.push({ original: entry, key });
+  seen.push(entry);
   return entry;
 }
 

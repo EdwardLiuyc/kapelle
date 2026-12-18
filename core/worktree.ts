@@ -60,7 +60,7 @@
  * mirror was made is outside this check (#447).
  *
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
- * checks use `isPathInside` and `relativePathKey` from
+ * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
  * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
  * as one path while Linux and macOS keep their rules. The sync real paths
  * (the queue key and the workspace prefix) come from `realpathSync.native`
@@ -80,7 +80,11 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
-import { isPathInside, relativePathKey } from "../protocol/path-guard.ts";
+import {
+  isPathInside,
+  relativePathKey,
+  relativePathsOverlap,
+} from "../protocol/path-guard.ts";
 import { isAncestor } from "./diff.ts";
 import { GitError, type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { branchName } from "./ids.ts";
@@ -656,7 +660,7 @@ async function planLinkSources(
   const realRoot = await realpath(root);
   const configFile = join(root, STATE_DIR, "config.json");
   const plans: LinkSource[] = [];
-  const seen = new Map<string, string>();
+  const seen: string[] = [];
 
   for (const [index, path] of paths.entries()) {
     const where = `${configFile}: "linkPaths[${index}]"`;
@@ -670,11 +674,7 @@ async function planLinkSources(
 /** The shape rules `core/config.ts` already applies, repeated for this
  *  function's test seam: relative, inside the checkout, not `.git`, and no
  *  overlap with an earlier entry. */
-function checkLinkPath(
-  path: string,
-  where: string,
-  seen: Map<string, string>,
-): void {
+function checkLinkPath(path: string, where: string, seen: string[]): void {
   const key = relativePathKey(path);
   if (path === "" || isAbsolute(path) || path.split(/[\\/]+/).includes("..")) {
     throw new LinkPathError(
@@ -688,19 +688,15 @@ function checkLinkPath(
         `${JSON.stringify(path)}.`,
     );
   }
-  for (const [seenKey, seenPath] of seen) {
-    if (
-      key === seenKey ||
-      key.startsWith(`${seenKey}/`) ||
-      seenKey.startsWith(`${key}/`)
-    ) {
+  for (const seenPath of seen) {
+    if (relativePathsOverlap(path, seenPath)) {
       throw new LinkPathError(
         `${where} overlaps ${JSON.stringify(seenPath)}; ` +
           "each path must stand alone.",
       );
     }
   }
-  seen.set(key, path);
+  seen.push(path);
 }
 
 /**

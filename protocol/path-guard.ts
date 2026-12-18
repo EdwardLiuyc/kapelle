@@ -10,8 +10,10 @@
  * `isPathInside`, which uses the path module's `relative()` and `isAbsolute()`
  * and strips a `\\?\` prefix. The guard's `realpath` from `node:fs/promises`
  * makes the same system call as `realpathSync.native`, so on Windows case,
- * drive-letter case and 8.3 names get the disk's spelling. `relativePathKey` makes a
- * relative git path comparable: one separator, and on Windows one case.
+ * drive-letter case and 8.3 names get the disk's spelling. `relativePathKey`
+ * makes a relative git path comparable under the path module's rules: one
+ * separator, no empty or `.` parts, and on Windows `\` splits too and case is
+ * folded. `relativePathsOverlap` applies that key to two paths.
  */
 
 import { lstat, realpath } from "node:fs/promises";
@@ -44,14 +46,28 @@ export function isPathInside(
   );
 }
 
-/** A relative git path made comparable: `/` separators, no empty or `.`
- *  parts, and one case on Windows. */
+/** A relative git path made comparable under `p`'s rules: `/` separators,
+ *  no empty or `.` parts, and one case on Windows. On POSIX `\` is a name
+ *  character, not a separator. */
 export function relativePathKey(value: string, p: PlatformPath = path): string {
+  const windows = p.sep === "\\";
   const key = value
-    .split(/[\\/]+/)
+    .split(windows ? /[\\/]+/ : /\//)
     .filter((part) => part !== "" && part !== ".")
     .join("/");
-  return p.sep === "\\" ? key.toLowerCase() : key;
+  return windows ? key.toLowerCase() : key;
+}
+
+/** Whether two relative git paths name the same tree position under `p`:
+ *  equal, or one below the other. */
+export function relativePathsOverlap(
+  a: string,
+  b: string,
+  p: PlatformPath = path,
+): boolean {
+  const ka = relativePathKey(a, p);
+  const kb = relativePathKey(b, p);
+  return ka === kb || ka.startsWith(`${kb}/`) || kb.startsWith(`${ka}/`);
 }
 
 /**

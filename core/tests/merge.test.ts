@@ -19,6 +19,7 @@ import {
   isolateStateHome,
   needs,
   scriptedGit,
+  unixOnly,
 } from "../../integration/helpers.ts";
 import { createEventBus } from "../events.ts";
 import { mergeRun } from "../merge.ts";
@@ -385,6 +386,30 @@ test("branches whose file and directory paths overlap refuse before merging", as
 
   await assert.rejects(mergeRun(RUN_ID, root), /touched by both/);
   assert.equal(await git(root, "status", "--porcelain"), "");
+});
+
+test("a POSIX file name with a backslash is not a separator (M13-7a)", {
+  skip: unixOnly("a backslash in a file name"),
+}, async (t) => {
+  const root = await repo(t);
+  const report = await runRun(
+    runOf(["a", "b"]),
+    { cwd: root, runId: RUN_ID, bus: createEventBus() },
+    async (task, ctx) => {
+      if (task.id === "a") {
+        await writeFile(join(ctx.cwd, "a\\b"), "backslash\n");
+      } else {
+        await mkdir(join(ctx.cwd, "a"), { recursive: true });
+        await writeFile(join(ctx.cwd, "a", "b"), "directory\n");
+      }
+      return { stopReason: "end_turn" };
+    },
+  );
+  assert.equal(report.status, "done");
+
+  await mergeRun(RUN_ID, root);
+  assert.equal(await readFile(join(root, "a\\b"), "utf8"), "backslash\n");
+  assert.equal(await readFile(join(root, "a", "b"), "utf8"), "directory\n");
 });
 
 test("case-only branch paths conflict only on Windows (M13-7a)", async (t) => {

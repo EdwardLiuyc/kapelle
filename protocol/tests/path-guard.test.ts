@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { join, type PlatformPath, posix, win32 } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -16,14 +16,8 @@ import {
   guardPathOnDisk,
   isPathInside,
   relativePathKey,
+  relativePathsOverlap,
 } from "../path-guard.ts";
-
-/** The comparison `linkPaths` and `pathsConflict` make on the key. */
-const overlaps = (a: string, b: string, p: PlatformPath): boolean => {
-  const ka = relativePathKey(a, p);
-  const kb = relativePathKey(b, p);
-  return ka === kb || ka.startsWith(`${kb}/`) || kb.startsWith(`${ka}/`);
-};
 
 /** `path.win32` gives the Windows rules on every system (M13 D15). */
 test("containment follows the path module's case, drive and separator rules", () => {
@@ -60,13 +54,14 @@ test("overlaps and conflicts differ only in case on Windows", () => {
   );
   assert.equal(
     relativePathKey("./Folder\\Sub/File.ts", posix),
-    "Folder/Sub/File.ts",
+    "Folder\\Sub/File.ts",
   );
 
-  assert.equal(overlaps("Src/App.ts", "src", win32), true);
-  assert.equal(overlaps("Src/App.ts", "src", posix), false);
-  assert.equal(overlaps("A/B\\C", "a/b/c", win32), true);
-  assert.equal(overlaps("A/B", "a/C", win32), false);
+  assert.equal(relativePathsOverlap("Src/App.ts", "src", win32), true);
+  assert.equal(relativePathsOverlap("Src/App.ts", "src", posix), false);
+  assert.equal(relativePathsOverlap("A/B\\C", "a/b/c", win32), true);
+  assert.equal(relativePathsOverlap("A/B\\C", "a/b/c", posix), false);
+  assert.equal(relativePathsOverlap("A/B", "a/C", win32), false);
 });
 
 test("the root and a missing in-root tail are allowed", async (t) => {
