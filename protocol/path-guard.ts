@@ -5,10 +5,55 @@
  * included. Reads may leave the root only with `allowReadOutsideRoot`; writes
  * never may. A missing tail is resolved through its nearest existing ancestor;
  * an unresolved symlink is refused rather than followed at write time.
+ *
+ * **Windows path comparison (M13-7a).** Containment goes through
+ * `isPathInside`, which uses the path module's `relative()` and `isAbsolute()`
+ * and strips a `\\?\` prefix. On Windows the guard takes real paths from
+ * `realpathSync.native`, wrapped for the async guard, so case, drive-letter
+ * case and 8.3 names get the disk's spelling. `relativePathKey` makes a
+ * relative git path comparable: one separator, and on Windows one case.
  */
 
+import { realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import path, {
+  basename,
+  dirname,
+  join,
+  type PlatformPath,
+  resolve,
+} from "node:path";
+
+/** A Windows extended-length path without its `\\?\` prefix. */
+function stripLongPrefix(value: string, p: PlatformPath): string {
+  if (p.sep !== "\\" || !value.startsWith("\\\\?\\")) return value;
+  const rest = value.slice(4);
+  return /^UNC\\/i.test(rest) ? `\\\\${rest.slice(4)}` : rest;
+}
+
+/** Whether `child` is `root` or below it, under `p`'s path rules. */
+export function isPathInside(
+  root: string,
+  child: string,
+  p: PlatformPath = path,
+): boolean {
+  if (!p.isAbsolute(root) || !p.isAbsolute(child)) return false;
+  const rel = p.relative(stripLongPrefix(root, p), stripLongPrefix(child, p));
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel))
+  );
+}
+
+/** A relative git path made comparable: `/` separators, no empty or `.`
+ *  parts, and one case on Windows. */
+export function relativePathKey(value: string, p: PlatformPath = path): string {
+  const key = value
+    .split(/[\\/]+/)
+    .filter((part) => part !== "" && part !== ".")
+    .join("/");
+  return p.sep === "\\" ? key.toLowerCase() : key;
+}
 
 /**
  * The absolute path to use, or a throw naming the root it left.
@@ -35,13 +80,18 @@ export async function guardPathOnDisk(
   const abs = resolve(cwd, p);
   const root = await realPathOrNearest(cwd);
   const real = await realPathOrNearest(abs);
-  const inRoot = real === root || real.startsWith(root + sep);
+  const inRoot = isPathInside(root, real);
   if (!inRoot && (write || !allowReadOutsideRoot)) {
     throw new Error(
       `path outside workspace root refused: ${real} (root: ${root})`,
     );
   }
   return abs;
+}
+
+/** Windows' own spelling; `node:fs/promises` has no `.native`. */
+async function realPathOnDisk(p: string): Promise<string> {
+  return process.platform === "win32" ? realpathSync.native(p) : realpath(p);
 }
 
 /**
@@ -57,7 +107,7 @@ export async function guardPathOnDisk(
  */
 async function realPathOrNearest(p: string): Promise<string> {
   try {
-    return await realpath(p);
+    return await realPathOnDisk(p);
   } catch {
     const parent = dirname(p);
     if (parent === p) return p;

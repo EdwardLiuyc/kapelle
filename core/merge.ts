@@ -14,10 +14,15 @@
  * passes does it run git's squash merge, then `git reset` so the combined
  * result is unstaged. A merge that still fails is rolled back over the touched
  * paths.
+ *
+ * **Path comparison (M13-7a).** Through `relativePathKey` in
+ * `protocol/path-guard.ts`, separators compare as `/` and on Windows paths
+ * that differ only in case are the same tree position.
  */
 
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { relativePathKey } from "../protocol/path-guard.ts";
 import { type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { assertRunId } from "./ids.ts";
 import { stateDirFor } from "./runtime.ts";
@@ -264,7 +269,9 @@ function conflictTask(
 
 /** Two paths conflict when one is the other or one is under the other. */
 function pathsConflict(a: string, b: string): boolean {
-  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  const ka = relativePathKey(a);
+  const kb = relativePathKey(b);
+  return ka === kb || ka.startsWith(`${kb}/`) || kb.startsWith(`${ka}/`);
 }
 
 /** Put touched paths back to HEAD after a failed squash merge. */

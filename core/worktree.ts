@@ -58,6 +58,11 @@
  * are not walked. The links are path-valued: a link is checked when it is
  * planned and when it is made, not after. A swap in the main checkout after a
  * mirror was made is outside this check (#447).
+ *
+ * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
+ * checks use `isPathInside` and `relativePathKey` from
+ * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
+ * as one path while Linux and macOS keep their rules.
  */
 
 import { execFile } from "node:child_process";
@@ -71,8 +76,9 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { isPathInside, relativePathKey } from "../protocol/path-guard.ts";
 import { isAncestor } from "./diff.ts";
 import { GitError, type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { branchName } from "./ids.ts";
@@ -622,21 +628,12 @@ async function realPathInRoot(
   } catch (err) {
     throw new LinkPathError(`${where} cannot be resolved: ${messageOf(err)}.`);
   }
-  if (realPath !== realRoot && !realPath.startsWith(`${realRoot}${sep}`)) {
+  if (!isPathInside(realRoot, realPath)) {
     throw new LinkPathError(
       `${where} resolves outside ${realRoot}, to ${realPath}.`,
     );
   }
   return realPath;
-}
-
-/** Separators and harmless `.` parts removed, so `folder_a/` and `folder_a`
- *  are one entry for overlap checks. */
-function canonicalLinkPath(path: string): string {
-  return path
-    .split(/[\\/]+/)
-    .filter((part) => part !== "" && part !== ".")
-    .join("/");
 }
 
 /**
@@ -672,7 +669,7 @@ function checkLinkPath(
   where: string,
   seen: Map<string, string>,
 ): void {
-  const key = canonicalLinkPath(path);
+  const key = relativePathKey(path);
   if (path === "" || isAbsolute(path) || path.split(/[\\/]+/).includes("..")) {
     throw new LinkPathError(
       `${where} must be a relative path inside the checkout; ` +
@@ -741,7 +738,7 @@ async function linkEntries(
           `${messageOf(err)}. Reinstall or remove the link, then try again.`,
       );
     }
-    if (realEntry !== realRoot && !realEntry.startsWith(`${realRoot}${sep}`)) {
+    if (!isPathInside(realRoot, realEntry)) {
       throw new LinkPathError(
         `${where} entry ${JSON.stringify(name)} resolves outside ` +
           `${realRoot}, to ${realEntry}.`,
@@ -848,7 +845,7 @@ async function applyLinkSources(
     const realCheckout = await realpath(checkout);
     for (const plan of plans) {
       const target = resolve(checkout, plan.path);
-      if (target === checkout || !target.startsWith(`${checkout}${sep}`)) {
+      if (target === checkout || !isPathInside(checkout, target)) {
         throw new LinkPathError(
           `${plan.where} must stay inside the checkout; ` +
             `got ${JSON.stringify(plan.path)}.`,
@@ -957,10 +954,7 @@ async function linkParent(
       `${where} cannot resolve its parent ${parent}: ${messageOf(err)}.`,
     );
   }
-  if (
-    realParent !== realCheckout &&
-    !realParent.startsWith(`${realCheckout}${sep}`)
-  ) {
+  if (!isPathInside(realCheckout, realParent)) {
     throw new LinkPathError(
       `${where} would be linked through a parent outside the checkout: ` +
         `${parent}.`,
@@ -1130,10 +1124,7 @@ export async function openWorktrees(
         // so; this says out loud that nothing may leave the checkout, and
         // fails the task rather than the run if it ever does. No input reaches
         // it today — that is the point, not an oversight.
-        if (
-          resolve(inside) !== path &&
-          !resolve(inside).startsWith(path + sep)
-        ) {
+        if (!isPathInside(path, resolve(inside))) {
           throw new Error(
             `refusing to run ${taskId} at ${inside}: it is outside the ` +
               `worktree ${path}. The workspace root must sit inside the ` +

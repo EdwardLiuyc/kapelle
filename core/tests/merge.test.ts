@@ -387,6 +387,31 @@ test("branches whose file and directory paths overlap refuse before merging", as
   assert.equal(await git(root, "status", "--porcelain"), "");
 });
 
+test("case-only branch paths conflict only on Windows (M13-7a)", async (t) => {
+  const root = await repo(t);
+  const report = await runRun(
+    runOf(["a", "b"]),
+    { cwd: root, runId: RUN_ID, bus: createEventBus() },
+    async (task, ctx) => {
+      await writeFile(
+        join(ctx.cwd, task.id === "a" ? "File.txt" : "file.txt"),
+        "work\n",
+      );
+      return { stopReason: "end_turn" };
+    },
+  );
+  assert.equal(report.status, "done");
+
+  if (process.platform === "win32") {
+    await assert.rejects(mergeRun(RUN_ID, root), /touched by both/);
+    assert.equal(await git(root, "status", "--porcelain"), "");
+  } else {
+    await mergeRun(RUN_ID, root);
+    assert.equal(await readFile(join(root, "File.txt"), "utf8"), "work\n");
+    assert.equal(await readFile(join(root, "file.txt"), "utf8"), "work\n");
+  }
+});
+
 test("a dirty file where a task branch needs a directory refuses", async (t) => {
   const root = await repo(t);
   await runRun(

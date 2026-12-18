@@ -1584,3 +1584,17 @@ test("the config and worktree shape checks refuse the same link paths (#274)", a
     );
   }
 });
+
+test("case-only linkPaths overlap follows the system in the worktree check", async (t) => {
+  const root = await repo(t);
+  const linkPaths = ["Vendor", "vendor/cache"];
+
+  if (process.platform === "win32") {
+    await assert.rejects(
+      openWorktrees(root, RUN_ID, { linkPaths }),
+      /overlaps "Vendor"/,
+    );
+  } else {
+    assert.ok((await openWorktrees(root, RUN_ID, { linkPaths })).worktrees);
+  }
+});

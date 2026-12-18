@@ -31,6 +31,10 @@
  * `SECRET_PREFIX`, stripped from every harness), so a name this module does
  * not know may be a secret rather than a typo. A known name with a bad value
  * is still a refusal.
+ *
+ * **Path comparison (M13-7a).** `linkPaths` overlap keys come from
+ * `relativePathKey` in `protocol/path-guard.ts`: separators compare as `/`,
+ * and on Windows case is ignored. Linux and macOS keep today's rules.
  */
 
 import { randomBytes } from "node:crypto";
@@ -47,6 +51,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { relativePathKey } from "../protocol/path-guard.ts";
 import { SECRET_PREFIX } from "../protocol/registry.ts";
 import { envFolder, notOwned, type OwnStat } from "../shared/folders.ts";
 import { DEFAULT_ORCHESTRATOR_TURN_CAP } from "./room/types.ts";
@@ -203,15 +208,6 @@ function checkKnob(key: NumericConfigKey, value: unknown, where: string) {
   }
 }
 
-/** The comparison key for `linkPaths`: separators and harmless `.` parts
- *  removed, so `folder_a/` and `folder_a` are one entry. */
-function canonicalLinkPath(path: string): string {
-  return path
-    .split(/[\\/]+/)
-    .filter((part) => part !== "" && part !== ".")
-    .join("/");
-}
-
 /**
  * `linkPaths`: relative paths inside the checkout the worktree linker may
  * mirror. The shape rules are here so every config reader refuses the same
@@ -253,7 +249,7 @@ function linkPathEntry(
       `${at} must stay inside the checkout; got ${JSON.stringify(entry)}.`,
     );
   }
-  const key = canonicalLinkPath(entry);
+  const key = relativePathKey(entry);
   if (key === "" || key.toLowerCase().split("/").includes(".git")) {
     throw new Error(
       `${at} must not name .git or anything inside it; ` +
