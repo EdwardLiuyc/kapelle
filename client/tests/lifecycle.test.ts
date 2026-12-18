@@ -1194,7 +1194,15 @@ test("stopDaemon on Windows names taskkill for a live daemon that never writes i
 
   await assert.rejects(
     stopDaemon(opts.file, 300, "win32"),
-    /has not written its address; cannot verify it\. Try again; stop it with: taskkill \/PID \d+ \/T \/F$/,
+    /has not written its address; cannot verify it\. Try again, or stop it with: taskkill \/PID \d+ \/T \/F$/,
+  );
+  assert.equal(alive(pid), true, "nothing was signalled");
+  // Elsewhere the same wait ends as before. With no identity the pid is not
+  // known live, so even Linux waits rather than signals.
+  await rm(`${opts.file}.identity`);
+  await assert.rejects(
+    stopDaemon(opts.file, 300, "linux"),
+    /has not written its address; cannot verify it\. Try again\.$/,
   );
   assert.equal(alive(pid), true, "nothing was signalled");
   await readFile(opts.file, "utf8");

@@ -601,16 +601,21 @@ async function targetStillCurrent(
 }
 
 /** The error for a daemon that did not stop; on Windows it names the
- *  command that stops it by force. */
+ *  command that stops it by force. `retry` adds "Try again" before it. */
 function notStopped(
   pid: number,
   why: string,
   platform: NodeJS.Platform,
+  retry = false,
 ): string {
   const line = `the daemon (pid ${pid}) ${why}`;
-  return platform === "win32"
-    ? `${line}; stop it with: taskkill /PID ${pid} /T /F`
-    : line;
+  const force = `stop it with: taskkill /PID ${pid} /T /F`;
+  if (retry) {
+    return platform === "win32"
+      ? `${line}. Try again, or ${force}`
+      : `${line}. Try again.`;
+  }
+  return platform === "win32" ? `${line}; ${force}` : line;
 }
 
 /** Windows' stop: `POST /daemon/stop`. No answer is not a refusal: a daemon
@@ -693,8 +698,9 @@ export async function stopDaemon(
       throw new Error(
         notStopped(
           pid,
-          "has not written its address; cannot verify it. Try again",
+          "has not written its address; cannot verify it",
           platform,
+          true,
         ),
       );
     }

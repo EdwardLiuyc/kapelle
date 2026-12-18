@@ -8,7 +8,7 @@ You do not need to read `daemon.ts` or anything in `core/`. If this document and
 disagree, that is a bug. Please report it.
 
 Contract version: **2.4** (M13-6b, #613). The operator can stop the daemon with
-[`POST /daemon/stop`](#post-daemonstop); a person key gets `403 operator_only`.
+[`POST /daemon/stop`](#post-daemonstop); a person or bridge key gets `403 operator_only`.
 
 Before it, 2.3: M11-9, #483. The daemon names whose key sent each message and each
 question answer, as `person` on its line, and `GET /version` names the caller. See
@@ -387,7 +387,7 @@ request that is not valid HTTP gets `400`.
 | `202` | Accepted. The work goes on after the reply. |
 | `400` | Your request is wrong. The message says what is wrong. |
 | `401` | Token missing, wrong, or cancelled. |
-| `403` | The `Host` is not allowed, the folder is not in an added repository, or a person key called a route only the operator may call (`POST /daemon/stop`). |
+| `403` | The `Host` is not allowed, the folder is not in an added repository, or a person or bridge key called a route only the operator may call (`POST /daemon/stop`). |
 | `404` | No such route, run, room, chat, permission or recipe. |
 | `408` | The request was not fully sent within 30 seconds. Empty body. |
 | `409` | The request is fine, but the thing is not in a state to accept it. |

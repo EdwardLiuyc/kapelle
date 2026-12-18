@@ -142,7 +142,7 @@ export interface VersionReply {
 
 /** `POST /daemon/stop` (M13-6b, since 2.4): `202` with this body, then the
  *  daemon's full shutdown starts. Only the operator key may call it; a person
- *  key gets `403 operator_only`. */
+ *  or bridge key gets `403 operator_only`. */
 export interface DaemonStopReply {
   stopping: true;
 }
