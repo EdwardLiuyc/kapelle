@@ -1,13 +1,17 @@
 /** Direct tests for the disk-reading workspace path guard. */
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join, type PlatformPath, posix, win32 } from "node:path";
 import { test } from "node:test";
 
-import { tempDir, unixOnly, windowsOnly } from "../../integration/helpers.ts";
+import {
+  shortNameOf,
+  tempDir,
+  unixOnly,
+  windowsOnly,
+} from "../../integration/helpers.ts";
 import {
   guardPathOnDisk,
   isPathInside,
@@ -20,19 +24,6 @@ const overlaps = (a: string, b: string, p: PlatformPath): boolean => {
   const kb = relativePathKey(b, p);
   return ka === kb || ka.startsWith(`${kb}/`) || kb.startsWith(`${ka}/`);
 };
-
-/** The 8.3 name of an existing folder, or `undefined` when 8.3 is off. */
-function shortNameOf(path: string): string | undefined {
-  const result = spawnSync(
-    process.env.ComSpec ?? "cmd.exe",
-    ["/d", "/c", `for %I in ("${path}") do @echo %~sI`],
-    { encoding: "utf8", windowsVerbatimArguments: true },
-  );
-  const short = (result.stdout ?? "").trim();
-  return !result.error && result.status === 0 && short && short !== path
-    ? short
-    : undefined;
-}
 
 /** `path.win32` gives the Windows rules on every system (M13 D15). */
 test("containment follows the path module's case, drive and separator rules", () => {

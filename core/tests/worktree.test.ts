@@ -26,7 +26,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { promisify } from "node:util";
-import { isolateStateHome, unixOnly } from "../../integration/helpers.ts";
+import {
+  isolateStateHome,
+  shortNameOf,
+  unixOnly,
+  windowsOnly,
+} from "../../integration/helpers.ts";
 import { readProjectConfig, readProjectLinkPaths } from "../config.ts";
 import { createEventBus } from "../events.ts";
 import {
@@ -42,6 +47,7 @@ import {
   checkoutIdentity,
   LinkPathError,
   moveWorkspace,
+  mutationKey,
   openWorktrees,
   serializeWorktreeMutation,
   validateWorktreeLinks,
@@ -1597,4 +1603,21 @@ test("case-only linkPaths overlap follows the system in the worktree check", asy
   } else {
     assert.ok((await openWorktrees(root, RUN_ID, { linkPaths })).worktrees);
   }
+});
+
+test("an 8.3 spelling of the repository shares its queue and its checkout (M13-7a)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = realpathSync.native(await repo(t));
+  const short = shortNameOf(root);
+  if (short === undefined) {
+    t.diagnostic("8.3 names are off for this folder");
+    return;
+  }
+
+  assert.equal(await mutationKey(short), await mutationKey(root));
+  const { worktrees } = await openWorktrees(short, RUN_ID);
+  assert.ok(worktrees);
+  const path = await worktrees.acquire("short");
+  assert.equal(existsSync(join(path, "README.md")), true);
 });

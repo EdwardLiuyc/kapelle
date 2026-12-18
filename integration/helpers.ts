@@ -100,6 +100,20 @@ export function windowsOnly(
   return platform === "win32" ? false : "Windows only";
 }
 
+/** The 8.3 name of an existing Windows folder, or `undefined` when 8.3 is
+ *  off. */
+export function shortNameOf(path: string): string | undefined {
+  const result = spawnSync(
+    process.env.ComSpec ?? "cmd.exe",
+    ["/d", "/c", `for %I in ("${path}") do @echo %~sI`],
+    { encoding: "utf8", windowsVerbatimArguments: true },
+  );
+  const short = (result.stdout ?? "").trim();
+  return !result.error && result.status === 0 && short && short !== path
+    ? short
+    : undefined;
+}
+
 /** The path is absent: assert a spawn or command left no marker behind. */
 export async function assertAbsent(
   path: string,

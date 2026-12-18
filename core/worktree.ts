@@ -62,7 +62,9 @@
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
  * checks use `isPathInside` and `relativePathKey` from
  * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
- * as one path while Linux and macOS keep their rules.
+ * as one path while Linux and macOS keep their rules. The sync real paths
+ * (the queue key and the workspace prefix) come from `realpathSync.native`
+ * on Windows, because the plain `realpathSync` keeps an 8.3 name as typed.
  */
 
 import { execFile } from "node:child_process";
@@ -86,6 +88,10 @@ import { stateDirFor } from "./runtime.ts";
 
 const run = promisify(execFile);
 const GIT = { exitCodes: [0], maxBuffer: 1024 * 1024 } satisfies GitOptions;
+
+/** Windows' own spelling of a real path; elsewhere today's resolver. */
+const realPathSync =
+  process.platform === "win32" ? realpathSync.native : realpathSync;
 
 /**
  * The one thing still kept **inside** the repository: `<repo>/.kapelle/`, which
@@ -226,7 +232,7 @@ export async function mutationKey(root: string): Promise<string> {
   // `realpath`, because two spellings of one directory — a symlinked `.git`,
   // or macOS's `/var` and `/private/var` — must share one queue (#85).
   try {
-    return realpathSync(key);
+    return realPathSync(key);
   } catch {
     return key;
   }
@@ -1059,7 +1065,7 @@ export async function openWorktrees(
   // task's checkout* — the collision worktrees exist to prevent, with the
   // escaping task's own branch left empty. `process.cwd()` is already real, so
   // this only ever changes an explicit `--cwd`.
-  const prefix = relative(realpathSync(root), realpathSync(cwd));
+  const prefix = relative(realPathSync(root), realPathSync(cwd));
 
   const held = new Map<string, Held>();
   const queueKey = await mutationKey(root);

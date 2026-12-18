@@ -8,13 +8,12 @@
  *
  * **Windows path comparison (M13-7a).** Containment goes through
  * `isPathInside`, which uses the path module's `relative()` and `isAbsolute()`
- * and strips a `\\?\` prefix. On Windows the guard takes real paths from
- * `realpathSync.native`, wrapped for the async guard, so case, drive-letter
- * case and 8.3 names get the disk's spelling. `relativePathKey` makes a
+ * and strips a `\\?\` prefix. The guard's `realpath` from `node:fs/promises`
+ * makes the same system call as `realpathSync.native`, so on Windows case,
+ * drive-letter case and 8.3 names get the disk's spelling. `relativePathKey` makes a
  * relative git path comparable: one separator, and on Windows one case.
  */
 
-import { realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import path, {
   basename,
@@ -89,11 +88,6 @@ export async function guardPathOnDisk(
   return abs;
 }
 
-/** Windows' own spelling; `node:fs/promises` has no `.native`. */
-async function realPathOnDisk(p: string): Promise<string> {
-  return process.platform === "win32" ? realpathSync.native(p) : realpath(p);
-}
-
 /**
  * The real path of `p`, following symlinks as far as the filesystem goes.
  *
@@ -107,7 +101,7 @@ async function realPathOnDisk(p: string): Promise<string> {
  */
 async function realPathOrNearest(p: string): Promise<string> {
   try {
-    return await realPathOnDisk(p);
+    return await realpath(p);
   } catch {
     const parent = dirname(p);
     if (parent === p) return p;
