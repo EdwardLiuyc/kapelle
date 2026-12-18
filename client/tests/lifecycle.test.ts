@@ -1179,6 +1179,27 @@ test("stopDaemon on Windows waits for the pipe, not a reused live pid", async (t
   await assert.rejects(readFile(opts.file), "the record is removed");
 });
 
+test("stopDaemon on Windows names taskkill for a live daemon that never writes its address", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+  const pid = stranger(t);
+  // Live by its pipe, but still booting: no port, so no route to call.
+  await writeFile(opts.file, JSON.stringify({ pid }), { mode: 0o600 });
+  await writeFile(
+    `${opts.file}.identity`,
+    JSON.stringify({ pid, pipe: await testPipe(t, true) }),
+    { mode: 0o600 },
+  );
+
+  await assert.rejects(
+    stopDaemon(opts.file, 300, "win32"),
+    /has not written its address; cannot verify it\. Try again; stop it with: taskkill \/PID \d+ \/T \/F$/,
+  );
+  assert.equal(alive(pid), true, "nothing was signalled");
+  await readFile(opts.file, "utf8");
+});
+
 test("stopDaemon on Windows names taskkill for a daemon with no route, or one that does not stop", async (t) => {
   for (const { status, waitMs, error } of [
     {

@@ -686,8 +686,11 @@ export async function stopDaemon(
     }
     if (Date.now() >= readyBy) {
       throw new Error(
-        `the daemon (pid ${pid}) has not written its address; cannot verify ` +
-          "it. Try again.",
+        notStopped(
+          pid,
+          "has not written its address; cannot verify it. Try again",
+          platform,
+        ),
       );
     }
     await sleep(POLL_MS);
