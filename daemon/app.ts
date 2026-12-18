@@ -23,9 +23,9 @@
  * (`Route` in `daemon/http.ts`). The rows and their handlers live in
  * `daemon/routes/`: `repos.ts`, `loops.ts`, `runs.ts`, `rooms.ts`, `chats.ts`
  * and `harnesses.ts`.
- * Only `GET /version` is here, as it has no state. No two rows match the same
- * request, so their order does not matter. No row matching the method and
- * path is `404 no_route`, a wrong method too.
+ * Only `GET /version` and `POST /daemon/stop` are here, as they have no
+ * state. No two rows match the same request, so their order does not matter.
+ * No row matching the method and path is `404 no_route`, a wrong method too.
  *
  * **Its state sits in small owners**, each with one job: runs
  * (`daemon/run.ts`), child processes (`daemon/children.ts`), the permission
@@ -39,7 +39,9 @@
  * operator token and publishes it; this file checks its digest first, then
  * reads person-key digests from `core/people.ts`, so a cancelled key stops
  * working without a restart. The key that passes names the caller, and every
- * row gets that name as `person` (M11-9); a body never names it.
+ * row gets that name as `person` (M11-9); a body never names it. The local
+ * token is `operator`, a name no person may take (`core/people.ts`), so a row
+ * that only the operator may call checks for it: `POST /daemon/stop` (M13-6b).
  *
  * **A `Host` outside loopback is refused before the token is read** (M2-8,
  * #38), which closes DNS rebinding — an attacker page gaining same-origin
@@ -57,6 +59,7 @@ import {
 import {
   API_VERSION,
   CAPABILITIES,
+  type DaemonStopReply,
   type ErrorReply,
   type VersionReply,
 } from "../client/contract.ts";
@@ -102,6 +105,9 @@ export interface DaemonDeps {
   childrenFile: string;
   /** How long an `ask` decision waits before it is denied (M2-3). */
   permissionTimeoutMs: number;
+  /** The boot's full shutdown, for `POST /daemon/stop` (M13-6b). `stop`
+   *  alone would leave the port open and `daemon.json` on disk. */
+  onStop: () => void;
 }
 
 /** The app. `server` is made, not listening; `restoreRuns`,
@@ -146,6 +152,23 @@ export function createDaemonApp(deps: DaemonDeps) {
           capabilities: [...CAPABILITIES],
           person,
         } satisfies VersionReply),
+    },
+    {
+      // The one stop on Windows, where SIGTERM skips the shutdown (M13 D5).
+      // The reply goes first: the shutdown closes the server.
+      method: "POST",
+      pattern: /^\/daemon\/stop$/,
+      handler: ({ res, person }) => {
+        if (person !== OPERATOR_NAME) {
+          throw refusal(
+            403,
+            "operator_only",
+            "only the operator key can stop the daemon",
+          );
+        }
+        res.once("close", deps.onStop);
+        send(res, 202, { stopping: true } satisfies DaemonStopReply);
+      },
     },
     ...repoRoutes(repos),
     ...loopRoutes(),

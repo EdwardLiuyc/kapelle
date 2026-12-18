@@ -82,6 +82,8 @@ test("createDaemonApp loads cleanly and serves both routes", async (t) => {
     daemonFile: join(state, "daemon.json"),
     childrenFile,
     permissionTimeoutMs: 120_000,
+    // The boot's shutdown; `tests/daemon.test.ts` drives the route.
+    onStop: () => {},
   });
   // Making the app opened nothing; the import checks above prove its own
   // side-effect-free load.

@@ -7,9 +7,12 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.3** (M11-9, #483). The daemon names whose key sent each message
-and each question answer, as `person` on its line, and `GET /version` names the caller.
-See [Who sent it](#who-sent-it).
+Contract version: **2.4** (M13-6b, #613). The operator can stop the daemon with
+[`POST /daemon/stop`](#post-daemonstop); a person key gets `403 operator_only`.
+
+Before it, 2.3: M11-9, #483. The daemon names whose key sent each message and each
+question answer, as `person` on its line, and `GET /version` names the caller. See
+[Who sent it](#who-sent-it).
 
 Before it, 2.2: M11-8, #482. The daemon accepts named person and bridge keys beside the
 local operator token. See [Bridges](#bridges).
@@ -139,6 +142,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | Finding the daemon (`daemon.json`) | |
 | Host check and token | Person and bridge keys are accepted beside the local operator token since 2.2 (M11-8). |
 | `GET /version` | `person` since 2.3 (M11-9). |
+| `POST /daemon/stop` | Since 2.4 (M13-6b). |
 | `POST /repos`, `GET /repos` | |
 | `POST /runs` request body | |
 | `POST /runs` reply (`{id}`) | |
@@ -270,7 +274,9 @@ Authorization: Bearer <token>
 ```
 
 The token is the local operator token from `daemon.json`, or a person key issued with
-`kapelle daemon key add` (M11-8). A missing, wrong or cancelled token gets `401`.
+`kapelle daemon key add` (M11-8). A missing, wrong or cancelled token gets `401`. A
+person key reaches every route but one: [`POST /daemon/stop`](#post-daemonstop) takes
+the operator token only.
 
 **Bodies.** Every reply that has a body is JSON, except the event stream. A request body
 must follow these rules:
@@ -328,6 +334,7 @@ request that is not valid HTTP gets `400`.
 | --- | --- | --- | --- |
 | `host_not_allowed` | `403` | The `Host` is not a loopback name. | Connect to `127.0.0.1`. |
 | `unauthorized` | `401` | Token missing, wrong, or cancelled. | Read `daemon.json` again for the operator token, or check that the person key is current. |
+| `operator_only` | `403` | A person key called a route only the operator token may call: `POST /daemon/stop`. Since 2.4. | Use the operator token from `daemon.json`, on the daemon's machine. |
 | `no_route` | `404` | No route has this method and path. | Fix the client. |
 | `unsupported_media_type` | `415` | The body is not `application/json`. | Set the header. |
 | `body_too_large` | `413` | The body is larger than 4 MiB. | Send less. |
@@ -410,6 +417,7 @@ the `GET` routes take none.
 | Method and path | What it does |
 | --- | --- |
 | `GET /version` | The contract version and the capabilities. |
+| `POST /daemon/stop` | Stop the daemon cleanly. The operator token only. |
 | `POST /repos` | Add a repository. |
 | `GET /repos` | List the added repositories. |
 | `GET /folders?path=…` | List the folders in one folder on the daemon's machine. |
@@ -470,7 +478,7 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 3 },
+  "apiVersion": { "major": 2, "minor": 4 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"],
   "person": "operator"
 }
@@ -482,6 +490,26 @@ with the answer.
 `person` is whose key the request carried: `operator` for the local operator token, or
 the person a key from `kapelle daemon key add` names. Since 2.3. A client compares it
 with a line's `person` to tell its own messages: see [Who sent it](#who-sent-it).
+
+### `POST /daemon/stop`
+
+Since 2.4 (M13-6b). Stops the daemon with its full shutdown: the port closes, every run
+is cancelled, every room and chat is paused, and `daemon.json` is removed. The daemon
+then exits 0. It is the same shutdown as SIGTERM on Linux and macOS. On Windows, SIGTERM
+ends the daemon at once and skips it, so `kapelle daemon stop` uses this route there.
+
+Only the local operator token may call it. A person or bridge key gets `403`
+`operator_only`, and the daemon keeps running. No body.
+
+**Reply `202`:**
+
+```json
+{ "stopping": true }
+```
+
+The shutdown starts after the reply is sent. The reply does not mean the daemon is gone:
+wait until the port refuses a connection, or until the daemon's pid ends. A second call
+that still reaches the daemon while it stops gets `202` again. A daemon before 2.4 answers `404` `no_route`.
 
 ### Repositories
 

@@ -49,7 +49,7 @@ export type { AgentEvent, Diff, PermissionReason, ToolCallStatus, ToolKind };
  * (M5-2 changed one). Which rows are stable is the table in
  * `docs/CLIENT-API.md`.
  */
-export const API_VERSION = { major: 2, minor: 3 } as const;
+export const API_VERSION = { major: 2, minor: 4 } as const;
 
 /**
  * What this daemon can do (B4). Names are only ever added, never removed or
@@ -140,6 +140,13 @@ export interface VersionReply {
   person?: string;
 }
 
+/** `POST /daemon/stop` (M13-6b, since 2.4): `202` with this body, then the
+ *  daemon's full shutdown starts. Only the operator key may call it; a person
+ *  key gets `403 operator_only`. */
+export interface DaemonStopReply {
+  stopping: true;
+}
+
 /**
  * What went wrong, one code per situation a client acts on differently (C7,
  * M5-3) — not one per status: `queue_full` means send again later, while
@@ -192,6 +199,7 @@ export type ErrorCode =
   | "no_diff"
   | "no_recipe"
   | "install_running"
+  | "operator_only"
   | "internal";
 
 /** Every refusal, on every route. `code` is `string`, not `ErrorCode`: a

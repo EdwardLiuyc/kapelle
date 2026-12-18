@@ -567,8 +567,12 @@ test("the previous log is kept beside the new one", async (t) => {
   );
   assert.equal(typeof (await stopDaemon(opts.file, 10_000)), "number");
   // Read after the stop: shutdown's own line belongs to the first log too.
+  // Windows stops through the route (M13-6b), so this proves its stop clean.
   const first = await readFile(opts.log, "utf8");
-  assert.match(first, /SIGTERM: cancelling .* then exiting/);
+  assert.match(
+    first,
+    /(SIGTERM|POST \/daemon\/stop): cancelling .* then exiting/,
+  );
 
   await ensureDaemon(opts);
   await until(
@@ -636,7 +640,8 @@ test("stopDaemon stops a pid whose identity pipe answers", async (t) => {
     { mode: 0o600 },
   );
 
-  assert.equal(await stopDaemon(opts.file, 5_000), pid);
+  // The SIGTERM path on every system: the Windows route has its own tests.
+  assert.equal(await stopDaemon(opts.file, 5_000, "linux"), pid);
   assert.equal(alive(pid), false);
   await assert.rejects(readFile(opts.file), "the record is gone");
 });
@@ -994,7 +999,8 @@ setTimeout(() => {
     "the fake daemon did not write its pid",
   );
 
-  assert.equal(await stopDaemon(opts.file, 5_000), child.pid);
+  // The SIGTERM path on every system: the Windows route has its own tests.
+  assert.equal(await stopDaemon(opts.file, 5_000, "linux"), child.pid);
   assert.equal(alive(child.pid), false);
   await assert.rejects(readFile(opts.file), "the record is gone");
 });
@@ -1100,8 +1106,77 @@ server.listen(0, "127.0.0.1", () => {
     "the fake daemon did not write its record",
   );
 
-  assert.equal(await stopDaemon(opts.file, 5_000), child.pid);
+  // The SIGTERM path on every system: the Windows route has its own tests.
+  assert.equal(await stopDaemon(opts.file, 5_000, "linux"), child.pid);
 
   assert.equal(alive(child.pid), false);
   await assert.rejects(readFile(opts.file), "the left record is removed");
+});
+
+test("stopDaemon on Windows asks POST /daemon/stop, and the daemon runs its full shutdown", async (t) => {
+  const d = await dirs(t);
+  const opts = options(d);
+  await ensureDaemon(opts);
+  const record = await readRecord(opts.file);
+
+  assert.equal(await stopDaemon(opts.file, 10_000, "win32"), record.pid);
+
+  assert.equal(alive(record.pid), false);
+  await assert.rejects(readFile(opts.file), "the record is gone");
+  assert.match(
+    await readFile(opts.log, "utf8"),
+    /POST \/daemon\/stop: cancelling .* then exiting/,
+  );
+});
+
+test("stopDaemon on Windows names taskkill for a daemon with no route, or one that does not stop", async (t) => {
+  for (const { status, waitMs, error } of [
+    {
+      status: 404,
+      waitMs: 2_000,
+      error:
+        /has no POST \/daemon\/stop: it is older than 2\.4; stop it with: taskkill \/PID \d+ \/T \/F$/,
+    },
+    {
+      status: 202,
+      waitMs: 250,
+      error:
+        /did not stop within 1 s; stop it with: taskkill \/PID \d+ \/T \/F$/,
+    },
+  ]) {
+    const d = await dirs(t);
+    const opts = options(d);
+    await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
+    const pid = stranger(t);
+    const server = createHttpServer((req, res) => {
+      res.writeHead(req.method === "POST" ? status : 200, {
+        "content-type": "application/json",
+      });
+      res.end(
+        req.method === "POST"
+          ? JSON.stringify(
+              status === 404
+                ? { error: { code: "no_route", message: "no route" } }
+                : { stopping: true },
+            )
+          : JSON.stringify({ apiVersion: { major: 2, minor: 3 } }),
+      );
+    });
+    await new Promise<void>((ok, fail) => {
+      server.once("error", fail);
+      server.listen(0, "127.0.0.1", ok);
+    });
+    t.after(() => server.close());
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    await writeFile(
+      opts.file,
+      JSON.stringify({ pid, port: address.port, token: "old" }),
+      { mode: 0o600 },
+    );
+
+    await assert.rejects(stopDaemon(opts.file, waitMs, "win32"), error);
+    assert.equal(alive(pid), true, `a ${status} reply signalled the pid`);
+    await readFile(opts.file, "utf8");
+  }
 });

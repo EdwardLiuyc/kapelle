@@ -19,6 +19,7 @@ import {
   stopProcess,
   tempDir,
   unixOnly,
+  windowsOnly,
 } from "../../integration/helpers.ts";
 import { AcpAgent, SpawnError } from "../../protocol/agent.ts";
 import { resolveLaunch, type System } from "../../protocol/launch.ts";
@@ -600,7 +601,7 @@ test("an agent with no measured build gets no install (M9-3b)", () => {
 });
 
 test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versions (M13-3)", {
-  skip: process.platform !== "win32" && "Windows only",
+  skip: windowsOnly(),
   timeout: 120_000,
 }, async (t) => {
   const root = await tempDir(t);
@@ -695,7 +696,7 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
 });
 
 test("Windows: stop kills a launcher-started harness and its child after the 5 s grace (M13-5)", {
-  skip: process.platform !== "win32" && "Windows only",
+  skip: windowsOnly(),
   timeout: 120_000,
 }, async (t) => {
   const root = await tempDir(t);

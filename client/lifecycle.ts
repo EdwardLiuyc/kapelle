@@ -47,6 +47,14 @@
  * `daemon.json` and exits. This waits for the pid to go, then removes a record
  * the daemon did not remove itself — only while it still names that pid, so a
  * daemon that took over in the meantime keeps its file.
+ *
+ * **On Windows a stop is `POST /daemon/stop` and a wait** (M13-6b, D5).
+ * SIGTERM there ends a process at once and skips that shutdown, so this asks
+ * the daemon with the operator token from `daemon.json`, and the route runs
+ * the same `shutdown`. It then waits until the daemon's pipe is gone, which a
+ * reused pid cannot fake. A daemon that does not stop in time, or one older
+ * than 2.4 with no such route, gets the error Linux shows plus the
+ * `taskkill /PID <pid> /T /F` command.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -70,7 +78,7 @@ import {
   pipeAnswers,
   processIdentity,
 } from "../shared/process.ts";
-import type { VersionReply } from "./contract.ts";
+import type { DaemonStopReply, VersionReply } from "./contract.ts";
 import {
   call,
   type DaemonAddress,
@@ -591,6 +599,38 @@ async function targetStillCurrent(
   );
 }
 
+/** The error for a daemon that did not stop; on Windows it names the
+ *  command that stops it by force. */
+function notStopped(
+  pid: number,
+  why: string,
+  platform: NodeJS.Platform,
+): string {
+  const line = `the daemon (pid ${pid}) ${why}`;
+  return platform === "win32"
+    ? `${line}; stop it with: taskkill /PID ${pid} /T /F`
+    : line;
+}
+
+/** Windows' stop: `POST /daemon/stop`. No answer is not a refusal: a daemon
+ *  already shutting down has closed its port, and the wait after this tells. */
+async function askToStop(pid: number, d: DaemonAddress): Promise<void> {
+  const reply = await call<DaemonStopReply>(d, "/daemon/stop", {
+    method: "POST",
+    signal: AbortSignal.timeout(PROBE_MS),
+  }).catch(() => undefined);
+  if (reply === undefined || reply.ok) return;
+  throw new Error(
+    notStopped(
+      pid,
+      reply.status === 404
+        ? "has no POST /daemon/stop: it is older than 2.4"
+        : `refused POST /daemon/stop: ${reply.error.message}`,
+      "win32",
+    ),
+  );
+}
+
 /**
  * Stop the daemon named in `file`, and wait for its pid to go.
  *
@@ -602,11 +642,12 @@ async function targetStillCurrent(
  * A live pid is not enough to signal. When the identity says it is a reused
  * pid, or a complete record does not verify as a daemon at its address, the
  * record is cleared instead. A record with only a pid is waited on until it
- * publishes an address.
+ * publishes an address; on Windows a live one is too, as the stop needs it.
  */
 export async function stopDaemon(
   file: string,
   waitMs = STOP_WAIT_MS,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<number | undefined> {
   let target: (RecordLike & { pid: number }) | undefined;
   const readyBy = Date.now() + Math.min(waitMs, START_WAIT_MS);
@@ -626,7 +667,7 @@ export async function stopDaemon(
       await removeRecordIfUnchanged(file, record);
       return undefined;
     }
-    if (owner === "live") {
+    if (owner === "live" && (platform !== "win32" || record.address)) {
       target = { pid, address: record.address };
       break;
     }
@@ -659,20 +700,31 @@ export async function stopDaemon(
   if (identity?.pid === pid && (await identityLive(identity)) !== true) {
     return undefined;
   }
-  try {
-    process.kill(pid, "SIGTERM");
-  } catch (err) {
-    // Already gone: the record is all that is left, and it goes below.
-    if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
-    await removeRecordIfUnchanged(file, target);
-    return undefined;
+  if (platform === "win32" && target.address) {
+    await askToStop(pid, target.address);
+  } else {
+    try {
+      process.kill(pid, "SIGTERM");
+    } catch (err) {
+      // Already gone: the record is all that is left, and it goes below.
+      if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
+      await removeRecordIfUnchanged(file, target);
+      return undefined;
+    }
   }
 
+  // A pipe goes when its daemon ends, so on Windows it decides; elsewhere,
+  // and for a record with no pipe, the pid does.
+  const pipe = identity?.pid === pid ? identity.pipe : undefined;
   const until = Date.now() + waitMs;
-  while (alive(pid)) {
+  while (alive(pid) && (pipe === undefined || (await pipeAnswers(pipe)))) {
     if (Date.now() >= until) {
       throw new Error(
-        `the daemon (pid ${pid}) did not stop within ${Math.ceil(waitMs / 1000)} s`,
+        notStopped(
+          pid,
+          `did not stop within ${Math.ceil(waitMs / 1000)} s`,
+          platform,
+        ),
       );
     }
     await sleep(POLL_MS);
