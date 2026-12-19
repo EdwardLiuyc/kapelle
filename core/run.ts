@@ -62,6 +62,7 @@ import type { RunWriter } from "./sweep.ts";
 import { createWatchdog, sweepIntervalMs, type Watchdog } from "./watchdog.ts";
 import {
   changedPaths,
+  type LinkSymlink,
   openWorktrees,
   stateDirRoot,
   type WorktreeSetup,
@@ -329,6 +330,9 @@ export interface RunOptions {
    *  from the repository config, and a direct caller without one gets no
    *  links. */
   linkPaths?: readonly string[];
+  /** Test seam: forwarded to `openWorktrees` so a run test can force a
+   *  Windows file-link refusal. */
+  onLinkSymlink?: LinkSymlink;
   /** Names the run's worktrees and branches. Minted here when absent, but a
    *  caller that has to print the id — `cli.ts` does — mints it itself: a run
    *  file may never supply one, or a re-run would rebuild branch names that
@@ -519,6 +523,9 @@ export async function runRun(
   try {
     setup = await openWorktrees(options.cwd, runId, {
       linkPaths: options.linkPaths ?? [],
+      ...(options.onLinkSymlink && {
+        onLinkSymlink: options.onLinkSymlink,
+      }),
     });
   } catch (err) {
     // A terminal record with the reason, and a log that ends, so a run the
@@ -848,6 +855,9 @@ async function runOne(
   try {
     if (worktrees) {
       cwd = await worktrees.acquire(task.id, task.worktree);
+      for (const notice of worktrees.takeLinkNotices(task.id)) {
+        onNotice(notice);
+      }
       branchMeta = worktrees.info(task.id);
       if (branchMeta) {
         options.bus.emit({

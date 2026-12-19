@@ -49,15 +49,23 @@
  * **A project's `linkPaths` are mirrored into each new checkout** (#274). A
  * listed directory becomes a real directory with one symlink per top-level
  * entry, so a directory-only ignore rule such as `folder_a/` matches without
- * editing `.gitignore`; a listed file becomes one symlink. The last step of
- * each path is the proof that Git does not see the link: a visible link is
- * removed and refused. The paths are planned again for every checkout,
- * because a room can live for days and a folder installed later must reach
- * the next participant. A top-level symlink entry out of the main checkout, or
- * a dangling one, is refused at both points (#311). Entries below that level
- * are not walked. The links are path-valued: a link is checked when it is
- * planned and when it is made, not after. A swap in the main checkout after a
- * mirror was made is outside this check (#447).
+ * editing `.gitignore`; a listed file becomes one symlink, or on Windows a
+ * copy when a symlink is refused. The last step of each path is the proof that
+ * Git does not see the link: a visible link is removed and refused. The paths
+ * are planned again for every checkout, because a room can live for days and
+ * a folder installed later must reach the next participant. A top-level
+ * symlink entry out of the main checkout, or a dangling one, is refused at
+ * both points (#311). Entries below that level are not walked. The links are
+ * path-valued: a link is checked when it is planned and when it is made, not
+ * after. A swap in the main checkout after a mirror was made is outside this
+ * check (#447).
+ *
+ * **Windows file links (M13-8, D12).** A normal Windows user cannot make a file
+ * symlink. If a file symlink is refused with `EPERM` or `EACCES`, `makeLink`
+ * copies the file with `COPYFILE_EXCL` instead and returns one notice naming
+ * Developer Mode. `applyLinkSources` returns one notice per copy, and
+ * `Worktrees` keeps them per task until `takeLinkNotices(taskId)` drains them.
+ * Folders keep their junction. A rolled-back checkout leaves no notice.
  *
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
  * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
@@ -81,6 +89,8 @@
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, type Stats } from "node:fs";
 import {
+  constants,
+  copyFile,
   lstat,
   mkdir,
   readdir,
@@ -548,6 +558,8 @@ interface Held {
    *  branch's own reflog. Absent for a switch to a branch this run did not
    *  create, and for an ordinary acquired task. */
   renamed?: true;
+  /** Copy-fallback notices from `acquire`, drained by `takeLinkNotices`. */
+  linkNotices?: string[];
 }
 
 export interface Worktrees {
@@ -566,6 +578,9 @@ export interface Worktrees {
   info(
     taskId: string,
   ): { branch: string; baseSha: string; baseRef?: string } | undefined;
+  /** The copy-fallback notices made for `taskId`'s checkout, drained by this
+   *  call. Empty for an unknown task or one with no copies. */
+  takeLinkNotices(taskId: string): string[];
   /** Follows a checkout the harness changed in place: a renamed branch, or a
    *  rebase that moved the commit its work starts from (`checkoutIdentity`).
    *  `release` and `info` read this record, so a room releases the branch the
@@ -588,6 +603,13 @@ export interface Worktrees {
   ): void;
 }
 
+/** Replaces `symlink` in one link call; a test seam for the Windows fallback. */
+export type LinkSymlink = (
+  source: string,
+  target: string,
+  type?: "file" | "junction",
+) => void | Promise<void>;
+
 export interface WorktreeSetupOptions {
   /**
    * Test seam: awaited once per worktree-admin git command, inside the
@@ -609,6 +631,9 @@ export interface WorktreeSetupOptions {
   /** Test seam: awaited between the plan and the mirror, so a test can plant
    *  an entry the preflight could not see (#311). */
   onLinkPlan?: () => void | Promise<void>;
+  /** Test seam: replaces the `symlink` call, so a test can force Windows'
+   *  `EPERM` or `EACCES` on every system. */
+  onLinkSymlink?: LinkSymlink;
 }
 
 export interface WorktreeSetup {
@@ -832,30 +857,56 @@ export async function validateWorktreeLinks(
   await planLinkSources(root, paths);
 }
 
-/** The link type Windows needs; ignored on POSIX, where symlinks need none. */
-async function linkType(
-  source: string,
-): Promise<"file" | "junction" | undefined> {
-  if (process.platform !== "win32") return undefined;
+/** The link type Windows needs, and whether the source is a folder so a
+ *  refused file link can fall back to a copy while a folder cannot. */
+async function linkType(source: string): Promise<{
+  directory: boolean;
+  type: "file" | "junction" | undefined;
+}> {
+  let directory = false;
   try {
-    return (await stat(source)).isDirectory() ? "junction" : "file";
+    const sourceStat = await stat(source);
+    directory = sourceStat.isDirectory();
   } catch {
-    return "file";
+    // A racy disappearance is left to the symlink call to report.
   }
+  if (process.platform !== "win32") return { directory, type: undefined };
+  return { directory, type: directory ? "junction" : "file" };
 }
 
 async function makeLink(
   source: string,
   target: string,
+  relativePath: string,
   where: string,
-): Promise<void> {
+  onLinkSymlink?: LinkSymlink,
+): Promise<string | undefined> {
+  const { directory, type } = await linkType(source);
+  const link = onLinkSymlink ?? ((from, to, kind) => symlink(from, to, kind));
   try {
-    await symlink(source, target, await linkType(source));
+    await link(source, target, type);
   } catch (err) {
-    throw new LinkPathError(
-      `${where} cannot be linked at ${target}: ${messageOf(err)}.`,
+    const code = (err as NodeJS.ErrnoException).code;
+    if (directory || (code !== "EPERM" && code !== "EACCES")) {
+      throw new LinkPathError(
+        `${where} cannot be linked at ${target}: ${messageOf(err)}.`,
+      );
+    }
+    try {
+      await copyFile(source, target, constants.COPYFILE_EXCL);
+    } catch (copyErr) {
+      throw new LinkPathError(
+        `${where} cannot be linked at ${target}, and the copy failed: ` +
+          `${messageOf(copyErr)}.`,
+      );
+    }
+    return (
+      `Windows refused a file link, so kapelle copied ${relativePath} into ` +
+      "this worktree.\nTurn on Developer Mode (Settings → System → For " +
+      "developers) to get links next time."
     );
   }
+  return undefined;
 }
 
 /**
@@ -863,13 +914,16 @@ async function makeLink(
  * path is the point of the whole design: `git status` must show nothing for
  * it, or the link would later read as a task's work and could be committed.
  * Any link made before a refusal is removed again, so the caller's normal
- * rollback sees an untouched checkout.
+ * rollback sees an untouched checkout. Returns one notice for each file
+ * copied through the Windows fallback.
  */
 async function applyLinkSources(
   checkout: string,
   plans: readonly LinkSource[],
-): Promise<void> {
+  onLinkSymlink?: LinkSymlink,
+): Promise<string[]> {
   const created: string[] = [];
+  const notices: string[] = [];
   try {
     const realCheckout = await realpath(checkout);
     for (const plan of plans) {
@@ -912,19 +966,29 @@ async function applyLinkSources(
         }
         created.push(target);
         for (const name of names) {
-          await makeLink(
+          const notice = await makeLink(
             join(plan.source, name),
             join(target, name),
+            join(targetPath, name),
             plan.where,
+            onLinkSymlink,
           );
+          if (notice) notices.push(notice);
         }
       } else {
         // The file itself can be replaced after the plan. Resolve it again
         // immediately before making the link, so a late symlink cannot walk
         // the new checkout outside.
         await realPathInRoot(plan.source, plan.realRoot, plan.where);
-        await makeLink(plan.source, target, plan.where);
+        const notice = await makeLink(
+          plan.source,
+          target,
+          targetPath,
+          plan.where,
+          onLinkSymlink,
+        );
         created.push(target);
+        if (notice) notices.push(notice);
       }
 
       const dirty = await git(
@@ -953,6 +1017,7 @@ async function applyLinkSources(
     }
     throw err;
   }
+  return notices;
 }
 
 /** The target's parent must exist, be a real directory, and resolve inside
@@ -1173,7 +1238,13 @@ export async function openWorktrees(
         }
         const plans = await planLinkSources(root, linkPaths);
         await options.onLinkPlan?.();
-        await applyLinkSources(path, plans);
+        const notices = await applyLinkSources(
+          path,
+          plans,
+          options.onLinkSymlink,
+        );
+        const task = held.get(taskId);
+        if (task && notices.length) task.linkNotices = notices;
         return inside;
       },
 
@@ -1189,6 +1260,14 @@ export async function openWorktrees(
             ...(task.baseRef && { baseRef: task.baseRef }),
           }
         );
+      },
+
+      takeLinkNotices(taskId) {
+        const task = held.get(taskId);
+        if (!task?.linkNotices) return [];
+        const notices = task.linkNotices;
+        task.linkNotices = undefined;
+        return notices;
       },
 
       update(taskId, changes) {

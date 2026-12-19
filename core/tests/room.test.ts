@@ -2631,6 +2631,42 @@ test("a participant's checkout gets the project's configured links (#274)", asyn
   );
 });
 
+test("a participant keeps a link copy notice (#620)", async (t) => {
+  const repo = await gitRepo(t, { ignore: "vendor.txt\n" });
+  await writeFile(join(repo, "vendor.txt"), "vendor\n");
+  const roomId = newRoomId();
+  const room = await openRoom({
+    roomId,
+    cwd: repo,
+    agents: [mock("alice")],
+    setup: await openWorktrees(repo, roomId, {
+      linkPaths: ["vendor.txt"],
+      onLinkSymlink: async (source, target, type) => {
+        if (source.endsWith("vendor.txt")) {
+          throw Object.assign(new Error("EPERM: refused"), { code: "EPERM" });
+        }
+        await symlink(source, target, type);
+      },
+    }),
+    bus: createEventBus(),
+    permissions: queue,
+  });
+  t.after(() => room.dismiss());
+
+  const alice = room.participants[0] as Participant;
+  assert.equal(
+    await readFile(join(alice.worktree, "vendor.txt"), "utf8"),
+    "vendor\n",
+  );
+  const notice =
+    "Windows refused a file link, so kapelle copied vendor.txt into this worktree.\n" +
+    "Turn on Developer Mode (Settings → System → For developers) to get links next time.";
+  assert.ok(
+    alice.notices.some((n) => n.text === notice),
+    JSON.stringify(alice.notices),
+  );
+});
+
 test("an entry planted after the room opened refuses the next member (#311)", {
   skip: unixOnly("a symlink"),
 }, async (t) => {

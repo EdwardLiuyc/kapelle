@@ -21,7 +21,11 @@ import { newRunId } from "../../core/ids.ts";
 import type { createPermissionQueue } from "../../core/permissions.ts";
 import { runRun } from "../../core/run.ts";
 import { type Run, validateRun } from "../../core/runfile.ts";
-import { LinkPathError, validateWorktreeLinks } from "../../core/worktree.ts";
+import {
+  LinkPathError,
+  type LinkSymlink,
+  validateWorktreeLinks,
+} from "../../core/worktree.ts";
 import { AGENTS } from "../../protocol/registry.ts";
 import type { createChildren } from "../children.ts";
 import {
@@ -49,6 +53,9 @@ interface RunRouteDeps {
   permissions: ReturnType<typeof createPermissionQueue>;
   /** True once a shutdown has begun: no new run may start. */
   stopping: () => boolean;
+  /** Test seam: forwarded to `runRun` so an app test can force the link
+   *  fallback. */
+  onLinkSymlink?: LinkSymlink;
 }
 
 export function runRoutes({
@@ -57,6 +64,7 @@ export function runRoutes({
   children,
   permissions,
   stopping,
+  onLinkSymlink,
 }: RunRouteDeps): Route[] {
   const idempotency = createIdempotencyKeys();
 
@@ -155,6 +163,7 @@ export function runRoutes({
     const done = runRun(run, {
       cwd,
       linkPaths,
+      ...(onLinkSymlink && { onLinkSymlink }),
       runId: id,
       bus,
       signal: canceller.signal,
@@ -165,6 +174,8 @@ export function runRoutes({
       },
       onNotice: (taskId, text, kind) => {
         state.notices.push(kind ? { taskId, text, kind } : { taskId, text });
+        // D12: the daemon has no terminal, so its log carries the notice too.
+        console.error(text);
       },
       // Before `_client_run_finished` is appended (M5-5), so a client that
       // reads it and then asks `GET /runs/:id` sees this status, and the same
