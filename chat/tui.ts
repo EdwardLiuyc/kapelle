@@ -112,6 +112,7 @@ import {
   roomSet,
 } from "../client/roomset.ts";
 import { parseChatLine, parseLine } from "../client/submit.ts";
+import { DEFAULT_LOGO, type Logo, saveLogo } from "../client/tui.ts";
 import {
   address,
   bold,
@@ -407,6 +408,7 @@ function chatTui(
   chats: ChatDto[],
   selected?: string,
   setup = true,
+  logo: Logo = DEFAULT_LOGO,
 ): Promise<number> {
   /** The screen's end, set where the screen's own end lives. */
   let quit = (_why: End) => {};
@@ -684,6 +686,17 @@ function chatTui(
   const say = (text: string) => {
     flash = text;
   };
+  /** `/logo` (#652): draw it now, then save it in `tui.json`. A failed save
+   *  keeps it for this run and says why. */
+  const setLogo = async (next: Logo) => {
+    logo = next;
+    say(`logo: ${next}`);
+    setStatus();
+    await saveLogo(next).catch((err: Error) => {
+      say(`! logo ${next} not saved: ${err.message}`);
+      setStatus();
+    });
+  };
   /** The participants that waited at the bell's last look (M4-4). */
   let waited = new Set<string>();
   let ringing = false;
@@ -847,6 +860,7 @@ function chatTui(
     toggle: () => toggle(),
     open: (next) => open(next),
     height: sidebarRows,
+    logo: () => logo,
     changes: () =>
       changeEntry?.key === openChangeKey() ? changeEntry.diff : undefined,
     openFile: (f) => {
@@ -1472,6 +1486,11 @@ function chatTui(
       if (c.verb === "setup") {
         editor.addToHistory(text);
         return c.done ? box.setupDone() : box.showSetup();
+      }
+      if (c.verb === "logo") {
+        editor.addToHistory(text);
+        if (c.name) return setLogo(c.name);
+        return box.pickLogo(logo, (next) => void setLogo(next));
       }
       // Typed again to show the shell: ↑ brings it back (ctrl+p steps rows).
       if (c.verb === "term") {

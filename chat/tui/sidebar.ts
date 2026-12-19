@@ -23,6 +23,13 @@
  * `‖` > `◌` > `●` > `◐` > `○` (decided 2026-10-11). The strip shows the
  * open room's mark, or the open chat's own mark. Which rows there are is
  * `chat/view.ts`; this file draws them, draws the files, and reads a click.
+ *
+ * **The logo is on top** (#652), above the first title, with an empty row
+ * under it. `/logo` picks its style (`chat/tui/logo.ts`), and `tui.json`
+ * keeps it (`client/tui.ts`). Its rows join the two-row sum above, and it
+ * gives way first: when the sum with the logo would reach 2/3 of the
+ * height, the logo hides, and the agents keep their two rows while they
+ * still fit. A hidden sidebar hides it too, and no other place shows it.
  */
 
 import { basename } from "node:path";
@@ -41,8 +48,10 @@ import {
   roster,
 } from "../../client/room.ts";
 import { type Followed, isChat } from "../../client/roomset.ts";
+import type { Logo } from "../../client/tui.ts";
 import { bold, cyan, dim, fg, magenta, plain, yellow } from "../common.ts";
 import { clock, colourOf, rows, same, type View } from "../view.ts";
+import { logoLines } from "./logo.ts";
 
 /** The sidebar's width, in columns. */
 const SIDEBAR_WIDTH = 32;
@@ -177,6 +186,7 @@ function sidebarParts({
   // Fixed, so a test's rows do not hang on the terminal it runs in (#332).
   height = () => 24,
   now = Date.now,
+  logo = () => undefined,
 }: {
   rooms: ReadonlyMap<string, Followed>;
   view: () => View;
@@ -186,6 +196,8 @@ function sidebarParts({
   openFile?: (f: FileChange) => void;
   height?: () => number;
   now?: () => number;
+  /** The logo to draw on top, if any (#652). */
+  logo?: () => Logo | undefined;
 }) {
   /** A participant's rows. With `two`, the mark, name and timer, then the
    *  harness and role, dim, under the name; without, one row with the
@@ -270,19 +282,28 @@ function sidebarParts({
       return r !== undefined && isChat(r);
     };
     const chats = all.findIndex(chatRow);
-    // Hide an empty section. The first one carries `«`.
-    const lines = all.length
-      ? [titled(chats === 0 ? "chats" : "rooms", " «")]
-      : [];
-    // An agent can take two rows, so a click finds its view here by row.
-    const opens: (View | undefined)[] = lines.length ? [undefined] : [];
     // Two rows per agent only while the titles, the gap before the chats
     // and the rows stay under 2/3 of the height; the rest is the changed
     // files' (#332).
     const agents = all.filter((row) => row.participantId).length;
     const titles = all.length === 0 ? 0 : chats > 0 ? 2 : 1;
     const gap = chats > 0 ? 1 : 0;
-    const two = 3 * (titles + gap + all.length + agents) < 2 * height();
+    const fits = (more: number) =>
+      3 * (more + titles + gap + all.length + agents) < 2 * height();
+    const two = fits(0);
+    // The logo and its empty row join that sum, and give way first (#652).
+    const shape = logo();
+    const art = shape ? logoLines(shape) : [];
+    const lines =
+      art.length && fits(art.length + 1) ? [...art, ""].map(fit) : [];
+    // An agent can take two rows, so a click finds its view here by row.
+    const opens: (View | undefined)[] = lines.map(() => undefined);
+    const top = lines.length;
+    // Hide an empty section. The first one carries `«`.
+    if (all.length) {
+      lines.push(titled(chats === 0 ? "chats" : "rooms", " «"));
+      opens.push(undefined);
+    }
     for (const [i, row] of all.entries()) {
       const r = rooms.get(row.roomId);
       if (!r) continue;
@@ -347,7 +368,7 @@ function sidebarParts({
         last = lines.length - 1;
       }
     }
-    return { lines, opens, heading, last, files };
+    return { lines, opens, top, heading, last, files };
   };
 
   const sidebar: Component = {
@@ -364,11 +385,11 @@ function sidebarParts({
     },
     handleMouse(e) {
       if (e.type !== "click" || e.button !== "left") return undefined;
-      if (e.y === 0) {
+      const { opens, top, heading, last, files } = draw(SIDEBAR_WIDTH - 2);
+      if (e.y === top) {
         if (e.x >= e.width - 4) toggle();
         return { handled: true };
       }
-      const { opens, heading, last, files } = draw(SIDEBAR_WIDTH - 2);
       if (e.y > heading && heading >= 0 && e.y <= last) {
         const f = files[e.y - heading - 1];
         if (f) openFile(f);

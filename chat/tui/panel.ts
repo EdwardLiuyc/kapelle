@@ -3,7 +3,7 @@
  *
  * The box at the centre of the timeline (M4-5) and what it shows: the
  * ctrl+o menu, a pick list, a text box, the help, the setup list (M9-3),
- * and the forms for a new room, an added agent, a loop (M9-5d) and the
+ * the logo list with its preview (#652), and the forms for a new room, an added agent, a loop (M9-5d) and the
  * project config (M10-5).
  * It owns the open pop-up. Esc goes back one level, and a first-level menu
  * closes it. A command it sends goes through the
@@ -89,8 +89,10 @@ import {
   readHarnesses,
   setupLines,
 } from "../../client/setup.ts";
+import { isLogo, LOGOS, type Logo } from "../../client/tui.ts";
 import { bold, cyan, dim, inverse, NO_DAEMON, yellow } from "../common.ts";
 import { rows, same, type View } from "../view.ts";
+import { logoLines } from "./logo.ts";
 import type { Queue } from "./question.ts";
 import { SIDEBAR_WIDTH } from "./sidebar.ts";
 import { EDITOR_THEME } from "./theme.ts";
@@ -374,7 +376,7 @@ function panelParts({
     current: string | undefined,
     then: (value: string) => void,
     back: () => void,
-  ): Component => {
+  ): Component & { selected: () => string | undefined } => {
     const filter = textBox("");
     const listOf = (shown: SelectItem[]) => {
       const l = new SelectList(
@@ -444,6 +446,7 @@ function panelParts({
         filter.invalidate();
         list.invalidate();
       },
+      selected: () => list.getSelectedItem()?.value,
     };
   };
   /** A pick list in the pop-up. `back` is where Esc goes: the parent menu
@@ -550,6 +553,35 @@ function panelParts({
       (v) => void run({ verb: "patch", id, name, change: { thoughtLevel: v } }),
       hidePanel,
     );
+  };
+
+  /** `/logo` (#652): the styles, the cursor on `current`, and the one under
+   *  the cursor drawn above the list. The preview is here, not in the
+   *  sidebar, because the screen behind a pop-up loses its colours. Esc
+   *  changes nothing. */
+  const pickLogo = (current: Logo, choose: (logo: Logo) => void) => {
+    const list = picker(
+      words([...LOGOS]),
+      current,
+      (v) => {
+        hidePanel();
+        if (isLogo(v)) choose(v);
+      },
+      hidePanel,
+    );
+    showPanel("logo", {
+      render: (w) => {
+        const at = list.selected();
+        const art = isLogo(at) ? logoLines(at) : [];
+        return [
+          ...art.map((l) => truncateToWidth(l, w, "…", true)),
+          "",
+          ...list.render(w),
+        ];
+      },
+      handleInput: (key) => list.handleInput?.(key),
+      invalidate: () => list.invalidate(),
+    });
   };
 
   /** The commands, short, in the pop-up. Esc goes back; Enter closes. */
@@ -1595,6 +1627,7 @@ function panelParts({
     menu,
     pickModel,
     pickLevel,
+    pickLogo,
     showHelp,
     showSetup,
     setupDone,

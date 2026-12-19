@@ -1223,9 +1223,12 @@ export async function ptyScreen(
   env: Record<string, string>,
   until = "enter to send",
 ) {
+  // A fresh config folder unless the test names one: the person's own
+  // client.json or tui.json must not change what a test sees (#652).
+  const config = join(await tempDir(t), "config-home");
   const child = spawn("script", ["-qfec", command, "/dev/null"], {
     cwd: join(import.meta.dirname, ".."),
-    env: { ...process.env, ...env },
+    env: { ...process.env, XDG_CONFIG_HOME: config, ...env },
   });
   t.after(() => void child.kill("SIGKILL"));
 

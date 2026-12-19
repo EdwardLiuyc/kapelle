@@ -1,7 +1,7 @@
 # Config
 
-Four sources set configuration that does not belong in a run file (M2-7, #37;
-M11-4, #478):
+Five sources set configuration that does not belong in a run file (M2-7, #37;
+M11-4, #478; #652):
 
 - **User level** — `$XDG_CONFIG_HOME/kapelle/config.json`, or
   `~/.config/kapelle/config.json` when `XDG_CONFIG_HOME` is unset or relative.
@@ -11,6 +11,9 @@ M11-4, #478):
 - **Client level** — `$XDG_CONFIG_HOME/kapelle/client.json`, beside the user
   file. Holds `daemonAddress` and `accessKey` for a client that reaches a
   daemon elsewhere. The daemon never reads it.
+- **Screen level** — `$XDG_CONFIG_HOME/kapelle/tui.json`, beside the client
+  file. Holds the chat screen's own choices: today the sidebar's `logo`.
+  Only the full-screen chat reads it, and `/logo` writes it.
 - **Project level** — `<repo>/.kapelle/config.json`. Holds the run defaults:
   `stallIdleMs`, `stallRepeatCount`, `ttlMs`, `maxConcurrency` and
   `retentionMs`, plus `orchestratorTurnCap` for new rooms and `linkPaths` for
@@ -33,10 +36,12 @@ M11-4, #478):
   not set the client connection. For the run knobs an explicit run-file value
   still wins.
 
-All three files are strict: an unknown key or a wrong type is refused naming
-the file and the key, because a silently-ignored `stallIdleMs` typo is a
-watchdog that never fires. A missing file is no opinion, never an error. Only
-`/config` creates the project file; nothing creates the user or client file.
+The user, client and project files are strict: an unknown key or a wrong
+type is refused naming the file and the key, because a silently-ignored
+`stallIdleMs` typo is a watchdog that never fires. A missing file is no
+opinion, never an error. The screen file is the one lenient file: a screen
+choice must never stop the chat. Only `/config` creates the project file, and
+only `/logo` creates the screen file; nothing creates the user or client file.
 Unknown `KAPELLE_*` names are the one warning path: the prefix is
 also the secret namespace (`SECRET_PREFIX`, stripped from every harness), so an
 unknown name may be a secret rather than a typo.
@@ -45,7 +50,7 @@ unknown name may be a secret rather than a typo.
 
 kapelle checks each folder and file that holds a token, a key or a setting
 before it reads it: the runtime and state folders, the user and project
-config files, `client.json` and `people.json`. On Linux and macOS each one
+config files, `client.json`, `tui.json` and `people.json`. On Linux and macOS each one
 must be a real folder or a plain file, not a link, owned by you, with a closed
 mode. The tables below give each file's mode rule. A failed check is a refusal
 that names the path.
@@ -83,6 +88,7 @@ Legend: **✅ happy** · **⚠ warning** · **❌ bad**.
 | User file | the daemon's start, however it is reached: `kapelle daemon start` or bare `kapelle` starting one (M9-2) | in-process CLI, merge, sweep |
 | Client file | `cli.ts` for daemon-facing HTTP calls and the bare-client auto-start decision; `chat.ts` and `chat/`; the non-detached `run --file` and `kapelle demo` checks read it only to refuse | the daemon process, explicit `kapelle daemon start`/`stop`, `merge`, `workspace`, sweep |
 | Project file | `POST /repos`, `POST /runs` (each request), `POST /rooms` and each room the daemon restores at start (its stall limits and turn cap), `POST /chats` and each chat the daemon restores at start (its stall limits), `kapelle run --file`, `sweepBoot` per repository (not for a removed chat: see `retentionMs` under "Precedence and built-in floors"), `GET /config`, `PATCH /config` and `PUT /config` | plain `kapelle "prompt"`, `merge` |
+| Screen file | the full-screen chat at its start; `/logo` writes it | the daemon, every CLI verb, the piped chat |
 | `KAPELLE_*` env | the daemon's start (including bare `kapelle`), every run-default and room-cap resolution, `kapelle run --file`, a removed chat's retention window | plain prompt, merge |
 
 ## User file — `$XDG_CONFIG_HOME/kapelle/config.json`
@@ -175,6 +181,31 @@ list` ask the daemon for recipes and read its own recipe folders (M11-6).
 | bad address or invalid key | refused; the key is not echoed |
 | `kapelle demo` | refused: its folder and agent are local |
 | non-detached `kapelle run --file` | refused; use `--detach` |
+
+## Screen file — `$XDG_CONFIG_HOME/kapelle/tui.json`
+
+The full-screen chat's own choices (#652). It is apart from `client.json`,
+which holds the access key and stays strict: a typo in a screen choice must
+never stop the chat from connecting. On Windows it is
+`%USERPROFILE%\.config\kapelle\tui.json`.
+
+```json
+{ "logo": "score" }
+```
+
+`logo` is the style drawn at the top of the sidebar: `sunset`, `ocean`,
+`code`, `score` or `k`. `/logo` alone opens a pick list with a preview, and
+`/logo <name>` switches at once; either one saves the file. The chat makes the
+folder when it is missing (mode `0700`), writes a new file with mode `0600`,
+and renames it into place, so a crash never leaves half a file.
+
+| Case | Result |
+| --- | --- |
+| file absent | `score` |
+| a known `logo` | that logo |
+| an unknown name, another key only, a wrong type, invalid JSON | `score`; the chat starts as before |
+| not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score` |
+| the save fails | the logo stays for this run; the status line says it was not saved |
 
 ## Project file — `<repo>/.kapelle/config.json`
 
@@ -339,6 +370,8 @@ Notes:
 - `cli.ts` — `findDaemon`, the M11-4 `run --file` and `demo` refusals,
   `runFromFile`, and the project-config defaults for `--file`.
 - `chat/common.ts` — the screen's `client.json`-first address read.
+- `client/tui.ts` — `tuiConfigPath`, the lenient `tui.json` reader and its
+  save; `chat/tui/logo.ts` draws the logos.
 - `core/runfile.ts` — `RunDefaults` and the task > run > config > built-in chain.
 - `core/sweep.ts` — the boot sweep and its use of the per-repository retention
   window.
