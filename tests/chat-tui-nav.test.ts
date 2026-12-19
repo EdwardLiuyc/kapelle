@@ -91,9 +91,9 @@ test("chat.ts on a real terminal follows a second room off screen, switches to i
   // room A's agent, so the target is it, not bob.
   await press("\x1b[1;3A\x10", "→ mock-agent");
   // A left click on the first room's row (SGR mouse, 1-based), under the
-  // logo's three rows, the empty rows above and under it and the title,
-  // opens room A's timeline, whose header names the room.
-  await press("\x1b[<0;4;7M\x1b[<0;4;7m", "room room-");
+  // logo's three rows, its empty row and the title, opens room A's
+  // timeline, whose header names the room.
+  await press("\x1b[<0;4;6M\x1b[<0;4;6m", "room room-");
   // ctrl+t hides the sidebar; the strip that stands in for it is drawn.
   await press("\x14", "»");
   child.stdin.write("/leave\r");
@@ -687,8 +687,8 @@ test("chat.ts on a real terminal hides the sidebar with a click on «, and shows
 }, async (t) => {
   const { child, press, seen, exited, out } = await chatOnPty(t);
   // SGR mouse, 1-based: the « sits at the end of the title row, under the
-  // logo's three rows and the empty rows above and under it.
-  await press("\x1b[<0;30;6M\x1b[<0;30;6m", "»");
+  // logo's three rows and its empty row.
+  await press("\x1b[<0;30;5M\x1b[<0;30;5m", "»");
   await press("\x1b[<0;1;1M\x1b[<0;1;1m", "rooms");
   child.stdin.write(LEAVE);
   await seen("left room");

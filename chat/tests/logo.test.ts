@@ -11,18 +11,26 @@ import { LOGOS } from "../../client/tui.ts";
 import { fg, nearest256 } from "../common.ts";
 import { logoLines } from "../tui/logo.ts";
 
-/** Sets the environment for one test, and puts it back after. */
+const set = (v: Record<string, string | undefined>) => {
+  for (const [k, value] of Object.entries(v)) {
+    if (value === undefined) delete process.env[k];
+    else process.env[k] = value;
+  }
+};
+/** The environment before the first call in each test. */
+const original = new WeakMap<TestContext, Record<string, string | undefined>>();
+/** Sets the environment for one test, and puts every value it touched back
+ *  after, even when a test calls it more than once. */
 const env = (t: TestContext, vars: Record<string, string | undefined>) => {
-  const was = Object.fromEntries(
-    Object.keys(vars).map((k) => [k, process.env[k]]),
-  );
-  const set = (v: Record<string, string | undefined>) => {
-    for (const [k, value] of Object.entries(v)) {
-      if (value === undefined) delete process.env[k];
-      else process.env[k] = value;
-    }
-  };
-  t.after(() => set(was));
+  if (!original.has(t)) {
+    const was: Record<string, string | undefined> = {};
+    original.set(t, was);
+    t.after(() => set(was));
+  }
+  const was = original.get(t) as Record<string, string | undefined>;
+  for (const k of Object.keys(vars)) {
+    if (!(k in was)) was[k] = process.env[k];
+  }
   set(vars);
 };
 
@@ -46,8 +54,20 @@ test("each logo is 30 columns or fewer, in truecolor and in 256 colours", (t) =>
 test("truecolor draws the exact colour; without it, the nearest of the 256", (t) => {
   env(t, { NO_COLOR: undefined, COLORTERM: "truecolor" });
   assert.ok(logoLines("sunset")[0]?.includes("\x1b[38;2;255;95;109m"));
+  for (const name of ["sunset", "ocean"] as const) {
+    assert.ok(
+      logoLines(name).some((l) => l.includes("\x1b[38;2;68;68;78m")),
+      `${name} draws the drop shadow`,
+    );
+  }
   env(t, { COLORTERM: undefined });
   assert.ok(logoLines("sunset")[0]?.includes("\x1b[38;5;203m"));
+  for (const name of ["sunset", "ocean"] as const) {
+    assert.ok(
+      logoLines(name).some((l) => l.includes("\x1b[38;5;238m")),
+      `${name} draws the shadow in 256 colours`,
+    );
+  }
   assert.equal(nearest256([0, 0, 0]), 16);
   assert.equal(nearest256([255, 255, 255]), 231);
   assert.equal(nearest256([68, 68, 78]), 238);

@@ -11,6 +11,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -74,5 +75,16 @@ test("a file others can read is not read", {
   const file = join(await folder(t), "tui.json");
   await writeFile(file, '{"logo":"ocean"}', { mode: 0o600 });
   await chmod(file, 0o644);
+  assert.equal(await readLogo(file), DEFAULT_LOGO);
+});
+
+test("a link to a private file is not read", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
+  const dir = await folder(t);
+  const real = join(dir, "real.json");
+  const file = join(dir, "tui.json");
+  await writeFile(real, '{"logo":"ocean"}', { mode: 0o600 });
+  await symlink(real, file);
   assert.equal(await readLogo(file), DEFAULT_LOGO);
 });

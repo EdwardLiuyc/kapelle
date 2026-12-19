@@ -24,12 +24,13 @@
  * open room's mark, or the open chat's own mark. Which rows there are is
  * `chat/view.ts`; this file draws them, draws the files, and reads a click.
  *
- * **The logo is on top** (#652), above the first title, with an empty row
- * above it and one under it. `/logo` picks its style (`chat/tui/logo.ts`),
- * and `tui.json` keeps it (`client/tui.ts`). Its rows and both empty rows
- * join the two-row sum above, and it gives way first: when the sum with the logo would reach 2/3 of the
- * height, the logo hides, and the agents keep their two rows while they
- * still fit. A hidden sidebar hides it too, and no other place shows it.
+ * **The logo is on top** (#652), above the first title, with one empty row
+ * under it. `/logo` picks its style (`chat/tui/logo.ts`), and `tui.json`
+ * keeps it (`client/tui.ts`). Its rows and the empty row under it join the
+ * two-row sum above, and it gives way first: when the sum with the logo
+ * would reach 2/3 of the height, the logo hides, and the agents keep their
+ * two rows while they still fit. A hidden sidebar hides it too, and no
+ * other place shows it.
  */
 
 import { basename } from "node:path";
@@ -291,12 +292,12 @@ function sidebarParts({
     const fits = (more: number) =>
       3 * (more + titles + gap + all.length + agents) < 2 * height();
     const two = fits(0);
-    // The logo and the empty rows above and under it join that sum, and
-    // give way first (#652).
+    // The logo and the empty row under it join that sum, and give way
+    // first (#652).
     const shape = logo();
     const art = shape ? logoLines(shape) : [];
     const lines =
-      art.length && fits(art.length + 2) ? ["", ...art, ""].map(fit) : [];
+      art.length && fits(art.length + 1) ? [...art, ""].map(fit) : [];
     // An agent can take two rows, so a click finds its view here by row.
     const opens: (View | undefined)[] = lines.map(() => undefined);
     const top = lines.length;

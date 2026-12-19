@@ -2391,3 +2391,27 @@ test("chat.ts on a real terminal switches the sidebar logo by /logo <name> and s
   await screen.seen("left room");
   assert.equal(await screen.exited, 0, screen.out());
 });
+
+test("chat.ts on a real terminal starts with the logo saved in tui.json (#652)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const config = join(runtime, "config-home");
+  await mkdir(join(config, "kapelle"), { recursive: true, mode: 0o700 });
+  await writeFile(join(config, "kapelle", "tui.json"), '{"logo":"k"}\n', {
+    mode: 0o600,
+  });
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const screen = await ptyScreen(
+    t,
+    `stty cols 100 rows 30; node chat.ts new --cmd '${REMEMBER}' --cwd '${cwd}'`,
+    { XDG_RUNTIME_DIR: runtime, XDG_CONFIG_HOME: config },
+  );
+  await screen.seen("many agents,");
+  const rows = [...screenRows(screen.out()).values()].join("\n");
+  assert.doesNotMatch(rows, /♪/);
+  screen.child.stdin.write(LEAVE);
+  await screen.seen("left room");
+  assert.equal(await screen.exited, 0, screen.out());
+});
