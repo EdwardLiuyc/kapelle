@@ -15,6 +15,7 @@ import {
 import {
   guardPathOnDisk,
   isPathInside,
+  keysOverlap,
   relativePathKey,
   relativePathsOverlap,
 } from "../path-guard.ts";
@@ -62,6 +63,14 @@ test("overlaps and conflicts differ only in case on Windows", () => {
   assert.equal(relativePathsOverlap("A/B\\C", "a/b/c", win32), true);
   assert.equal(relativePathsOverlap("A/B\\C", "a/b/c", posix), false);
   assert.equal(relativePathsOverlap("A/B", "a/C", win32), false);
+});
+
+test("keysOverlap accepts equal keys and children, never a sibling prefix", () => {
+  assert.equal(keysOverlap("src", "src"), true);
+  assert.equal(keysOverlap("src", "src/file.ts"), true);
+  assert.equal(keysOverlap("src/file.ts", "src"), true);
+  assert.equal(keysOverlap("src", "src2/file.ts"), false);
+  assert.equal(keysOverlap("src/file.ts", "src/file.ts.bak"), false);
 });
 
 test("the root and a missing in-root tail are allowed", async (t) => {
