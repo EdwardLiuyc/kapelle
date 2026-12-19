@@ -479,8 +479,9 @@ export class AcpAgent {
     // the harness's own stderr, which is what the caller wants to read. Found
     // by CI on M1b-2 (#18) — a narrow race the local suite never lost.
     //
-    // stdout and stderr get the same listener, and so do the two line readers
-    // below, which emit their input's `error` again. On Windows a spawn whose
+    // stdout and stderr get the same listener. The two line readers below
+    // emit their input's `error` again, so they get a no-op listener too: the
+    // stream's listener above already logged it. On Windows a spawn whose
     // `cwd` is missing still makes its pipes, and the first read fails with
     // `ENOTCONN` (M13-7c, measured in CI); `error` above has the cause.
     const quiet = (label: string) => (err: Error) => {
@@ -488,6 +489,7 @@ export class AcpAgent {
         process.stderr.write(`[${this.name}:${label}] ${err.message}\n`);
       }
     };
+    const swallowReEmit = () => {};
     proc.stdin.on("error", quiet("stdin"));
     proc.stdout.on("error", quiet("stdout"));
     proc.stderr.on("error", quiet("stderr"));
@@ -531,7 +533,7 @@ export class AcpAgent {
     });
 
     createInterface({ input: proc.stdout })
-      .on("error", quiet("stdout"))
+      .on("error", swallowReEmit)
       .on("line", (line: string) => {
         this.#onLine(line);
       });
@@ -567,7 +569,7 @@ export class AcpAgent {
     }
 
     createInterface({ input: proc.stderr })
-      .on("error", quiet("stderr"))
+      .on("error", swallowReEmit)
       .on("line", (line: string) => {
         this.#stderr.push(line);
         this.#stderrFile?.write(`${line}\n`);
