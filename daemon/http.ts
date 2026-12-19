@@ -10,15 +10,21 @@
  *
  * A folder path (`existingDir`) reads `~\` as `~/` on Windows only (M13-7b):
  * on Linux and macOS `\` is a name character, so `~\x` stays a relative name.
+ * It resolves through `realPathSyncOnDisk` (M13-7a), so Windows spellings of
+ * one folder return one path. On Windows a mapped or substituted drive
+ * resolves to its real target, so a `subst` drive used to keep a path short
+ * does not stay short; long-path limits then apply to the target (M13 D9,
+ * `docs/FINDINGS.md` §Windows).
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { realpathSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import path, { type PlatformPath, resolve } from "node:path";
 import type { ErrorCode } from "../client/contract.ts";
 import type { KeyDigest } from "../core/people.ts";
+import { realPathSyncOnDisk } from "../core/runtime.ts";
 
 const messageOf = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
@@ -237,7 +243,7 @@ export function existingDir(value: unknown, field: string): string {
   const full = resolve(homedir(), homeRelative(value));
   const why = notFolder(full);
   if (why) throw refusal(400, "invalid_request", `"${field}": ${full} ${why}`);
-  return realpathSync(full);
+  return realPathSyncOnDisk(full);
 }
 
 /**

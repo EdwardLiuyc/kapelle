@@ -16,7 +16,9 @@ import {
   fakePath,
   gone,
   needs,
+  shortNameOrSkip,
   stopProcess,
+  substDriveOrSkip,
   tempDir,
   unixOnly,
   windowsOnly,
@@ -693,6 +695,51 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
     (err) => err instanceof SpawnError && /\.bat file.*--cmd/.test(err.message),
   );
   assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
+});
+
+test("Windows: packageVersion reads alternate launcher spellings (issue #647 consistency guard)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await tempDir(t);
+  const bin = join(root, "package-version-launcher-folder");
+  const pkg = join(bin, "node_modules", "pi-acp");
+  await mkdir(join(pkg, "dist"), { recursive: true });
+  await writeFile(join(pkg, "dist", "index.js"), "");
+  await writeFile(
+    join(pkg, "package.json"),
+    JSON.stringify({ version: "9.8.7" }),
+  );
+  await writeFile(
+    join(bin, "pi-acp.cmd"),
+    [
+      "SET dp0=%~dp0",
+      'SET "_prog=node"',
+      "@echo off",
+      '& "%_prog%" "%dp0%\\node_modules\\pi-acp\\dist\\index.js" %*',
+      "",
+    ].join("\r\n"),
+  );
+  const versionOn = async (path: string) =>
+    (await findAgents(path)).pi?.acpVersion;
+
+  // A consistency guard, not a regression proof: Windows accepts these
+  // spellings in the filesystem calls, and the package sits below the root,
+  // so the old plain realpathSync walk also found package.json.
+  assert.equal(await versionOn(bin), "9.8.7");
+  assert.equal(await versionOn(bin.toUpperCase()), "9.8.7");
+  assert.equal(await versionOn(`\\\\?\\${bin}`), "9.8.7");
+
+  await t.test("8.3 short name", async (st) => {
+    const short = shortNameOrSkip(st, bin);
+    if (short === undefined) return;
+    assert.equal(await versionOn(short), "9.8.7");
+  });
+
+  await t.test("mapped/subst drive", async (st) => {
+    const drive = substDriveOrSkip(st, bin);
+    if (drive === undefined) return;
+    assert.equal(await versionOn(`${drive}\\`), "9.8.7");
+  });
 });
 
 test("Windows: stop kills a launcher-started harness and its child after the 5 s grace (M13-5)", {
