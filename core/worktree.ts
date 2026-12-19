@@ -68,6 +68,14 @@
  * the workspace prefix) use `realPathSyncOnDisk` from `core/runtime.ts`,
  * which calls `realpathSync.native` on Windows because plain `realpathSync`
  * keeps an 8.3 name as typed.
+ *
+ * **Long paths on Windows (M13-7c, D9).** git for Windows cannot work in a
+ * folder past about 260 characters, even with `core.longpaths`: `worktree add`
+ * fails with "'$GIT_DIR' too big", and git in such a folder cannot read its
+ * working folder (`docs/FINDINGS.md` §Windows). So `acquire` refuses a new
+ * checkout whose workspace has `LONG_CWD` (248) characters or more, before
+ * `worktree add`, with a `BadBase` that names the length and a shorter
+ * `XDG_STATE_HOME`, such as `C:\k`.
  */
 
 import { execFile } from "node:child_process";
@@ -83,6 +91,7 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { LONG_CWD } from "../protocol/launch.ts";
 import {
   isPathInside,
   relativePathKey,
@@ -259,10 +268,25 @@ export async function stateDirRoot(
   return { root, isRepo: true };
 }
 
-/** A base the caller cannot use: a ref that is not a commit, or a commit
- *  without the subdirectory the workspace asked for. The caller's mistake,
- *  not a failure of git. */
+/** A base the caller cannot use: a ref that is not a commit, a commit
+ *  without the subdirectory the workspace asked for, or on Windows a checkout
+ *  path too long for git. The caller's setup, not a failure of git. */
 export class BadBase extends Error {}
+
+/** Why a new checkout at `workspace` is too long for git on Windows, or
+ *  undefined (M13-7c). */
+export function longCheckoutRefusal(
+  workspace: string,
+  onWindows = process.platform === "win32",
+): string | undefined {
+  if (!onWindows || workspace.length < LONG_CWD) return undefined;
+  return (
+    `the new checkout ${workspace} has ${workspace.length} characters, and ` +
+    `git on Windows cannot work in a folder of ${LONG_CWD} or more. Start ` +
+    "kapelle with XDG_STATE_HOME set to a shorter folder, for example " +
+    "XDG_STATE_HOME=C:\\k."
+  );
+}
 
 /** The checkout has work the move must not touch (M6-11a, decided 2c):
  *  tracked changes, or an untracked file the incoming files would overwrite.
@@ -1111,6 +1135,8 @@ export async function openWorktrees(
           symbolic && symbolic !== "HEAD" ? symbolic : baseSha;
 
         const path = join(stateDirFor(root), "wt", runId, taskId);
+        const tooLong = longCheckoutRefusal(join(path, prefix));
+        if (tooLong) throw new BadBase(tooLong);
         await mutateWorktrees(() =>
           git(root, ["worktree", "add", "-b", branch, path, baseSha], GIT),
         );

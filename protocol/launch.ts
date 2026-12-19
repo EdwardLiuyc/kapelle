@@ -219,8 +219,9 @@ export function resolveLaunch(
     : { file: target, args, target };
 }
 
-/** From this length a Windows `cwd` gets the `\\?\` prefix. */
-const LONG_CWD = 248;
+/** From this length a Windows `cwd` gets the `\\?\` prefix, and
+ *  `core/worktree.ts` refuses a new checkout. */
+export const LONG_CWD = 248;
 
 /** The `cwd` to pass to `spawn`: on Windows a long one gets the `\\?\`
  *  prefix, or `\\?\UNC\` for a share. Any other path is returned as it is. */
@@ -235,6 +236,6 @@ export function spawnCwd(cwd: string, onWindows = SYSTEM.win32): string {
 export function longCwdHint(cwd: string, onWindows = SYSTEM.win32): string {
   return onWindows && cwd.length >= LONG_CWD
     ? ` (Windows can refuse a working folder of ${cwd.length} characters: ` +
-        "set XDG_STATE_HOME to a shorter folder)"
+        "set XDG_STATE_HOME to a shorter folder, for example XDG_STATE_HOME=C:\\k)"
     : "";
 }

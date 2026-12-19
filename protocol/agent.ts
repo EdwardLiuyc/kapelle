@@ -478,11 +478,21 @@ export class AcpAgent {
     // `close` above fails every pending request with the real exit message and
     // the harness's own stderr, which is what the caller wants to read. Found
     // by CI on M1b-2 (#18) — a narrow race the local suite never lost.
-    proc.stdin.on("error", (err: Error) => {
-      if (this.verbose) {
-        process.stderr.write(`[${this.name}:stdin] ${err.message}\n`);
-      }
-    });
+    //
+    // stdout and stderr get the same listener. On Windows a spawn whose `cwd`
+    // is missing still makes its pipes, and the first read fails with
+    // `ENOTCONN` (M13-7c, measured in CI); `error` above has the cause.
+    for (const [label, stream] of [
+      ["stdin", proc.stdin],
+      ["stdout", proc.stdout],
+      ["stderr", proc.stderr],
+    ] as const) {
+      stream.on("error", (err: Error) => {
+        if (this.verbose) {
+          process.stderr.write(`[${this.name}:${label}] ${err.message}\n`);
+        }
+      });
+    }
 
     // M2-4: a pid the daemon can record, so a harness that outlives a crash
     // can be found again (M2-5). `undefined` means the spawn failed.

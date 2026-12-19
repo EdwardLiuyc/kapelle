@@ -2048,6 +2048,19 @@ with PID 964 (child process of PID 8212) could not be terminated`, and a rerun p
 M13-5 therefore treats a stop as done when the pid is gone, not by `taskkill`'s exit
 code.
 
+**Later CI observation (M13-7c, not the probe).** In the Windows CI job of PR #648 at
+`ccbe9f5`, 2026-12-19, with `-c core.longpaths=true` on every git call:
+
+- git started in a folder past 260 characters with the `\\?\` prefix, then exited 128:
+  `Unable to read current working directory: Filename too long`.
+- `git worktree add` to a path past 260 characters exited 128: `'$GIT_DIR' too big`.
+- A spawn whose `\\?\` `cwd` did not exist made its pipes anyway, and the first read
+  failed with `ENOTCONN`. No listener heard it, so the test process saw an uncaught
+  error.
+
+So git for Windows cannot work in a checkout past 260 characters, whatever kapelle
+passes. D9's amendment of 2026-12-19 refuses such a checkout instead.
+
 ## What this note does not cover
 
 M0's questions are answered; these are the edges, collected so that no downstream story

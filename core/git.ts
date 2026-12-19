@@ -17,7 +17,9 @@
  * **Long paths on Windows** (M13-7c, D9). Every call, and `gitSync` for
  * `kapelle demo` in `cli.ts`, adds `-c core.longpaths=true` before the
  * arguments on Windows, and nowhere else. The user's own git config is not
- * changed. A long `cwd` goes through `spawnCwd` (`protocol/launch.ts`).
+ * changed. A long `cwd` goes through `spawnCwd` (`protocol/launch.ts`), so
+ * git starts; git itself still cannot work past 260 characters, which is why
+ * `core/worktree.ts` refuses a long checkout.
  */
 
 import { spawn, spawnSync } from "node:child_process";
@@ -248,7 +250,7 @@ export function gitWithInput(
 
     child.stdout.on("data", (chunk: Buffer) => collect(out, chunk, "stdout"));
     child.stderr.on("data", (chunk: Buffer) => collect(err, chunk, "stderr"));
-    child.on("error", (error) => {
+    const broken = (error: Error) => {
       fail(
         new GitError(
           null,
@@ -257,7 +259,13 @@ export function gitWithInput(
           `git ${commandName(args)} could not start: ${error.message}${longCwdHint(cwd)}`,
         ),
       );
-    });
+    };
+    child.on("error", broken);
+    // On Windows a spawn whose `cwd` is missing still makes its pipes, and the
+    // first read fails with `ENOTCONN` (M13-7c, measured in CI). Unheard, that
+    // event would end the daemon.
+    child.stdout.on("error", broken);
+    child.stderr.on("error", broken);
     child.on("close", (code) => {
       if (settled) return;
       const output = stdout();

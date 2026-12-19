@@ -1563,6 +1563,22 @@ test("a failed spawn in a long Windows cwd names its length and XDG_STATE_HOME (
   );
 });
 
+test("a spawn in a missing long Windows cwd fails start and does not crash (M13-7c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  let cwd = join(await tempDir(t, "acp-gone-"), "missing");
+  while (cwd.length < 250) cwd = join(cwd, "a".repeat(40));
+  const agent = new AcpAgent({
+    name: "gone",
+    command: process.execPath,
+    args: [MOCK_AGENT],
+    cwd,
+    requestTimeoutMs: 5_000,
+  });
+  t.after(() => agent.stop());
+  await assert.rejects(agent.start());
+});
+
 test("authentication methods produce the existing one-line login hint", async (t) => {
   const stderr = t.mock.method(process.stderr, "write", () => true);
   const agent = new AcpAgent({

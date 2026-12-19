@@ -8,9 +8,9 @@
 // The pipe test from another account runs only when PROBE_OTHER_USER and
 // PROBE_OTHER_PASSWORD name a local account. The M13-0 CI job made a temporary
 // one; M13-1 replaced that job, so now a person runs that test by hand.
-// M13-7c runs the probe again as the last step of the `windows` CI job, with
-// 8.3 names off for new folders: there the "8.3 name" line reads "none", and
-// the `\\?\` spawn line shows whether that fix needs 8.3 names.
+// M13-7c runs the probe again in its own `windows-probe` CI job, with 8.3
+// names off for new folders: there the "8.3 name" line reads "none", and the
+// `\\?\` spawn line shows whether that fix needs 8.3 names.
 // The password reaches the helper process's environment, so use only a
 // throwaway account.
 //

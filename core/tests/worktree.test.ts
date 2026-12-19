@@ -32,7 +32,6 @@ import {
   unixOnly,
   windowsOnly,
 } from "../../integration/helpers.ts";
-import { AcpAgent } from "../../protocol/agent.ts";
 import { readProjectConfig, readProjectLinkPaths } from "../config.ts";
 import { createEventBus } from "../events.ts";
 import {
@@ -44,9 +43,11 @@ import {
 import { validateRun } from "../runfile.ts";
 import { stateDirFor } from "../runtime.ts";
 import {
+  BadBase,
   changedPaths,
   checkoutIdentity,
   LinkPathError,
+  longCheckoutRefusal,
   moveWorkspace,
   mutationKey,
   openWorktrees,
@@ -1647,7 +1648,17 @@ test("an 8.3 spelling of the repository shares its queue and its checkout (M13-7
   assert.equal(existsSync(join(path, "README.md")), true);
 });
 
-test("mock-agent.mjs runs in a checkout past 260 characters and writes through the path guard (M13-7c)", {
+test("a checkout of 248 characters or more is refused on Windows only, with an example (M13-7c)", () => {
+  const long = `C:\\${"a".repeat(244)}`;
+  assert.equal(long.length, 247);
+  assert.equal(longCheckoutRefusal(long, true), undefined);
+  const refusal = longCheckoutRefusal(`${long}a`, true) ?? "";
+  assert.match(refusal, /has 248 characters/);
+  assert.match(refusal, /XDG_STATE_HOME=C:\\k/);
+  assert.equal(longCheckoutRefusal(`/${"a".repeat(300)}`, false), undefined);
+});
+
+test("a checkout past 248 characters is refused before git worktree add (M13-7c)", {
   skip: windowsOnly(),
 }, async (t) => {
   const root = await repo(t);
@@ -1656,25 +1667,13 @@ test("mock-agent.mjs runs in a checkout past 260 characters and writes through t
   process.env.XDG_STATE_HOME = state;
   const { worktrees } = await openWorktrees(root, RUN_ID);
   assert.ok(worktrees);
-  const path = await worktrees.acquire("long");
-  assert.ok(path.length > 260, `${path.length} characters`);
-
-  const agent = new AcpAgent({
-    command: process.execPath,
-    args: [join(import.meta.dirname, "..", "..", "mock-agent.mjs")],
-    cwd: path,
-    policy: () => true,
-    requestTimeoutMs: 10_000,
-  });
-  try {
-    await agent.start();
-    await agent.newSession();
-    await agent.prompt("self test");
-  } finally {
-    await agent.stop();
-  }
-  assert.match(
-    await readFile(join(path, "ACP_TEST.md"), "utf8"),
-    /written by the mock agent through the client/,
+  await assert.rejects(
+    worktrees.acquire("long"),
+    (err: unknown) =>
+      err instanceof BadBase &&
+      /characters, and git on Windows/.test(err.message) &&
+      /XDG_STATE_HOME=C:\\k/.test(err.message),
   );
+  assert.equal(existsSync(wtOf(root, "long")), false);
+  assert.equal(await hasBranch(root, "long"), false);
 });

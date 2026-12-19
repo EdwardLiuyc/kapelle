@@ -64,11 +64,22 @@ jobs:
             # Run even when the tests fail, so each PR shows both results.
             - if: ${{ !cancelled() }}
               run: npm run selftest
-            # M13-7c (D9): the probe, with 8.3 names off for new folders, so
-            # its long-path lines show whether a `\\?\` spawn needs them. Last,
-            # so every test above runs with 8.3 names on.
-            - if: ${{ !cancelled() }}
-              run: |
+
+    windows-probe:
+        # M13-7c (D9): the probe, with 8.3 names off for new folders, so its
+        # long-path lines show whether a `\\?\` spawn needs them. Its own
+        # job, so the test job's time limit cannot skip it, and no test runs
+        # without 8.3 names. It needs no npm install.
+        runs-on: windows-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+              with:
+                  node-version: 24
+            - run: |
                   fsutil 8dot3name set 1
                   node integration/windows-probe.mjs
 

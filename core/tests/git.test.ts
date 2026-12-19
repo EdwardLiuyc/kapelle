@@ -431,15 +431,24 @@ test("both git callers pass core.longpaths on Windows only (M13-7c)", async (t) 
   }
 });
 
-test("git and gitSync run in a cwd past 260 characters (M13-7c)", async (t) => {
+test("git and gitSync start in a cwd past 260 characters (M13-7c)", async (t) => {
   const root = await gitRepo(t);
   let cwd = join(root, "a".repeat(40));
   while (cwd.length <= 260) cwd = join(cwd, "a".repeat(40));
   await mkdir(cwd, { recursive: true });
   const args = ["rev-parse", "--is-inside-work-tree"];
-  for (const output of [await git(cwd, args, GIT), gitSync(cwd, args)]) {
-    assert.equal(output.trim(), "true");
+  if (process.platform !== "win32") {
+    for (const output of [await git(cwd, args, GIT), gitSync(cwd, args)]) {
+      assert.equal(output.trim(), "true");
+    }
+    return;
   }
+  // On Windows git starts, thanks to the prefix, then cannot read its working
+  // folder: an exit code, not a failed spawn (docs/FINDINGS.md §Windows).
+  const started = (err: unknown) =>
+    err instanceof GitError && err.exitCode === 128;
+  await assert.rejects(git(cwd, args, GIT), started);
+  assert.throws(() => gitSync(cwd, args), started);
 });
 
 test("gitSync throws a GitError on a failed command, like the async helpers (M13-7c)", async (t) => {
