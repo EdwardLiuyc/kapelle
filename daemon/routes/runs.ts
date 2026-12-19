@@ -21,6 +21,7 @@ import { newRunId } from "../../core/ids.ts";
 import type { createPermissionQueue } from "../../core/permissions.ts";
 import { runRun } from "../../core/run.ts";
 import { type Run, validateRun } from "../../core/runfile.ts";
+import { oneLine } from "../../core/text.ts";
 import {
   LinkPathError,
   type LinkSymlink,
@@ -175,7 +176,8 @@ export function runRoutes({
       onNotice: (taskId, text, kind) => {
         state.notices.push(kind ? { taskId, text, kind } : { taskId, text });
         // D12: the daemon has no terminal, so its log carries the notice too.
-        console.error(text);
+        // One line: a notice can carry a harness's text (#229).
+        console.error(`run ${id} [${taskId}]: ${oneLine(text)}`);
       },
       // Before `_client_run_finished` is appended (M5-5), so a client that
       // reads it and then asks `GET /runs/:id` sees this status, and the same

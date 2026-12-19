@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-
+import { oneLine } from "../../core/text.ts";
 import {
   addRepo,
   api,
@@ -230,7 +230,11 @@ test("a daemon run writes a copied-file link notice to stderr (#620)", async (t)
     JSON.stringify(done.notices),
   );
   assert.ok(
-    errors.some((args) => args.map(String).join(" ").includes(notice)),
+    errors.some(
+      (args) =>
+        args.map(String).join(" ") ===
+        `run ${posted.body.id} [one]: ${oneLine(notice)}`,
+    ),
     JSON.stringify(errors),
   );
 });

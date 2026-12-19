@@ -1280,6 +1280,28 @@ test("EEXIST is not a reason to copy a file link (#620)", async (t) => {
   await worktrees.release("plan", "keep");
 });
 
+test("a refused folder link is a LinkPathError, never a copy (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["node_modules"],
+    onLinkSymlink: async () => {
+      throw linkRefusal("EPERM");
+    },
+  });
+  assert.ok(worktrees);
+
+  await assert.rejects(
+    worktrees.acquire("plan"),
+    (err: unknown) =>
+      err instanceof LinkPathError &&
+      /cannot be linked at/.test(err.message) &&
+      !/copy failed/.test(err.message),
+  );
+  assert.equal(existsSync(wtOf(root, "plan", "node_modules")), false);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+});
+
 test("a failed copy after a refused file symlink is a LinkPathError (#620)", async (t) => {
   const root = await repoWithLinks(t);
   const { worktrees } = await openWorktrees(root, RUN_ID, {
@@ -1897,5 +1919,6 @@ test("removing a Windows worktree keeps main-checkout files behind a junction (M
     true,
   );
   await worktrees.release("plan", "keep");
+  assert.equal(existsSync(wtOf(root, "plan")), false);
   assert.ok(existsSync(join(root, "node_modules", "pkg", "index.js")));
 });
