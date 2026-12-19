@@ -25,13 +25,13 @@
  * The repository is the nearest folder at or above the given one's real path
  * that holds a `.git`: a folder in a main checkout, a file in a worktree.
  * The real path, as git and the daemon see it: a link from one repository
- * into another names the other one. On Windows `realPathSyncOnDisk` gives
- * one spelling for an 8.3, changed-case, `\\?\` or mapped path (M13-7a). It
- * is found on disk, with no git subprocess. A recipe is a file: a folder
+ * into another names the other one. It is found on disk, with no git
+ * subprocess. On Windows `realPathSyncOnDisk` gives one spelling for an 8.3,
+ * changed-case, `\\?\` or mapped path (M13-7a). A recipe is a file: a folder
  * named `<name>.md` is skipped, and a link counts by what it points to. A
  * missing folder or file is skipped; one that cannot be read is an error, not
- * an empty folder. Failing the whole
- * list is deliberate: a partial list could hide the folder a person must fix,
+ * an empty folder. Failing the whole list is deliberate: a partial list could
+ * hide the folder a person must fix,
  * while a start must never fall through to a lower-precedence recipe after a
  * read error. The user folder follows `userConfigPath`'s `XDG_CONFIG_HOME`
  * rule (`core/config.ts`); this module runs on the daemon, whose config folder
