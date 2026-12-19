@@ -2061,6 +2061,14 @@ code.
 So git for Windows cannot work in a checkout past 260 characters, whatever kapelle
 passes. D9's amendment of 2026-12-19 refuses such a checkout instead.
 
+**The probe with 8.3 names off (M13-7c).** The `windows-probe` CI job of PR #648 at
+`0bee1e4`, 2026-12-19: Windows Server 2025 Datacenter 10.0.26100, Node 24.24.0, an
+admin. The job first ran `fsutil 8dot3name set 1`, so new folders got no 8.3 name; the
+probe's "8.3 name" line read "none". Long path: 308 characters. `mkdir` and a file
+write past 260 worked. A spawn `cwd` past 260 failed with `ENOENT`, and with the
+`\\?\` prefix it **also** failed with `ENOENT`. So the prefix works only where the
+folders have 8.3 names, which fits the 112-character working folder of run 2.
+
 ## What this note does not cover
 
 M0's questions are answered; these are the edges, collected so that no downstream story
