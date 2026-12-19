@@ -58,10 +58,20 @@
  * are not walked. The links are path-valued: a link is checked when it is
  * planned and when it is made, not after. A swap in the main checkout after a
  * mirror was made is outside this check (#447).
+ *
+ * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
+ * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
+ * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
+ * as one path while Linux and macOS keep their rules. On POSIX `\` is a name
+ * character, including in the `.git` check; the `..` shape check stays
+ * conservative under both separators. The sync real paths (the queue key and
+ * the workspace prefix) use `realPathSyncOnDisk` from `core/runtime.ts`,
+ * which calls `realpathSync.native` on Windows because plain `realpathSync`
+ * keeps an 8.3 name as typed.
  */
 
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, realpathSync, type Stats } from "node:fs";
+import { existsSync, readdirSync, type Stats } from "node:fs";
 import {
   lstat,
   mkdir,
@@ -71,12 +81,17 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import {
+  isPathInside,
+  relativePathKey,
+  relativePathsOverlap,
+} from "../protocol/path-guard.ts";
 import { isAncestor } from "./diff.ts";
 import { GitError, type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { branchName } from "./ids.ts";
-import { stateDirFor } from "./runtime.ts";
+import { realPathSyncOnDisk, stateDirFor } from "./runtime.ts";
 
 const run = promisify(execFile);
 const GIT = { exitCodes: [0], maxBuffer: 1024 * 1024 } satisfies GitOptions;
@@ -220,7 +235,7 @@ export async function mutationKey(root: string): Promise<string> {
   // `realpath`, because two spellings of one directory — a symlinked `.git`,
   // or macOS's `/var` and `/private/var` — must share one queue (#85).
   try {
-    return realpathSync(key);
+    return realPathSyncOnDisk(key);
   } catch {
     return key;
   }
@@ -622,21 +637,12 @@ async function realPathInRoot(
   } catch (err) {
     throw new LinkPathError(`${where} cannot be resolved: ${messageOf(err)}.`);
   }
-  if (realPath !== realRoot && !realPath.startsWith(`${realRoot}${sep}`)) {
+  if (!isPathInside(realRoot, realPath)) {
     throw new LinkPathError(
       `${where} resolves outside ${realRoot}, to ${realPath}.`,
     );
   }
   return realPath;
-}
-
-/** Separators and harmless `.` parts removed, so `folder_a/` and `folder_a`
- *  are one entry for overlap checks. */
-function canonicalLinkPath(path: string): string {
-  return path
-    .split(/[\\/]+/)
-    .filter((part) => part !== "" && part !== ".")
-    .join("/");
 }
 
 /**
@@ -653,7 +659,7 @@ async function planLinkSources(
   const realRoot = await realpath(root);
   const configFile = join(root, STATE_DIR, "config.json");
   const plans: LinkSource[] = [];
-  const seen = new Map<string, string>();
+  const seen: string[] = [];
 
   for (const [index, path] of paths.entries()) {
     const where = `${configFile}: "linkPaths[${index}]"`;
@@ -667,37 +673,33 @@ async function planLinkSources(
 /** The shape rules `core/config.ts` already applies, repeated for this
  *  function's test seam: relative, inside the checkout, not `.git`, and no
  *  overlap with an earlier entry. */
-function checkLinkPath(
-  path: string,
-  where: string,
-  seen: Map<string, string>,
-): void {
-  const key = canonicalLinkPath(path);
+function checkLinkPath(path: string, where: string, seen: string[]): void {
+  const key = relativePathKey(path);
+  // `..` stays refused under either separator on every system: this is a
+  // conservative shape check, while overlap keys follow the path module.
   if (path === "" || isAbsolute(path) || path.split(/[\\/]+/).includes("..")) {
     throw new LinkPathError(
       `${where} must be a relative path inside the checkout; ` +
         `got ${JSON.stringify(path)}.`,
     );
   }
+  // `relativePathKey` folds case only on Windows, so fold again here:
+  // `.GIT` is git's directory on every system.
   if (key === "" || key.toLowerCase().split("/").includes(".git")) {
     throw new LinkPathError(
       `${where} must not name .git or anything inside it; got ` +
         `${JSON.stringify(path)}.`,
     );
   }
-  for (const [seenKey, seenPath] of seen) {
-    if (
-      key === seenKey ||
-      key.startsWith(`${seenKey}/`) ||
-      seenKey.startsWith(`${key}/`)
-    ) {
+  for (const seenPath of seen) {
+    if (relativePathsOverlap(path, seenPath)) {
       throw new LinkPathError(
         `${where} overlaps ${JSON.stringify(seenPath)}; ` +
           "each path must stand alone.",
       );
     }
   }
-  seen.set(key, path);
+  seen.push(path);
 }
 
 /**
@@ -741,7 +743,7 @@ async function linkEntries(
           `${messageOf(err)}. Reinstall or remove the link, then try again.`,
       );
     }
-    if (realEntry !== realRoot && !realEntry.startsWith(`${realRoot}${sep}`)) {
+    if (!isPathInside(realRoot, realEntry)) {
       throw new LinkPathError(
         `${where} entry ${JSON.stringify(name)} resolves outside ` +
           `${realRoot}, to ${realEntry}.`,
@@ -848,7 +850,7 @@ async function applyLinkSources(
     const realCheckout = await realpath(checkout);
     for (const plan of plans) {
       const target = resolve(checkout, plan.path);
-      if (target === checkout || !target.startsWith(`${checkout}${sep}`)) {
+      if (target === checkout || !isPathInside(checkout, target)) {
         throw new LinkPathError(
           `${plan.where} must stay inside the checkout; ` +
             `got ${JSON.stringify(plan.path)}.`,
@@ -957,10 +959,7 @@ async function linkParent(
       `${where} cannot resolve its parent ${parent}: ${messageOf(err)}.`,
     );
   }
-  if (
-    realParent !== realCheckout &&
-    !realParent.startsWith(`${realCheckout}${sep}`)
-  ) {
+  if (!isPathInside(realCheckout, realParent)) {
     throw new LinkPathError(
       `${where} would be linked through a parent outside the checkout: ` +
         `${parent}.`,
@@ -1065,7 +1064,7 @@ export async function openWorktrees(
   // task's checkout* — the collision worktrees exist to prevent, with the
   // escaping task's own branch left empty. `process.cwd()` is already real, so
   // this only ever changes an explicit `--cwd`.
-  const prefix = relative(realpathSync(root), realpathSync(cwd));
+  const prefix = relative(realPathSyncOnDisk(root), realPathSyncOnDisk(cwd));
 
   const held = new Map<string, Held>();
   const queueKey = await mutationKey(root);
@@ -1130,10 +1129,7 @@ export async function openWorktrees(
         // so; this says out loud that nothing may leave the checkout, and
         // fails the task rather than the run if it ever does. No input reaches
         // it today — that is the point, not an oversight.
-        if (
-          resolve(inside) !== path &&
-          !resolve(inside).startsWith(path + sep)
-        ) {
+        if (!isPathInside(path, resolve(inside))) {
           throw new Error(
             `refusing to run ${taskId} at ${inside}: it is outside the ` +
               `worktree ${path}. The workspace root must sit inside the ` +

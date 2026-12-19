@@ -31,6 +31,12 @@
  * `SECRET_PREFIX`, stripped from every harness), so a name this module does
  * not know may be a secret rather than a typo. A known name with a bad value
  * is still a refusal.
+ *
+ * **Path comparison (M13-7a).** `linkPaths` overlap checks use
+ * `relativePathKey` and `relativePathsOverlap` in `protocol/path-guard.ts`:
+ * the path module's separators compare as `/`, and on Windows case is
+ * ignored. On POSIX `\` is a name character, including in the `.git` check;
+ * the `..` shape check stays conservative under both separators.
  */
 
 import { randomBytes } from "node:crypto";
@@ -47,6 +53,10 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import {
+  relativePathKey,
+  relativePathsOverlap,
+} from "../protocol/path-guard.ts";
 import { SECRET_PREFIX } from "../protocol/registry.ts";
 import { envFolder, notOwned, type OwnStat } from "../shared/folders.ts";
 import { DEFAULT_ORCHESTRATOR_TURN_CAP } from "./room/types.ts";
@@ -203,15 +213,6 @@ function checkKnob(key: NumericConfigKey, value: unknown, where: string) {
   }
 }
 
-/** The comparison key for `linkPaths`: separators and harmless `.` parts
- *  removed, so `folder_a/` and `folder_a` are one entry. */
-function canonicalLinkPath(path: string): string {
-  return path
-    .split(/[\\/]+/)
-    .filter((part) => part !== "" && part !== ".")
-    .join("/");
-}
-
 /**
  * `linkPaths`: relative paths inside the checkout the worktree linker may
  * mirror. The shape rules are here so every config reader refuses the same
@@ -225,18 +226,14 @@ function linkPathList(value: unknown, where: string): string[] {
         `${JSON.stringify(value)}.`,
     );
   }
-  const seen: { original: string; key: string }[] = [];
+  const seen: string[] = [];
   return value.map((entry, index) =>
     linkPathEntry(entry, `${where} "linkPaths[${index}]"`, seen),
   );
 }
 
 /** One `linkPaths` entry: shape, containment, and overlap with earlier ones. */
-function linkPathEntry(
-  entry: unknown,
-  at: string,
-  seen: { original: string; key: string }[],
-): string {
+function linkPathEntry(entry: unknown, at: string, seen: string[]): string {
   if (typeof entry !== "string" || entry.length === 0) {
     throw new Error(
       `${at} must be a non-empty string; got ${JSON.stringify(entry)}.`,
@@ -248,12 +245,16 @@ function linkPathEntry(
   if (isAbsolute(entry)) {
     throw new Error(`${at} must be relative; got ${JSON.stringify(entry)}.`);
   }
+  // `..` stays refused under either separator on every system: this is a
+  // conservative shape check, while overlap keys follow the path module.
   if (entry.split(/[\\/]+/).includes("..")) {
     throw new Error(
       `${at} must stay inside the checkout; got ${JSON.stringify(entry)}.`,
     );
   }
-  const key = canonicalLinkPath(entry);
+  const key = relativePathKey(entry);
+  // `relativePathKey` folds case only on Windows, so fold again here:
+  // `.GIT` is git's directory on every system.
   if (key === "" || key.toLowerCase().split("/").includes(".git")) {
     throw new Error(
       `${at} must not name .git or anything inside it; ` +
@@ -261,18 +262,14 @@ function linkPathEntry(
     );
   }
   for (const other of seen) {
-    if (
-      key === other.key ||
-      key.startsWith(`${other.key}/`) ||
-      other.key.startsWith(`${key}/`)
-    ) {
+    if (relativePathsOverlap(entry, other)) {
       throw new Error(
-        `${at} overlaps ${JSON.stringify(other.original)}; ` +
+        `${at} overlaps ${JSON.stringify(other)}; ` +
           "each path must stand alone.",
       );
     }
   }
-  seen.push({ original: entry, key });
+  seen.push(entry);
   return entry;
 }
 
