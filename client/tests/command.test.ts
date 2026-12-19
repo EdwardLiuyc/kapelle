@@ -826,6 +826,18 @@ test("/setup opens the agent list, and /setup done says done (M9-3)", () => {
   });
 });
 
+test("/logo opens the pick list, switches by name, and refuses an unknown name (#652)", () => {
+  const usage = { error: "usage: /logo [sunset|ocean|code|score|k]" };
+  assert.deepEqual(parse("/logo"), { verb: "logo" });
+  assert.deepEqual(parse("@bob /logo ocean"), { verb: "logo", name: "ocean" });
+  assert.deepEqual(parseChatCommand("/logo k", { id: "p-b", name: "bob" }), {
+    verb: "logo",
+    name: "k",
+  });
+  assert.deepEqual(parse("/logo disco"), usage);
+  assert.deepEqual(parse("/logo k score"), usage);
+});
+
 test("/config is always the config form (M10-5)", () => {
   assert.deepEqual(parse("/config"), { verb: "form", form: "config" });
   assert.deepEqual(parse("@bob /config"), { verb: "form", form: "config" });

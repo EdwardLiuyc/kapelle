@@ -12,8 +12,12 @@
  * the orchestrator, so a bare `/remove` cannot drop it. In a chat, a bare
  * participant command goes to its one agent. Room
  * commands (`/new`, `/add`, `/chat`, `/loop`, `/title`, `/cap`, `/dismiss`,
- * `/delete`, `/leave`, `/help`, `/term`, `/setup`, `/config`) ignore a
- * mention, so they work after a thread's pre-filled `@name`.
+ * `/delete`, `/leave`, `/help`, `/term`, `/setup`, `/config`, `/logo`)
+ * ignore a mention, so they work after a thread's pre-filled `@name`.
+ *
+ * **`/logo` is the screen's own** (#652): it sends no route. Alone it opens
+ * the pick list; with a name it switches at once. A name not in `LOGOS` is
+ * refused here, with the names (`client/tui.ts`).
  *
  * **`/chat` starts a chat** (M11-1, M11-15): `POST /chats`, from any view.
  *
@@ -69,6 +73,7 @@ import { FOLDER_GONE, folderToSend } from "./folder.ts";
 import { loopMessage } from "./loop.ts";
 import { fold, MENTION, type Named, targetOf } from "./mention.ts";
 import { printable } from "./room.ts";
+import { isLogo, LOGOS, type Logo } from "./tui.ts";
 
 /** One agent, as `POST /rooms` and `POST /rooms/:id/agents` take it. A
  *  `base` of `@name` is that participant's branch, looked up at send. */
@@ -152,13 +157,15 @@ export function commandFolder(c: RouteCommand): string | undefined {
 /** What a typed line is: a command, a form to open (a bare `/new`, `/add`,
  *  `/chat`, `/loop`, or `/config`), what an agent changed (`/diff`, M4-6),
  *  the person's shell (`/term`, M4-13), the installed agents (`/setup`,
- *  M9-3), or a line that is refused before any request. */
+ *  M9-3), the sidebar's logo (`/logo`, #652), or a line that is refused
+ *  before any request. */
 export type Command =
   | RouteCommand
   | { verb: "leave" }
   | { verb: "help" }
   | { verb: "term" }
   | { verb: "setup"; done: boolean }
+  | { verb: "logo"; name?: Logo }
   | { verb: "form"; form: "new" | "add" | "chat" | "loop" | "config" }
   | { verb: "diff"; id: string; name: string; against: "head" | "base" }
   | { verb: "models"; id: string; name: string }
@@ -187,6 +194,7 @@ export const HELP = [
   "@name /diff [base]",
   "@name /ff --from @name",
   "/setup [done]   /config   /term   /dismiss   /delete   /leave   /help",
+  `/logo [${LOGOS.join("|")}]`,
   "/new, /add, /chat and /loop alone open forms, as /config does; ctrl+o opens the menu",
 ];
 
@@ -210,6 +218,7 @@ export const USAGE: Record<string, string> = {
   ff: "usage: @name /ff --from @name",
   setup: "usage: /setup [done]",
   config: "usage: /config",
+  logo: `usage: /logo [${LOGOS.join("|")}]`,
 };
 
 type AgentVerb =
@@ -237,7 +246,8 @@ type RoomVerb =
   | "help"
   | "term"
   | "setup"
-  | "config";
+  | "config"
+  | "logo";
 type RoomVerbFamily = "untargeted" | "setting" | "simple" | "form";
 
 // One owner for room-verb membership and family; the parser derives both.
@@ -255,6 +265,7 @@ const ROOM_VERB_FAMILY = {
   term: "untargeted",
   setup: "simple",
   config: "simple",
+  logo: "simple",
 } satisfies Record<RoomVerb, RoomVerbFamily>;
 
 const AGENT_VERB_MEMBERS = {
@@ -417,6 +428,13 @@ function parseSimpleRoom(
   args: string[],
   remote: boolean,
 ): ParsedCommand | undefined {
+  if (verb === "logo") {
+    const [name, ...extra] = args;
+    if (extra.length || (name !== undefined && !isLogo(name))) {
+      return { error: USAGE.logo as string };
+    }
+    return name === undefined ? { verb } : { verb, name };
+  }
   if (verb !== "setup" && verb !== "config" && verb !== "loop") {
     return undefined;
   }

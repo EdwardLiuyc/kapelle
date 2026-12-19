@@ -1759,3 +1759,25 @@ test("no level row on the join forms or the agent menu: @name /level shows the m
   type(box, "level");
   assert.doesNotMatch(shownOf(box), levelRow);
 });
+
+test("/logo previews the style under the cursor, Enter picks it, and Esc picks none (#652)", () => {
+  const picked: string[] = [];
+  const box = makeBox(NO_DAEMON_YET);
+  box.pickLogo("score", (logo) => picked.push(logo));
+  assert.equal(box.panel?.title, "logo");
+  // The cursor starts on the saved logo, drawn above the list.
+  assert.match(shownOf(box), /♪/);
+  assert.match(shownOf(box), /→ score/);
+  down(box, 1);
+  assert.match(shownOf(box), /^██╗ {2}██╗/);
+  assert.doesNotMatch(shownOf(box), /♪/);
+  assert.match(shownOf(box), /→ k/);
+  pressKey(box, "\x1b");
+  assert.equal(box.panel, undefined);
+  assert.equal(picked.length, 0);
+  box.pickLogo("score", (logo) => picked.push(logo));
+  down(box, 1);
+  pressKey(box, "\r");
+  assert.equal(box.panel, undefined);
+  assert.deepEqual(picked, ["k"]);
+});

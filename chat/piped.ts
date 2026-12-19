@@ -444,6 +444,12 @@ async function chatPiped(
       );
       continue;
     }
+    if (c.verb === "logo") {
+      console.error(
+        "! the logo is in the sidebar: run kapelle chat on a terminal",
+      );
+      continue;
+    }
     if (c.verb === "setup") {
       const r = await (c.done ? markDone(d) : findAgain(d)).catch(
         () => undefined,

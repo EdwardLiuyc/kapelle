@@ -129,16 +129,43 @@ const magenta = colour(35, 39);
 /** One of the 256 colours, as text and as background. */
 const fg = (n: number) => colour(`38;5;${n}`, 39);
 const bg = (n: number) => colour(`48;5;${n}`, 49);
+const truecolor = () =>
+  /^(truecolor|24bit)$/i.test(process.env.COLORTERM ?? "");
 /** An RGB background and its 256-colour fallback. `COLORTERM` chooses at
  *  each call, so a test can set it. */
 const bgRgb = (r: number, g: number, b: number, fallback: number) => {
   const exact = colour(`48;2;${r};${g};${b}`, 49);
   const back = bg(fallback);
-  return (s: string): string =>
-    /^(truecolor|24bit)$/i.test(process.env.COLORTERM ?? "")
-      ? exact(s)
-      : back(s);
+  return (s: string): string => (truecolor() ? exact(s) : back(s));
 };
+/** The xterm cube's six levels. */
+const LEVELS = [0, 95, 135, 175, 215, 255];
+/** The nearest of the 256 colours to `rgb`: a cube colour or a gray. */
+const nearest256 = (rgb: readonly number[]) => {
+  const at = rgb.map((v) =>
+    // pi-lens-ignore: nested-ternary
+    v < 48 ? 0 : v < 115 ? 1 : Math.floor((v - 35) / 40),
+  );
+  const [r = 0, g = 0, b = 0] = at;
+  const gray = Math.min(
+    23,
+    Math.max(0, Math.round((rgb.reduce((a, v) => a + v, 0) / 3 - 8) / 10)),
+  );
+  const far = (to: readonly number[]) =>
+    rgb.reduce((sum, v, i) => sum + (v - (to[i] ?? 0)) ** 2, 0);
+  const cube = at.map((i) => LEVELS[i] ?? 0);
+  const g8 = 8 + 10 * gray;
+  return far([g8, g8, g8]) < far(cube) ? 232 + gray : 16 + 36 * r + 6 * g + b;
+};
+/** An RGB foreground, or the nearest 256 colour without truecolor. */
+const fgRgb = (rgb: readonly number[]) => {
+  const exact = colour(`38;2;${rgb.join(";")}`, 39);
+  const back = fg(nearest256(rgb));
+  return (s: string): string => (truecolor() ? exact(s) : back(s));
+};
+/** The same as a background. */
+const bgOf = (rgb: readonly number[]) =>
+  bgRgb(rgb[0] ?? 0, rgb[1] ?? 0, rgb[2] ?? 0, nearest256(rgb));
 const plain = (s: string) => s;
 
 /** A rendered line without its padding: the trailing spaces and the style
@@ -192,6 +219,7 @@ function shellRefusal(
 export {
   address,
   bg,
+  bgOf,
   bgRgb,
   bold,
   chatEndedLine,
@@ -200,11 +228,13 @@ export {
   endedLine,
   endedLineOf,
   fg,
+  fgRgb,
   green,
   inverse,
   italic,
   magenta,
   NO_DAEMON,
+  nearest256,
   plain,
   red,
   revivedLine,
