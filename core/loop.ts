@@ -31,11 +31,10 @@
  * named `<name>.md` is skipped, and a link counts by what it points to. A
  * missing folder or file is skipped; one that cannot be read is an error, not
  * an empty folder. Failing the whole list is deliberate: a partial list could
- * hide the folder a person must fix,
- * while a start must never fall through to a lower-precedence recipe after a
- * read error. The user folder follows `userConfigPath`'s `XDG_CONFIG_HOME`
- * rule (`core/config.ts`); this module runs on the daemon, whose config folder
- * is the one that counts.
+ * hide the folder a person must fix, while a start must never fall through to
+ * a lower-precedence recipe after a read error. The user folder follows
+ * `userConfigPath`'s `XDG_CONFIG_HOME` rule (`core/config.ts`); this module
+ * runs on the daemon, whose config folder is the one that counts.
  */
 
 import { type Dirent, existsSync } from "node:fs";

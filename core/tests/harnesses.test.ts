@@ -16,9 +16,9 @@ import {
   fakePath,
   gone,
   needs,
-  shortNameOf,
+  shortNameOrSkip,
   stopProcess,
-  substDrive,
+  substDriveOrSkip,
   tempDir,
   unixOnly,
   windowsOnly,
@@ -697,7 +697,7 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
   assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
 });
 
-test("Windows: packageVersion finds the package through alternate launcher spellings (issue #647)", {
+test("Windows: packageVersion reads alternate launcher spellings (issue #647 consistency guard)", {
   skip: windowsOnly(),
 }, async (t) => {
   const root = await tempDir(t);
@@ -722,26 +722,23 @@ test("Windows: packageVersion finds the package through alternate launcher spell
   const versionOn = async (path: string) =>
     (await findAgents(path)).pi?.acpVersion;
 
+  // A consistency guard, not a regression proof: Windows accepts these
+  // spellings in the filesystem calls, and the package sits below the root,
+  // so the old plain realpathSync walk also found package.json.
   assert.equal(await versionOn(bin), "9.8.7");
   assert.equal(await versionOn(bin.toUpperCase()), "9.8.7");
   assert.equal(await versionOn(`\\\\?\\${bin}`), "9.8.7");
 
   await t.test("8.3 short name", async (st) => {
-    const short = shortNameOf(bin);
-    if (short === undefined) {
-      st.skip("no distinct 8.3 name for this folder");
-      return;
-    }
+    const short = shortNameOrSkip(st, bin);
+    if (short === undefined) return;
     assert.equal(await versionOn(short), "9.8.7");
   });
 
   await t.test("mapped/subst drive", async (st) => {
-    const mapped = substDrive(st, bin);
-    if ("reason" in mapped) {
-      st.skip(mapped.reason);
-      return;
-    }
-    assert.equal(await versionOn(`${mapped.drive}\\`), "9.8.7");
+    const drive = substDriveOrSkip(st, bin);
+    if (drive === undefined) return;
+    assert.equal(await versionOn(`${drive}\\`), "9.8.7");
   });
 });
 

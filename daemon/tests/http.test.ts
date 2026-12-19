@@ -23,8 +23,8 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { realPathSyncOnDisk } from "../../core/runtime.ts";
 import {
-  shortNameOf,
-  substDrive,
+  shortNameOrSkip,
+  substDriveOrSkip,
   unixOnly,
   windowsOnly,
 } from "../../integration/helpers.ts";
@@ -318,20 +318,14 @@ test("existingDir returns one folder for Windows spellings (issue #647)", {
   assert.equal(existingDir(`\\\\?\\${dir}`, "cwd"), canonical);
 
   await t.test("8.3 short name", (st) => {
-    const short = shortNameOf(dir);
-    if (short === undefined) {
-      st.skip("no distinct 8.3 name for this folder");
-      return;
-    }
+    const short = shortNameOrSkip(st, dir);
+    if (short === undefined) return;
     assert.equal(existingDir(short, "cwd"), canonical);
   });
 
   await t.test("mapped/subst drive", (st) => {
-    const mapped = substDrive(st, dir);
-    if ("reason" in mapped) {
-      st.skip(mapped.reason);
-      return;
-    }
-    assert.equal(existingDir(`${mapped.drive}\\`, "cwd"), canonical);
+    const drive = substDriveOrSkip(st, dir);
+    if (drive === undefined) return;
+    assert.equal(existingDir(`${drive}\\`, "cwd"), canonical);
   });
 });

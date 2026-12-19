@@ -114,12 +114,22 @@ export function shortNameOf(path: string): string | undefined {
     : undefined;
 }
 
-/** A temporary Windows `subst` drive for `target`, or why it could not be
- *  made. The drive is removed when the test ends. */
-export function substDrive(
+/** `shortNameOf`, or skip the test when 8.3 names are off or already short. */
+export function shortNameOrSkip(
+  t: TestContext,
+  path: string,
+): string | undefined {
+  const short = shortNameOf(path);
+  if (short === undefined) t.skip("no distinct 8.3 name for this folder");
+  return short;
+}
+
+/** A temporary Windows `subst` drive for `target`, or skip the test with the
+ *  reason it could not be made. The drive is removed when the test ends. */
+export function substDriveOrSkip(
   t: TestContext,
   target: string,
-): { drive: string } | { reason: string } {
+): string | undefined {
   const letters = "ZYXWVUTSRQPONMLKJIHGFED";
   // Start at a different letter per process, so parallel test files do not
   // race for the same drive.
@@ -130,17 +140,19 @@ export function substDrive(
     if (existsSync(`${drive}\\`)) continue;
     const made = spawnSync("subst", [drive, target], { encoding: "utf8" });
     if (made.error) {
-      return { reason: `subst could not run: ${made.error.message}` };
+      t.skip(`subst could not run: ${made.error.message}`);
+      return undefined;
     }
     if (made.status === 0) {
       t.after(() => {
         spawnSync("subst", [drive, "/D"], { encoding: "utf8" });
       });
-      return { drive };
+      return drive;
     }
     last = (made.stderr || made.stdout || "").trim() || `exit ${made.status}`;
   }
-  return { reason: `subst could not map a drive: ${last}` };
+  t.skip(`subst could not map a drive: ${last}`);
+  return undefined;
 }
 
 /** The path is absent: assert a spawn or command left no marker behind. */
