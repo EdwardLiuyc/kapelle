@@ -771,7 +771,8 @@ test("/add omits cwd when the folder is changed back to the room's (#650)", asyn
   pressKey(box, "\r");
   type(box, `\x15${otherCwd}\r`);
   pressKey(box, "\r");
-  type(box, `\x15${roomCwd}\r`);
+  // A trailing slash: the check compares resolved folders, not typed text.
+  type(box, `\x15${roomCwd}/\r`);
   down(box, 1);
   pressKey(box, "\r");
   assert.equal(lastAdd(ran).cwd, undefined);
