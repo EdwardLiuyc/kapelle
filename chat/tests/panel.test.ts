@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { parseCommand, type RouteCommand } from "../../client/command.ts";
@@ -718,8 +718,8 @@ test("/chat keeps the folder row as – and hints at a scratch folder while empt
   assert.match(shownOf(box), /Leave empty for a scratch folder/);
 });
 
-test("/add shows the room's folder, hints when cleared, and restores it (#650)", async (t) => {
-  const roomCwd = await tempDir(t);
+test("/add shows the room's folder, hints when cleared, and restores it (#650)", () => {
+  const roomCwd = resolve("/w/room");
   const box = addBox(roomCwd, []);
 
   box.addForm();
@@ -740,18 +740,18 @@ test("/add shows the room's folder, hints when cleared, and restores it (#650)",
   assert.doesNotMatch(shownOf(box), /Empty = room's folder/);
 });
 
-test("/add omits cwd when the folder is untouched (#650)", async (t) => {
+test("/add omits cwd when the folder is untouched (#650)", () => {
   const ran: RouteCommand[] = [];
-  const box = addBox(await tempDir(t), ran);
+  const box = addBox(resolve("/w/room"), ran);
   box.addForm();
   down(box, 8);
   pressKey(box, "\r");
   assert.equal(lastAdd(ran).cwd, undefined);
 });
 
-test("/add omits cwd when the cleared folder is left with Enter (#650)", async (t) => {
+test("/add omits cwd when the cleared folder is left with Enter (#650)", () => {
   const ran: RouteCommand[] = [];
-  const box = addBox(await tempDir(t), ran);
+  const box = addBox(resolve("/w/room"), ran);
   box.addForm();
   down(box, 7);
   pressKey(box, "\r");
@@ -761,9 +761,9 @@ test("/add omits cwd when the cleared folder is left with Enter (#650)", async (
   assert.equal(lastAdd(ran).cwd, undefined);
 });
 
-test("/add omits cwd when the folder is changed back to the room's (#650)", async (t) => {
-  const roomCwd = await tempDir(t);
-  const otherCwd = await tempDir(t);
+test("/add omits cwd when the folder is changed back to the room's (#650)", () => {
+  const roomCwd = resolve("/w/room");
+  const otherCwd = resolve("/w/other");
   const ran: RouteCommand[] = [];
   const box = addBox(roomCwd, ran);
   box.addForm();
@@ -778,10 +778,10 @@ test("/add omits cwd when the folder is changed back to the room's (#650)", asyn
   assert.equal(lastAdd(ran).cwd, undefined);
 });
 
-test("/add sends a different folder as cwd (#650)", async (t) => {
-  const otherCwd = await tempDir(t);
+test("/add sends a different folder as cwd (#650)", () => {
+  const otherCwd = resolve("/w/other");
   const ran: RouteCommand[] = [];
-  const box = addBox(await tempDir(t), ran);
+  const box = addBox(resolve("/w/room"), ran);
   box.addForm();
   down(box, 7);
   pressKey(box, "\r");
