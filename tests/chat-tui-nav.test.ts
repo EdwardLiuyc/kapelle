@@ -12,7 +12,9 @@
 
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { logoLines } from "../chat/tui/logo.ts";
 import type { ParticipantDto } from "../client/contract.ts";
+import { DEFAULT_LOGO } from "../client/tui.ts";
 import {
   addRepo as added,
   api,
@@ -35,6 +37,11 @@ import {
   until,
   withAgent,
 } from "../integration/helpers.ts";
+
+/** The rows the default logo takes at the sidebar's top (#652): its own,
+ *  then an empty row above and one under it. A sidebar click under it is
+ *  counted from here, so a new default logo moves the clicks with it. */
+const LOGO_ROWS = logoLines(DEFAULT_LOGO).length + 2;
 
 // --- chat rooms (chat MVP) ------------------------------------------------------
 
@@ -91,9 +98,10 @@ test("chat.ts on a real terminal follows a second room off screen, switches to i
   // room A's agent, so the target is it, not bob.
   await press("\x1b[1;3A\x10", "→ mock-agent");
   // A left click on the first room's row (SGR mouse, 1-based), under the
-  // logo's three rows, the empty rows above and under it and the title,
-  // opens room A's timeline, whose header names the room.
-  await press("\x1b[<0;4;7M\x1b[<0;4;7m", "room room-");
+  // logo and the title, opens room A's timeline, whose header names the
+  // room.
+  const room = LOGO_ROWS + 2;
+  await press(`\x1b[<0;4;${room}M\x1b[<0;4;${room}m`, "room room-");
   // ctrl+t hides the sidebar; the strip that stands in for it is drawn.
   await press("\x14", "»");
   child.stdin.write("/leave\r");
@@ -687,8 +695,9 @@ test("chat.ts on a real terminal hides the sidebar with a click on «, and shows
 }, async (t) => {
   const { child, press, seen, exited, out } = await chatOnPty(t);
   // SGR mouse, 1-based: the « sits at the end of the title row, under the
-  // logo's three rows and the empty rows above and under it.
-  await press("\x1b[<0;30;6M\x1b[<0;30;6m", "»");
+  // logo.
+  const title = LOGO_ROWS + 1;
+  await press(`\x1b[<0;30;${title}M\x1b[<0;30;${title}m`, "»");
   await press("\x1b[<0;1;1M\x1b[<0;1;1m", "rooms");
   child.stdin.write(LEAVE);
   await seen("left room");

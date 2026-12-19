@@ -3,8 +3,8 @@
  *
  * The box at the centre of the timeline (M4-5) and what it shows: the
  * ctrl+o menu, a pick list, a text box, the help, the setup list (M9-3),
- * the logo list with its preview (#652), and the forms for a new room, an added agent, a loop (M9-5d) and the
- * project config (M10-5).
+ * the logo list with its preview (#652), and the forms for a new room, an
+ * added agent, a loop (M9-5d) and the project config (M10-5).
  * It owns the open pop-up. Esc goes back one level, and a first-level menu
  * closes it. A command it sends goes through the
  * screen's `run`; the question box is `chat/tui/question.ts`.
