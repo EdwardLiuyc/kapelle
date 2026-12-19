@@ -2067,7 +2067,9 @@ admin. The job first ran `fsutil 8dot3name set 1`, so new folders got no 8.3 nam
 probe's "8.3 name" line read "none". Long path: 308 characters. `mkdir` and a file
 write past 260 worked. A spawn `cwd` past 260 failed with `ENOENT`, and with the
 `\\?\` prefix it **also** failed with `ENOENT`. So the prefix works only where the
-folders have 8.3 names, which fits the 112-character working folder of run 2.
+folders have 8.3 names, which fits the 112-character working folder of run 2. To
+run it again, start `.github/workflows/windows-probe.yml` by hand; that job left
+`code_checks.yml` after this run.
 
 ## What this note does not cover
 
