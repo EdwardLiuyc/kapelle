@@ -291,6 +291,73 @@ test("a failed set_mode warns rather than killing the run", async () => {
 
 // --- the ask prompt ------------------------------------------------------------
 
+/** Streams readline treats as a terminal, so ^C is a key it reports as SIGINT. */
+function fakeTerminal(): { input: PassThrough; output: PassThrough } {
+  return {
+    input: Object.assign(new PassThrough(), { isTTY: true }),
+    output: Object.assign(new PassThrough(), { isTTY: true }),
+  };
+}
+
+function feedCtrlC(input: PassThrough): Promise<void> {
+  input.write("\x03");
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+function askOnce(asker: ReturnType<typeof makeAskPolicy>): void {
+  void asker.policy({
+    agent: "h",
+    toolCall: { title: "t", kind: "edit" },
+    options: [],
+  });
+}
+
+test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)", async (t) => {
+  let handled = false;
+  const onSigint = () => {
+    handled = true;
+  };
+  process.on("SIGINT", onSigint);
+  t.after(() => process.off("SIGINT", onSigint));
+  const sent: unknown[][] = [];
+  t.mock.method(process, "kill", (...args: unknown[]) => {
+    sent.push(args);
+    return true;
+  });
+
+  const { input, output } = fakeTerminal();
+  const asker = makeAskPolicy({ input, output });
+  t.after(() => asker.close());
+  askOnce(asker);
+  await feedCtrlC(input);
+
+  assert.equal(handled, true, "the installed SIGINT handler ran");
+  assert.deepEqual(sent, [], "no signal was sent");
+});
+
+test("ask sends SIGINT to itself when no SIGINT handler is installed (D17)", async (t) => {
+  const listeners = process.listeners("SIGINT");
+  process.removeAllListeners("SIGINT");
+  t.after(() => {
+    process.removeAllListeners("SIGINT");
+    for (const listener of listeners) process.on("SIGINT", listener);
+  });
+  assert.equal(process.listenerCount("SIGINT"), 0);
+  const sent: unknown[][] = [];
+  t.mock.method(process, "kill", (...args: unknown[]) => {
+    sent.push(args);
+    return true;
+  });
+
+  const { input, output } = fakeTerminal();
+  const asker = makeAskPolicy({ input, output });
+  t.after(() => asker.close());
+  askOnce(asker);
+  await feedCtrlC(input);
+
+  assert.deepEqual(sent, [[process.pid, "SIGINT"]]);
+});
+
 test("the ask prompt draws the harness's title and kind with no escape sequence and on one line (#229)", async () => {
   const input = new PassThrough();
   const output = new PassThrough();

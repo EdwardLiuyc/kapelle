@@ -90,9 +90,14 @@ export function makeAskPolicy(
   const rl = createInterface(io);
   // On a TTY readline reads ^C as a key, not a signal, and with no listener it
   // closes itself: the open question never answers and the process's own
-  // SIGINT handler never runs, so a ^C at the prompt hung the run. Re-raising
-  // it as a real signal hands it to whichever handler the caller installed.
-  rl.on("SIGINT", () => process.kill(process.pid, "SIGINT"));
+  // SIGINT handler never runs, so a ^C at the prompt hung the run. Hand it to
+  // the caller's handler directly when one is installed: on Windows a
+  // self-sent SIGINT ends the process at once, so the handler would never run.
+  // With no handler, keep sending the real signal as before.
+  rl.on("SIGINT", () => {
+    if (process.listenerCount("SIGINT") > 0) process.emit("SIGINT");
+    else process.kill(process.pid, "SIGINT");
+  });
   const ask = (q: string) => new Promise<string>((res) => rl.question(q, res));
   return {
     close: () => rl.close(),
