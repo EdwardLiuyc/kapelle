@@ -1,0 +1,26 @@
+name: Windows probe
+
+# M13-7c (D9): `integration/windows-probe.mjs` on GitHub's Windows runner, with
+# 8.3 names off for new folders, so its long-path lines show whether a `\\?\`
+# spawn needs them. docs/FINDINGS.md §Windows records the result. It asserts
+# nothing, so it runs only when someone starts it by hand.
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    windows-probe:
+        runs-on: windows-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+              with:
+                  node-version: 24
+            - run: |
+                  fsutil 8dot3name set 1
+                  node integration/windows-probe.mjs
