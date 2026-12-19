@@ -712,6 +712,8 @@ test("/chat keeps the folder row as – and hints at a scratch folder while empt
   pressKey(box, "\r");
   assert.equal(box.panel?.title, "new chat › folder");
   assert.match(shownOf(box), /Leave empty for a scratch folder/);
+  type(box, " ");
+  assert.match(shownOf(box), /Leave empty for a scratch folder/);
   type(box, "x");
   assert.doesNotMatch(shownOf(box), /Leave empty for a scratch folder/);
   type(box, "\x15");

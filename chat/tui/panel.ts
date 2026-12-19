@@ -1002,9 +1002,9 @@ function panelParts({
       empty?: string;
       /** Tab completes a folder path. */
       folder?: true;
-      /** A hint under an empty folder box while it is open (#650). */
+      /** A hint under the open folder box while it is empty; folder fields only (#650). */
       hint?: string;
-      /** What Enter on an empty folder box leaves in the form (#650). */
+      /** What Enter on an empty box leaves in the form (#650). */
       emptyValue?: string;
       /** Every value is literal: `–` and the `other…` names are not sentinels. */
       verbatim?: true;
@@ -1051,13 +1051,19 @@ function panelParts({
       let options: string[] = [];
       return {
         render(w) {
+          const hint =
+            f.hint && !input.getValue().trim()
+              ? wrapTextWithAnsi(dim(f.hint), w)
+              : [];
           const lines = input.render(w);
-          if (f.hint && !input.getValue())
-            lines.push(...wrapTextWithAnsi(dim(f.hint), w));
-          if (!options.length) return lines;
+          if (!options.length) return [...lines, ...hint];
           const shown = options.slice(0, 12).map((o) => `${o}/`);
           if (options.length > 12) shown.push("…");
-          return [...lines, ...wrapTextWithAnsi(dim(shown.join("  ")), w)];
+          return [
+            ...lines,
+            ...hint,
+            ...wrapTextWithAnsi(dim(shown.join("  ")), w),
+          ];
         },
         handleInput(key) {
           options = [];
