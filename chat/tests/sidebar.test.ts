@@ -625,15 +625,16 @@ test("the logo sits above the first title and gives way before an agent's second
       // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR codes
       .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
       .slice(0, height);
-  // Title, room and ann's two rows: 4. With the logo's 4 rows, 8 is under
-  // 2/3 of 13, so the logo shows.
-  const tall = rowsAt(13);
-  assert.match(tall[0] ?? "", /^█▄▀─█▀▀█/);
-  assert.match(tall[3] ?? "", /^ +│$/);
-  assert.match(tall[4] ?? "", /── rooms ─+ « │$/);
+  // Title, room and ann's two rows: 4. With the logo's 3 rows and the empty
+  // rows above and under it, 9 is under 2/3 of 14, so the logo shows.
+  const tall = rowsAt(14);
+  assert.match(tall[0] ?? "", /^ +│$/);
+  assert.match(tall[1] ?? "", /^█▄▀─█▀▀█/);
+  assert.match(tall[4] ?? "", /^ +│$/);
+  assert.match(tall[5] ?? "", /── rooms ─+ « │$/);
   assert.match(tall.join("\n"), /○ ann ★ +│\n {6}claude · orchestrator/);
-  // At 12 the logo does not fit, but ann still takes two rows.
-  const short = rowsAt(12);
+  // At 13 the logo does not fit, but ann still takes two rows.
+  const short = rowsAt(13);
   assert.match(short[0] ?? "", /── rooms ─+ « │$/);
   assert.doesNotMatch(short.join("\n"), /█/);
   assert.match(short.join("\n"), /○ ann ★ +│\n {6}claude · orchestrator/);
@@ -646,10 +647,10 @@ test("the logo sits above the first title and gives way before an agent's second
       y,
       width: 32,
     } as never);
+  click(14, 0);
+  click(14, 5);
   click(13, 0);
-  click(13, 4);
-  click(12, 0);
-  assert.deepEqual(toggled, [13, 12]);
+  assert.deepEqual(toggled, [14, 13]);
 });
 
 test("the k logo's seven rows hide before an agent's second row too (#652)", (t) => {
@@ -674,15 +675,17 @@ test("the k logo's seven rows hide before an agent's second row too (#652)", (t)
       // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR codes
       .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
       .slice(0, height);
-  // `k` is 6 rows plus its empty row; with the title, room and ann's two
-  // rows, 3 * (7 + 4) = 33 is under 2/3 of 17 but not of 16.
-  const tall = rowsAt(17);
-  assert.match(tall[0] ?? "", /^██╗ {2}██╗/);
-  assert.match(tall[2] ?? "", /kapelle/);
-  assert.match(tall[7] ?? "", /── rooms ─+ « │$/);
+  // `k` is 6 rows plus the empty rows above and under it; with the title,
+  // room and ann's two rows, 3 * (8 + 4) = 36 is under 2/3 of 19 but not
+  // of 18.
+  const tall = rowsAt(19);
+  assert.match(tall[0] ?? "", /^ +│$/);
+  assert.match(tall[1] ?? "", /^██╗ {2}██╗/);
+  assert.match(tall[3] ?? "", /kapelle/);
+  assert.match(tall[8] ?? "", /── rooms ─+ « │$/);
   assert.match(tall.join("\n"), /○ ann ★ +│\n {6}claude · orchestrator/);
-  // At 16 the logo hides, and ann still takes two rows.
-  const short = rowsAt(16);
+  // At 18 the logo hides, and ann still takes two rows.
+  const short = rowsAt(18);
   assert.match(short[0] ?? "", /── rooms ─+ « │$/);
   assert.doesNotMatch(short.join("\n"), /██╗/);
   assert.match(short.join("\n"), /○ ann ★ +│\n {6}claude · orchestrator/);
