@@ -114,6 +114,35 @@ export function shortNameOf(path: string): string | undefined {
     : undefined;
 }
 
+/** A temporary Windows `subst` drive for `target`, or why it could not be
+ *  made. The drive is removed when the test ends. */
+export function substDrive(
+  t: TestContext,
+  target: string,
+): { drive: string } | { reason: string } {
+  const letters = "ZYXWVUTSRQPONMLKJIHGFED";
+  // Start at a different letter per process, so parallel test files do not
+  // race for the same drive.
+  const start = process.pid % letters.length;
+  let last = "no drive letter available";
+  for (let i = 0; i < letters.length; i++) {
+    const drive = `${letters[(start + i) % letters.length]}:`;
+    if (existsSync(`${drive}\\`)) continue;
+    const made = spawnSync("subst", [drive, target], { encoding: "utf8" });
+    if (made.error) {
+      return { reason: `subst could not run: ${made.error.message}` };
+    }
+    if (made.status === 0) {
+      t.after(() => {
+        spawnSync("subst", [drive, "/D"], { encoding: "utf8" });
+      });
+      return { drive };
+    }
+    last = (made.stderr || made.stdout || "").trim() || `exit ${made.status}`;
+  }
+  return { reason: `subst could not map a drive: ${last}` };
+}
+
 /** The path is absent: assert a spawn or command left no marker behind. */
 export async function assertAbsent(
   path: string,

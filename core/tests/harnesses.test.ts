@@ -16,7 +16,9 @@ import {
   fakePath,
   gone,
   needs,
+  shortNameOf,
   stopProcess,
+  substDrive,
   tempDir,
   unixOnly,
   windowsOnly,
@@ -693,6 +695,54 @@ test("Windows: real npm .cmd launchers start mock-agent.mjs and read both versio
     (err) => err instanceof SpawnError && /\.bat file.*--cmd/.test(err.message),
   );
   assert.match(await readFile(log, "utf8"), /failed to spawn "old": .*--cmd/);
+});
+
+test("Windows: packageVersion finds the package through alternate launcher spellings (issue #647)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await tempDir(t);
+  const bin = join(root, "package-version-launcher-folder");
+  const pkg = join(bin, "node_modules", "pi-acp");
+  await mkdir(join(pkg, "dist"), { recursive: true });
+  await writeFile(join(pkg, "dist", "index.js"), "");
+  await writeFile(
+    join(pkg, "package.json"),
+    JSON.stringify({ version: "9.8.7" }),
+  );
+  await writeFile(
+    join(bin, "pi-acp.cmd"),
+    [
+      "SET dp0=%~dp0",
+      'SET "_prog=node"',
+      "@echo off",
+      '& "%_prog%" "%dp0%\\node_modules\\pi-acp\\dist\\index.js" %*',
+      "",
+    ].join("\r\n"),
+  );
+  const versionOn = async (path: string) =>
+    (await findAgents(path)).pi?.acpVersion;
+
+  assert.equal(await versionOn(bin), "9.8.7");
+  assert.equal(await versionOn(bin.toUpperCase()), "9.8.7");
+  assert.equal(await versionOn(`\\\\?\\${bin}`), "9.8.7");
+
+  await t.test("8.3 short name", async (st) => {
+    const short = shortNameOf(bin);
+    if (short === undefined) {
+      st.skip("no distinct 8.3 name for this folder");
+      return;
+    }
+    assert.equal(await versionOn(short), "9.8.7");
+  });
+
+  await t.test("mapped/subst drive", async (st) => {
+    const mapped = substDrive(st, bin);
+    if ("reason" in mapped) {
+      st.skip(mapped.reason);
+      return;
+    }
+    assert.equal(await versionOn(`${mapped.drive}\\`), "9.8.7");
+  });
 });
 
 test("Windows: stop kills a launcher-started harness and its child after the 5 s grace (M13-5)", {

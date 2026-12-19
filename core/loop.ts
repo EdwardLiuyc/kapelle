@@ -25,10 +25,12 @@
  * The repository is the nearest folder at or above the given one's real path
  * that holds a `.git`: a folder in a main checkout, a file in a worktree.
  * The real path, as git and the daemon see it: a link from one repository
- * into another names the other one. It is found on disk, with no git
- * subprocess. A recipe is a file: a folder named `<name>.md` is skipped, and
- * a link counts by what it points to. A missing folder or file is skipped;
- * one that cannot be read is an error, not an empty folder. Failing the whole
+ * into another names the other one. On Windows `realPathSyncOnDisk` gives
+ * one spelling for an 8.3, changed-case, `\\?\` or mapped path (M13-7a). It
+ * is found on disk, with no git subprocess. A recipe is a file: a folder
+ * named `<name>.md` is skipped, and a link counts by what it points to. A
+ * missing folder or file is skipped; one that cannot be read is an error, not
+ * an empty folder. Failing the whole
  * list is deliberate: a partial list could hide the folder a person must fix,
  * while a start must never fall through to a lower-precedence recipe after a
  * read error. The user folder follows `userConfigPath`'s `XDG_CONFIG_HOME`
@@ -36,10 +38,11 @@
  * is the one that counts.
  */
 
-import { type Dirent, existsSync, realpathSync } from "node:fs";
+import { type Dirent, existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { userConfigPath } from "./config.ts";
+import { realPathSyncOnDisk } from "./runtime.ts";
 import { STATE_DIR } from "./worktree.ts";
 
 const SKILL = join(import.meta.dirname, "..", "assets", "orchestrator.md");
@@ -49,7 +52,7 @@ const SHIPPED = join(import.meta.dirname, "..", "assets", "loops");
  *  none. A folder that does not exist is walked as typed. */
 function gitTop(cwd: string): string | undefined {
   let dir = cwd;
-  if (existsSync(cwd)) dir = realpathSync(cwd);
+  if (existsSync(cwd)) dir = realPathSyncOnDisk(cwd);
   for (; ; dir = dirname(dir)) {
     if (existsSync(join(dir, ".git"))) return dir;
     if (dirname(dir) === dir) return undefined;

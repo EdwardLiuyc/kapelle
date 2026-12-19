@@ -12,7 +12,6 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -22,7 +21,13 @@ import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
-import { unixOnly } from "../../integration/helpers.ts";
+import { realPathSyncOnDisk } from "../../core/runtime.ts";
+import {
+  shortNameOf,
+  substDrive,
+  unixOnly,
+  windowsOnly,
+} from "../../integration/helpers.ts";
 import {
   callerOf,
   digest,
@@ -202,7 +207,7 @@ test("readBody counts a body sent without Content-Length", async () => {
 });
 
 test("existingDir starts ~, ~/… and a relative path from the daemon user's home (M11-5)", (t) => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "kapelle-home-")));
+  const home = realPathSyncOnDisk(mkdtempSync(join(tmpdir(), "kapelle-home-")));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, "src", "app"), { recursive: true });
   // `os.homedir()` reads `USERPROFILE` on Windows and `HOME` elsewhere.
@@ -300,4 +305,33 @@ test("existingDir returns the real path of a folder, else a 400", {
       String(bad),
     );
   }
+});
+
+test("existingDir returns one folder for Windows spellings (issue #647)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "kapelle-http-spellings-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const canonical = realPathSyncOnDisk(dir);
+  assert.equal(existingDir(dir, "cwd"), canonical);
+  assert.equal(existingDir(dir.toUpperCase(), "cwd"), canonical);
+  assert.equal(existingDir(`\\\\?\\${dir}`, "cwd"), canonical);
+
+  await t.test("8.3 short name", (st) => {
+    const short = shortNameOf(dir);
+    if (short === undefined) {
+      st.skip("no distinct 8.3 name for this folder");
+      return;
+    }
+    assert.equal(existingDir(short, "cwd"), canonical);
+  });
+
+  await t.test("mapped/subst drive", (st) => {
+    const mapped = substDrive(st, dir);
+    if ("reason" in mapped) {
+      st.skip(mapped.reason);
+      return;
+    }
+    assert.equal(existingDir(`${mapped.drive}\\`, "cwd"), canonical);
+  });
 });

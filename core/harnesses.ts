@@ -29,9 +29,10 @@
  * **On Windows every program starts through `protocol/launch.ts`** (M13-3):
  * the find, each `--version`, and npm. A find sees a `.cmd` launcher npm
  * wrote, so pi-acp's `package.json` is the one above the launcher's target,
- * not above the launcher. A launcher kapelle refuses counts as not found, so
- * a run never meets an agent setup called ready. npm is the one bundled with
- * the daemon's Node.
+ * not above the launcher. The target is resolved with `realPathSyncOnDisk`
+ * (M13-7a), so any Windows spelling reaches the same package. A launcher
+ * kapelle refuses counts as not found, so a run never meets an agent setup
+ * called ready. npm is the one bundled with the daemon's Node.
  *
  * **Stopping takes the whole tree** (M13-5): the version probe, the npm
  * timeout and `stopNpmInstalls()` await `killTree` (`protocol/process.ts`).
@@ -42,7 +43,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -54,7 +55,7 @@ import {
 } from "../protocol/launch.ts";
 import { killTree } from "../protocol/process.ts";
 import { AGENTS, type EnvSpec, resolveEnv } from "../protocol/registry.ts";
-import { stateDir } from "./runtime.ts";
+import { realPathSyncOnDisk, stateDir } from "./runtime.ts";
 
 /** What the find saw for one agent. */
 interface Found {
@@ -211,7 +212,7 @@ function packageVersion(
   let dir: string;
   try {
     dir = dirname(
-      realpathSync(
+      realPathSyncOnDisk(
         resolveLaunch(file, [], launchEnv(search), undefined, sys).target,
       ),
     );

@@ -18,7 +18,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { userConfigPath } from "../../core/config.ts";
-import { unixOnly } from "../../integration/helpers.ts";
+import {
+  shortNameOf,
+  substDrive,
+  unixOnly,
+  windowsOnly,
+} from "../../integration/helpers.ts";
 import { listRecipes, loopFolders, loopMessage } from "../loop.ts";
 
 /** The package's own folder, last in every lookup (M10-4). */
@@ -104,6 +109,38 @@ test("the repository's folder comes first, found from a subfolder or a link to o
     user,
     SHIPPED,
   ]);
+});
+
+test("Windows: loopFolders returns one repository folder for every spelling (issue #647)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const f = await folders(t, { "fix.md": "repo fix" }, {});
+  const expected = [
+    join(f.top, ".kapelle", "loops"),
+    join(f.env.XDG_CONFIG_HOME, "kapelle", "loops"),
+    SHIPPED,
+  ];
+  assert.deepEqual(loopFolders(f.top, f.env), expected);
+  assert.deepEqual(loopFolders(f.top.toUpperCase(), f.env), expected);
+  assert.deepEqual(loopFolders(`\\\\?\\${f.top}`, f.env), expected);
+
+  await t.test("8.3 short name", (st) => {
+    const shortRoot = shortNameOf(f.root);
+    if (shortRoot === undefined) {
+      st.skip("no distinct 8.3 name for this folder");
+      return;
+    }
+    assert.deepEqual(loopFolders(join(shortRoot, "repo"), f.env), expected);
+  });
+
+  await t.test("mapped/subst drive", (st) => {
+    const mapped = substDrive(st, f.top);
+    if ("reason" in mapped) {
+      st.skip(mapped.reason);
+      return;
+    }
+    assert.deepEqual(loopFolders(`${mapped.drive}\\`, f.env), expected);
+  });
 });
 
 test("the list names each recipe and its folder; for one name the repository's wins", async (t) => {
