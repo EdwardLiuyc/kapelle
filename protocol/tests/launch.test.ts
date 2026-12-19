@@ -9,9 +9,11 @@ import { test } from "node:test";
 import {
   findOnPath,
   LaunchError,
+  longCwdHint,
   readCmdShim,
   resolveLaunch,
   type System,
+  spawnCwd,
 } from "../launch.ts";
 
 /** The head every `cmd-shim` launcher starts with. */
@@ -282,4 +284,29 @@ test("a command named with an extension other than .exe or .cmd is refused", () 
         /--cmd/.test(err.message),
     );
   }
+});
+
+test("a long Windows cwd gets the \\\\?\\ prefix, and nothing else does (M13-7c)", () => {
+  const long = `C:\\${"a".repeat(250)}`;
+  const share = `\\\\host\\share\\${"a".repeat(250)}`;
+  assert.equal(spawnCwd(long, true), `\\\\?\\${long}`);
+  assert.equal(spawnCwd(share, true), `\\\\?\\UNC\\${share.slice(2)}`);
+  assert.equal(spawnCwd(`\\\\?\\${long}`, true), `\\\\?\\${long}`);
+  assert.equal(spawnCwd("C:\\repo", true), "C:\\repo");
+  assert.equal(spawnCwd(long.slice(0, 247), true), long.slice(0, 247));
+  assert.equal(
+    spawnCwd(long.slice(0, 248), true),
+    `\\\\?\\${long.slice(0, 248)}`,
+  );
+  const posixLong = `/${"a".repeat(300)}`;
+  assert.equal(spawnCwd(posixLong, false), posixLong);
+});
+
+test("a failed spawn names a long Windows cwd, a shorter folder and XDG_STATE_HOME, and only then (M13-7c)", () => {
+  const long = `C:\\${"a".repeat(300)}`;
+  const hint = longCwdHint(long, true);
+  assert.match(hint, /303 characters: use a shorter folder/);
+  assert.match(hint, /for a kapelle checkout, set XDG_STATE_HOME/);
+  assert.equal(longCwdHint("C:\\repo", true), "");
+  assert.equal(longCwdHint(`/${"a".repeat(300)}`, false), "");
 });

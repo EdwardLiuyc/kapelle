@@ -2048,6 +2048,29 @@ with PID 964 (child process of PID 8212) could not be terminated`, and a rerun p
 M13-5 therefore treats a stop as done when the pid is gone, not by `taskkill`'s exit
 code.
 
+**Later CI observation (M13-7c, not the probe).** In the Windows CI job of PR #648 at
+`ccbe9f5`, 2026-12-19, with `-c core.longpaths=true` on every git call:
+
+- git started in a folder past 260 characters with the `\\?\` prefix, then exited 128:
+  `Unable to read current working directory: Filename too long`.
+- `git worktree add` to a path past 260 characters exited 128: `'$GIT_DIR' too big`.
+- A spawn whose `\\?\` `cwd` did not exist made its pipes anyway, and the first read
+  failed with `ENOTCONN`. No listener heard it, so the test process saw an uncaught
+  error.
+
+So git for Windows cannot work in a checkout past 260 characters, whatever kapelle
+passes. D9's amendment of 2026-12-19 refuses such a checkout instead.
+
+**The probe with 8.3 names off (M13-7c).** The `windows-probe` CI job of PR #648 at
+`0bee1e4`, 2026-12-19: Windows Server 2025 Datacenter 10.0.26100, Node 24.24.0, an
+admin. The job first ran `fsutil 8dot3name set 1`, so new folders got no 8.3 name; the
+probe's "8.3 name" line read "none". Long path: 308 characters. `mkdir` and a file
+write past 260 worked. A spawn `cwd` past 260 failed with `ENOENT`, and with the
+`\\?\` prefix it **also** failed with `ENOENT`. So the prefix works only where the
+folders have 8.3 names, which fits the 112-character working folder of run 2. To
+run it again, start `.github/workflows/windows-probe.yml` by hand; that job left
+`code_checks.yml` after this run.
+
 ## What this note does not cover
 
 M0's questions are answered; these are the edges, collected so that no downstream story

@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -29,9 +29,10 @@ import {
   removeAfter,
   unixOnly,
   until,
+  windowsOnly,
 } from "../../integration/helpers.ts";
 import type { Policy } from "../agent.ts";
-import { AcpAgent, KEPT_TITLE } from "../agent.ts";
+import { AcpAgent, KEPT_TITLE, SpawnError } from "../agent.ts";
 
 /**
  * The structural shape a test needs from an emitted event. Declared here
@@ -1537,6 +1538,45 @@ test("a protocol mismatch rejects start and stop reaps the harness", async (t) =
     events.map((event) => event.update.sessionUpdate),
     ["_client_harness_spawned", "_client_harness_exited"],
   );
+});
+
+test("a failed spawn in a long Windows cwd names its length and XDG_STATE_HOME (M13-7c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  let cwd = await tempDir(t, "acp-long-");
+  while (cwd.length < 250) cwd = join(cwd, "a".repeat(40));
+  await mkdir(cwd, { recursive: true });
+  const agent = new AcpAgent({
+    name: "missing",
+    command: "kapelle-no-such-program",
+    cwd,
+    requestTimeoutMs: 5_000,
+  });
+  t.after(() => agent.stop());
+  await assert.rejects(
+    agent.start(),
+    (err: unknown) =>
+      err instanceof SpawnError &&
+      /working folder of \d{3,} characters: use a shorter folder; for a kapelle checkout, set XDG_STATE_HOME/.test(
+        err.message,
+      ),
+  );
+});
+
+test("a spawn in a missing long Windows cwd fails start and does not crash (M13-7c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  let cwd = join(await tempDir(t, "acp-gone-"), "missing");
+  while (cwd.length < 250) cwd = join(cwd, "a".repeat(40));
+  const agent = new AcpAgent({
+    name: "gone",
+    command: process.execPath,
+    args: [MOCK_AGENT],
+    cwd,
+    requestTimeoutMs: 5_000,
+  });
+  t.after(() => agent.stop());
+  await assert.rejects(agent.start(), SpawnError);
 });
 
 test("authentication methods produce the existing one-line login hint", async (t) => {

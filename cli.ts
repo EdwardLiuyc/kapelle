@@ -40,7 +40,6 @@
  * refuses it rather than sending its local folder and agent path over HTTP
  * (M11-4). `runDemoCommand` says where it works and why.
  */
-import { execFileSync } from "node:child_process";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { text } from "node:stream/consumers";
@@ -88,6 +87,7 @@ import {
   warnUnknownConfigEnv,
 } from "./core/config.ts";
 import { createEventBus } from "./core/events.ts";
+import { gitSync } from "./core/git.ts";
 import { newRunId } from "./core/ids.ts";
 import { mergeRun } from "./core/merge.ts";
 import { makeNotifier } from "./core/notify.ts";
@@ -1979,20 +1979,18 @@ type DemoRoomResult =
   | { ok: true; room: RoomDto }
   | { ok: false; code: string; message: string };
 
+/** The demo folder's git. `gitSync` adds `core.longpaths` on Windows
+ *  (M13-7c, D9), as every git call does. */
 function demoGit(cwd: string, ...args: string[]): void {
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=kapelle demo",
-      "-c",
-      "user.email=demo@kapelle.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    { cwd, stdio: "ignore", windowsHide: true },
-  );
+  gitSync(cwd, [
+    "-c",
+    "user.name=kapelle demo",
+    "-c",
+    "user.email=demo@kapelle.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    ...args,
+  ]);
 }
 
 async function removeOldDemoRooms(

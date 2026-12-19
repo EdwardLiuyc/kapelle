@@ -28,6 +28,16 @@
  * A name found nowhere goes on unchanged, so its spawn fails with `ENOENT`,
  * as on Linux.
  *
+ * **Windows: a long working folder gets a `\\?\` prefix** (M13-7c, D9). A
+ * spawn whose `cwd` is past 260 characters fails with `ENOENT`, even with
+ * `LongPathsEnabled` on. With the prefix it works only where the folders
+ * have 8.3 short names, and the child then sees the short name; where they
+ * are off it fails with `ENOENT` too (`docs/FINDINGS.md` §Windows).
+ * `spawnCwd` adds the prefix from 248 characters, Windows' own limit for a
+ * folder, so a short folder starts as it is. `longCwdHint` names the length
+ * after a failed spawn. git cannot work past 260 characters even when it
+ * starts, so `core/worktree.ts` refuses such a checkout.
+ *
  * The Windows rules read the system only through `System`, so a test on any
  * system runs them with a fake one (D15).
  */
@@ -209,4 +219,26 @@ export function resolveLaunch(
   return shim.node
     ? { file: sys.execPath, args: [target, ...args], target }
     : { file: target, args, target };
+}
+
+/** From this length a Windows `cwd` gets the `\\?\` prefix, and
+ *  `core/worktree.ts` refuses a new checkout. */
+export const LONG_CWD = 248;
+
+/** The `cwd` to pass to `spawn`: on Windows a long one gets the `\\?\`
+ *  prefix, or `\\?\UNC\` for a share. Any other path is returned as it is. */
+export function spawnCwd(cwd: string, onWindows = SYSTEM.win32): string {
+  return onWindows && cwd.length >= LONG_CWD
+    ? win32.toNamespacedPath(cwd)
+    : cwd;
+}
+
+/** What a failed spawn adds when its long Windows `cwd` can be the cause,
+ *  else "". */
+export function longCwdHint(cwd: string, onWindows = SYSTEM.win32): string {
+  return onWindows && cwd.length >= LONG_CWD
+    ? ` (Windows can refuse a working folder of ${cwd.length} characters: ` +
+        "use a shorter folder; for a kapelle checkout, set XDG_STATE_HOME to " +
+        "a shorter folder, for example XDG_STATE_HOME=C:\\k)"
+    : "";
 }

@@ -35,7 +35,7 @@ import {
   type OutgoingMessage,
   parseJsonRpcLine,
 } from "./json-rpc.ts";
-import { type Launch, resolveLaunch } from "./launch.ts";
+import { type Launch, longCwdHint, resolveLaunch, spawnCwd } from "./launch.ts";
 import { guardPathOnDisk } from "./path-guard.ts";
 import { answerScope, type PolicyAnswer, pickOption } from "./permission.ts";
 import { killTree } from "./process.ts";
@@ -448,7 +448,7 @@ export class AcpAgent {
     // `stdio: "pipe"` is the string form of ["pipe", "pipe", "pipe"] and gives
     // us non-null stdin/stdout/stderr in the type.
     const proc = spawn(launch.file, launch.args, {
-      cwd: this.cwd,
+      cwd: spawnCwd(this.cwd),
       env: this.env,
       stdio: "pipe",
       windowsHide: true,
@@ -461,7 +461,7 @@ export class AcpAgent {
       // but the durable log is the daemon's only copy. The stream is assigned
       // below before this event can fire; `close` (which follows a failed
       // spawn on Node >=24) remains the place that ends it.
-      const message = `failed to spawn "${this.command}": ${err.message}`;
+      const message = `failed to spawn "${this.command}": ${err.message}${longCwdHint(this.cwd)}`;
       this.#stderr.push(message);
       this.#stderrFile?.write(`${message}\n`);
       this.#failAll(new SpawnError(message));
@@ -478,11 +478,21 @@ export class AcpAgent {
     // `close` above fails every pending request with the real exit message and
     // the harness's own stderr, which is what the caller wants to read. Found
     // by CI on M1b-2 (#18) — a narrow race the local suite never lost.
-    proc.stdin.on("error", (err: Error) => {
+    //
+    // stdout and stderr get the same listener. The two line readers below
+    // emit their input's `error` again, so they get a no-op listener too: the
+    // stream's listener above already logged it. On Windows a spawn whose
+    // `cwd` is missing still makes its pipes, and the first read fails with
+    // `ENOTCONN` (M13-7c, measured in CI); `error` above has the cause.
+    const quiet = (label: string) => (err: Error) => {
       if (this.verbose) {
-        process.stderr.write(`[${this.name}:stdin] ${err.message}\n`);
+        process.stderr.write(`[${this.name}:${label}] ${err.message}\n`);
       }
-    });
+    };
+    const swallowReEmit = () => {};
+    proc.stdin.on("error", quiet("stdin"));
+    proc.stdout.on("error", quiet("stdout"));
+    proc.stderr.on("error", quiet("stderr"));
 
     // M2-4: a pid the daemon can record, so a harness that outlives a crash
     // can be found again (M2-5). `undefined` means the spawn failed.
@@ -522,9 +532,11 @@ export class AcpAgent {
       }, STDIO_DRAIN_MS);
     });
 
-    createInterface({ input: proc.stdout }).on("line", (line: string) => {
-      this.#onLine(line);
-    });
+    createInterface({ input: proc.stdout })
+      .on("error", swallowReEmit)
+      .on("line", (line: string) => {
+        this.#onLine(line);
+      });
 
     // Retained unconditionally, not only under --verbose: when a harness dies
     // mid-handshake its own explanation is the only useful thing we have, and
@@ -556,11 +568,15 @@ export class AcpAgent {
       this.#stderrFile = file;
     }
 
-    createInterface({ input: proc.stderr }).on("line", (line: string) => {
-      this.#stderr.push(line);
-      this.#stderrFile?.write(`${line}\n`);
-      if (this.verbose) process.stderr.write(`[${this.name}:stderr] ${line}\n`);
-    });
+    createInterface({ input: proc.stderr })
+      .on("error", swallowReEmit)
+      .on("line", (line: string) => {
+        this.#stderr.push(line);
+        this.#stderrFile?.write(`${line}\n`);
+        if (this.verbose) {
+          process.stderr.write(`[${this.name}:stderr] ${line}\n`);
+        }
+      });
 
     const res = await this.request<InitializeResponse>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
