@@ -35,7 +35,7 @@ import {
   type OutgoingMessage,
   parseJsonRpcLine,
 } from "./json-rpc.ts";
-import { type Launch, resolveLaunch } from "./launch.ts";
+import { type Launch, longCwdHint, resolveLaunch, spawnCwd } from "./launch.ts";
 import { guardPathOnDisk } from "./path-guard.ts";
 import { answerScope, type PolicyAnswer, pickOption } from "./permission.ts";
 import { killTree } from "./process.ts";
@@ -448,7 +448,7 @@ export class AcpAgent {
     // `stdio: "pipe"` is the string form of ["pipe", "pipe", "pipe"] and gives
     // us non-null stdin/stdout/stderr in the type.
     const proc = spawn(launch.file, launch.args, {
-      cwd: this.cwd,
+      cwd: spawnCwd(this.cwd),
       env: this.env,
       stdio: "pipe",
       windowsHide: true,
@@ -461,7 +461,7 @@ export class AcpAgent {
       // but the durable log is the daemon's only copy. The stream is assigned
       // below before this event can fire; `close` (which follows a failed
       // spawn on Node >=24) remains the place that ends it.
-      const message = `failed to spawn "${this.command}": ${err.message}`;
+      const message = `failed to spawn "${this.command}": ${err.message}${longCwdHint(this.cwd)}`;
       this.#stderr.push(message);
       this.#stderrFile?.write(`${message}\n`);
       this.#failAll(new SpawnError(message));

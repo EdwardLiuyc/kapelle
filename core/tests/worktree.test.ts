@@ -32,6 +32,7 @@ import {
   unixOnly,
   windowsOnly,
 } from "../../integration/helpers.ts";
+import { AcpAgent } from "../../protocol/agent.ts";
 import { readProjectConfig, readProjectLinkPaths } from "../config.ts";
 import { createEventBus } from "../events.ts";
 import {
@@ -1644,4 +1645,36 @@ test("an 8.3 spelling of the repository shares its queue and its checkout (M13-7
   const path = await worktrees.acquire("short");
   assert.equal(path, wtOf(root, "short"));
   assert.equal(existsSync(join(path, "README.md")), true);
+});
+
+test("mock-agent.mjs runs in a checkout past 260 characters and writes through the path guard (M13-7c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await repo(t);
+  let state = process.env.XDG_STATE_HOME ?? "";
+  while (state.length < 240) state = join(state, "a".repeat(40));
+  process.env.XDG_STATE_HOME = state;
+  const { worktrees } = await openWorktrees(root, RUN_ID);
+  assert.ok(worktrees);
+  const path = await worktrees.acquire("long");
+  assert.ok(path.length > 260, `${path.length} characters`);
+
+  const agent = new AcpAgent({
+    command: process.execPath,
+    args: [join(import.meta.dirname, "..", "..", "mock-agent.mjs")],
+    cwd: path,
+    policy: () => true,
+    requestTimeoutMs: 10_000,
+  });
+  try {
+    await agent.start();
+    await agent.newSession();
+    await agent.prompt("self test");
+  } finally {
+    await agent.stop();
+  }
+  assert.match(
+    await readFile(join(path, "ACP_TEST.md"), "utf8"),
+    /written by the mock agent through the client/,
+  );
 });

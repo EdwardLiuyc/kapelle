@@ -14,7 +14,9 @@ import {
   GitError,
   type GitOptions,
   git,
+  gitArgs,
   gitLine,
+  gitSync,
   gitWithInput,
   tryGit,
   tryGitLine,
@@ -402,6 +404,32 @@ test("a non-repository does not read as an old-git refusal", async (t) => {
   });
 });
 
+test("git gets core.longpaths first on Windows, and nowhere else (M13-7c)", () => {
+  assert.deepEqual(gitArgs(["status"], true), [
+    "-c",
+    "core.longpaths=true",
+    "status",
+  ]);
+  assert.deepEqual(gitArgs(["status"], false), ["status"]);
+});
+
+test("both git callers pass core.longpaths on Windows only (M13-7c)", async (t) => {
+  // git names a value given with -c as from the "command line".
+  const cwd = await gitRepo(t);
+  const args = ["config", "--show-origin", "--get-all", "core.longpaths"];
+  const fromAsync = await git(cwd, args, DIFF);
+  let fromSync = "";
+  try {
+    fromSync = gitSync(cwd, args);
+  } catch {
+    // Exit 1: no value anywhere.
+  }
+  const flagged = /^command line:\ttrue$/m;
+  for (const output of [fromAsync, fromSync]) {
+    assert.equal(flagged.test(output), process.platform === "win32", output);
+  }
+});
+
 test("only core/git.ts starts git", async () => {
   const startsGit = (source: string): boolean =>
     /\b(?:run|execFile|execFileSync|spawn|spawnSync|exec|execSync)\s*\(\s*["']git["']/.test(
@@ -417,6 +445,9 @@ test("only core/git.ts starts git", async () => {
       `${entry.name} starts git directly`,
     );
   }
+  // `kapelle demo` goes through `gitSync`, so it gets the same flag (M13-7c).
+  const cli = await readFile(join(core, "..", "cli.ts"), "utf8");
+  assert.equal(startsGit(cli), false, "cli.ts starts git directly");
   assert.equal(startsGit('await run("git", [])'), true);
   assert.equal(startsGit('await run("ps", [])'), false);
 });

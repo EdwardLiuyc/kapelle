@@ -28,6 +28,14 @@
  * A name found nowhere goes on unchanged, so its spawn fails with `ENOENT`,
  * as on Linux.
  *
+ * **Windows: a long working folder gets a `\\?\` prefix** (M13-7c, D9). A
+ * spawn whose `cwd` is past 260 characters fails with `ENOENT`, even with
+ * `LongPathsEnabled` on. With the prefix it works, and the child sees the
+ * folder's 8.3 short name (`docs/FINDINGS.md` §Windows). `spawnCwd` adds the
+ * prefix from 248 characters, Windows' own limit for a folder, so a short
+ * folder starts as it is. A drive with no 8.3 names can still refuse it, so
+ * `longCwdHint` names the length and `XDG_STATE_HOME` after a failed spawn.
+ *
  * The Windows rules read the system only through `System`, so a test on any
  * system runs them with a fake one (D15).
  */
@@ -209,4 +217,24 @@ export function resolveLaunch(
   return shim.node
     ? { file: sys.execPath, args: [target, ...args], target }
     : { file: target, args, target };
+}
+
+/** From this length a Windows `cwd` gets the `\\?\` prefix. */
+const LONG_CWD = 248;
+
+/** The `cwd` to pass to `spawn`: on Windows a long one gets the `\\?\`
+ *  prefix, or `\\?\UNC\` for a share. Any other path is returned as it is. */
+export function spawnCwd(cwd: string, onWindows = SYSTEM.win32): string {
+  return onWindows && cwd.length >= LONG_CWD
+    ? win32.toNamespacedPath(cwd)
+    : cwd;
+}
+
+/** What a failed spawn adds when its long Windows `cwd` can be the cause,
+ *  else "". */
+export function longCwdHint(cwd: string, onWindows = SYSTEM.win32): string {
+  return onWindows && cwd.length >= LONG_CWD
+    ? ` (Windows can refuse a working folder of ${cwd.length} characters: ` +
+        "set XDG_STATE_HOME to a shorter folder)"
+    : "";
 }

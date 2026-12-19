@@ -12,9 +12,15 @@
  * An incomplete trailing UTF-8 sequence is dropped rather than decoded as
  * U+FFFD. An exit 0 that `exitCodes` refuses is a caller error: `tryGit`
  * rethrows it instead of returning null.
+ *
+ * **Long paths on Windows** (M13-7c, D9). Every call, and `gitSync` for
+ * `kapelle demo` in `cli.ts`, adds `-c core.longpaths=true` before the
+ * arguments on Windows, and nowhere else. The user's own git config is not
+ * changed. A long `cwd` goes through `spawnCwd` (`protocol/launch.ts`).
  */
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { longCwdHint, spawnCwd } from "../protocol/launch.ts";
 
 export interface GitOptions {
   /** Exit codes that answer the question rather than fail the call. */
@@ -45,6 +51,24 @@ export class GitError extends Error {
     this.stderr = stderr;
     this.callerError = callerError;
   }
+}
+
+/** git's whole argument list: on Windows, `core.longpaths` comes first. */
+export function gitArgs(
+  args: readonly string[],
+  onWindows = process.platform === "win32",
+): string[] {
+  return onWindows ? ["-c", "core.longpaths=true", ...args] : [...args];
+}
+
+/** Run git and wait: `kapelle demo`'s git. Throws on any failure. */
+export function gitSync(cwd: string, args: readonly string[]): string {
+  return execFileSync("git", gitArgs(args), {
+    cwd: spawnCwd(cwd),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
 }
 
 const commandName = (args: readonly string[]): string => args[0] ?? "command";
@@ -156,8 +180,8 @@ export function gitWithInput(
   options: GitOptions,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn("git", args, {
-      cwd,
+    const child = spawn("git", gitArgs(args), {
+      cwd: spawnCwd(cwd),
       env: options.env,
       windowsHide: true,
     });
@@ -213,7 +237,7 @@ export function gitWithInput(
           null,
           stdout(),
           stderr(),
-          `git ${commandName(args)} could not start: ${error.message}`,
+          `git ${commandName(args)} could not start: ${error.message}${longCwdHint(cwd)}`,
         ),
       );
     });

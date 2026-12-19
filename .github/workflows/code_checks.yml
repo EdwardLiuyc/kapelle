@@ -64,6 +64,13 @@ jobs:
             # Run even when the tests fail, so each PR shows both results.
             - if: ${{ !cancelled() }}
               run: npm run selftest
+            # M13-7c (D9): the probe, with 8.3 names off for new folders, so
+            # its long-path lines show whether a `\\?\` spawn needs them. Last,
+            # so every test above runs with 8.3 names on.
+            - if: ${{ !cancelled() }}
+              run: |
+                  fsutil 8dot3name set 1
+                  node integration/windows-probe.mjs
 
     package-macos:
         # package.json claims macOS, so pack and run the package there too.
