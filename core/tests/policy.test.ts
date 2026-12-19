@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import type { AcpAgent } from "../../protocol/agent.ts";
 import type { AgentEntry } from "../../protocol/registry.ts";
@@ -304,6 +304,20 @@ function feedCtrlC(input: PassThrough): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
+/**
+ * Leaves `listener` as the only SIGINT listener, or none, until the test ends.
+ * The test runner can have its own: with `--test-isolation=none` it ends the run.
+ */
+function onlySigint(t: TestContext, listener?: () => void): void {
+  const saved = process.rawListeners("SIGINT") as NodeJS.SignalsListener[];
+  process.removeAllListeners("SIGINT");
+  if (listener) process.on("SIGINT", listener);
+  t.after(() => {
+    process.removeAllListeners("SIGINT");
+    for (const l of saved) process.on("SIGINT", l);
+  });
+}
+
 function askOnce(asker: ReturnType<typeof makeAskPolicy>): void {
   void asker.policy({
     agent: "h",
@@ -317,8 +331,7 @@ test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)
   const onSigint = () => {
     handled = true;
   };
-  process.on("SIGINT", onSigint);
-  t.after(() => process.off("SIGINT", onSigint));
+  onlySigint(t, onSigint);
   const sent: unknown[][] = [];
   t.mock.method(process, "kill", (...args: unknown[]) => {
     sent.push(args);
@@ -336,12 +349,7 @@ test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)
 });
 
 test("ask sends SIGINT to itself when no SIGINT handler is installed (D17)", async (t) => {
-  const listeners = process.listeners("SIGINT");
-  process.removeAllListeners("SIGINT");
-  t.after(() => {
-    process.removeAllListeners("SIGINT");
-    for (const listener of listeners) process.on("SIGINT", listener);
-  });
+  onlySigint(t);
   assert.equal(process.listenerCount("SIGINT"), 0);
   const sent: unknown[][] = [];
   t.mock.method(process, "kill", (...args: unknown[]) => {
