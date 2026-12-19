@@ -19,7 +19,9 @@
  * reply older than the last one used is dropped.
  *
  * Enter on a form's row shows only that row's text box or pick list, so the
- * title names the row while it is open: `new room › name` (#641).
+ * title names the row while it is open: `new room › name` (#641). An agent's
+ * folder row shows the effective folder (`/add`) or `–` for a scratch folder
+ * (`/chat`), with a hint while the open box is empty (#650).
  *
  * The box has a thick border, yellow for a question and cyan for the rest,
  * with the title as a chip. `Screen` in `chat/tui.ts` dims what is behind.
@@ -1000,6 +1002,10 @@ function panelParts({
       empty?: string;
       /** Tab completes a folder path. */
       folder?: true;
+      /** A hint under the open folder box while it is empty; folder fields only (#650). */
+      hint?: string;
+      /** What Enter on an empty box leaves in the form (#650). */
+      emptyValue?: string;
       /** Every value is literal: `–` and the `other…` names are not sentinels. */
       verbatim?: true;
       /** How the row shows a value; `–` for none by default. */
@@ -1024,28 +1030,40 @@ function panelParts({
       value: string,
       done: (v?: string) => void,
       asIs = false,
+      emptyValue = "",
     ): Input => {
       const input = textBox(value);
-      input.onSubmit = (v) => done(asIs ? v.trim() : show(v.trim()));
+      input.onSubmit = (v) => {
+        const typed = v.trim();
+        done(asIs ? typed : typed || emptyValue || show(""));
+      };
       input.onEscape = () => done();
       return input;
     };
     /** A folder field: Tab completes the path, and the folders that still
-     *  match are listed below the box. */
+     *  match are listed below the box. A hint shows while the box is empty. */
     const folderField = (
       value: string,
       done: (v?: string) => void,
-      asIs = false,
+      f: { verbatim?: true; hint?: string; emptyValue?: string } = {},
     ): Component => {
-      const input = field(value, done, asIs);
+      const input = field(value, done, f.verbatim, f.emptyValue);
       let options: string[] = [];
       return {
         render(w) {
+          const hint =
+            f.hint && !input.getValue().trim()
+              ? wrapTextWithAnsi(dim(f.hint), w)
+              : [];
           const lines = input.render(w);
-          if (!options.length) return lines;
+          if (!options.length) return [...lines, ...hint];
           const shown = options.slice(0, 12).map((o) => `${o}/`);
           if (options.length > 12) shown.push("…");
-          return [...lines, ...wrapTextWithAnsi(dim(shown.join("  ")), w)];
+          return [
+            ...lines,
+            ...hint,
+            ...wrapTextWithAnsi(dim(shown.join("  ")), w),
+          ];
         },
         handleInput(key) {
           options = [];
@@ -1101,8 +1119,8 @@ function panelParts({
         const loaded = (options: string[] | undefined) => {
           if (!options) {
             now = f.folder
-              ? folderField(value, finish, f.verbatim)
-              : field(value, finish, f.verbatim);
+              ? folderField(value, finish, f)
+              : field(value, finish, f.verbatim, f.emptyValue);
             return;
           }
           if (!options.length && f.empty) {
@@ -1292,7 +1310,7 @@ function panelParts({
           value: "HEAD",
           pick: ["HEAD", ...others, OTHER_REF],
         },
-        ownFolderField(),
+        ownFolderField(r.entry.cwd, "Empty = room's folder"),
       ],
       "add",
       (v) => {
@@ -1308,7 +1326,10 @@ function panelParts({
             mode: v.mode,
             model: v.model || undefined,
             base: v.base === "HEAD" ? undefined : v.base,
-            cwd,
+            cwd:
+              cwd === undefined || cwd === folder(r.entry.cwd)
+                ? undefined
+                : cwd,
           },
         };
       },
@@ -1316,13 +1337,15 @@ function panelParts({
     );
   };
 
-  /** An agent's own folder (M11-2): empty is the room's, or for a chat a
-   *  scratch folder. */
-  const ownFolderField = () => ({
+  /** An agent's own folder (M11-2, #650): `/add` shows and edits the room's
+   *  folder; `/chat` keeps `–` for a scratch folder. */
+  const ownFolderField = (roomCwd?: string, hint?: string) => ({
     id: "cwd",
     label: "folder",
-    value: "",
+    value: roomCwd ?? "",
     folder: true as const,
+    hint,
+    emptyValue: roomCwd,
   });
   /** The field's value as `cwd`: undefined when empty, `null` when it
    *  cannot be read. */
@@ -1339,7 +1362,7 @@ function panelParts({
         { id: "name", label: "name", value: "" },
         { id: "mode", label: "mode", value: "auto", pick: MODES },
         modelField(),
-        ownFolderField(),
+        ownFolderField(undefined, "Leave empty for a scratch folder"),
       ],
       "start",
       (v) => {

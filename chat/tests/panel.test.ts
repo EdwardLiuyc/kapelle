@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { parseCommand, type RouteCommand } from "../../client/command.ts";
@@ -461,7 +461,12 @@ test("the start does not open setup over a busy side view", async (t) => {
 
 /** A followed room `id`, titled `title`, whose roster is these names, each
  *  id `p-<name>`. */
-const followed = (id: string, title: string, names: string[]): Followed => {
+const followed = (
+  id: string,
+  title: string,
+  names: string[],
+  cwd = `/w/${id}`,
+): Followed => {
   const state: RoomState = newRoomState();
   for (const name of names) {
     state.participants.set(`p-${name}`, {
@@ -476,7 +481,7 @@ const followed = (id: string, title: string, names: string[]): Followed => {
       unread: 0,
     });
   }
-  return { entry: { id, title }, state } as unknown as Followed;
+  return { entry: { id, title, cwd }, state } as unknown as Followed;
 };
 const NO_DAEMON_YET: DaemonAddress = {
   port: 0,
@@ -499,6 +504,25 @@ const pressKey = (box: ReturnType<typeof makeBox>, key: string) =>
 const down = (box: ReturnType<typeof makeBox>, count: number) => {
   for (let i = 0; i < count; i++) pressKey(box, "\x1b[B");
 };
+/** An add form over a room at `roomCwd`, collecting each command it runs. */
+const addBox = (roomCwd: string, ran: RouteCommand[]) =>
+  makeBox(NO_DAEMON_YET, {
+    rooms: new Map([["r1", followed("r1", "app", [], roomCwd)]]),
+    view: { roomId: "r1" },
+    run: async (c) => {
+      ran.push(c);
+      return true;
+    },
+  });
+const lastAdd = (ran: RouteCommand[]) => {
+  const c = ran.at(-1);
+  assert.ok(c && c.verb === "add");
+  return c.agent;
+};
+const folderRow = (box: ReturnType<typeof makeBox>) =>
+  shownOf(box)
+    .split("\n")
+    .find((line) => line.includes("folder"));
 /** Assert that `command` is on `label`'s row, after a gap of spaces. */
 const assertCommandRight = (rows: string, label: string, command: string) => {
   const labelAt = rows.indexOf(label);
@@ -675,6 +699,99 @@ test("every pick list in a form filters: the role list narrows (M7-5)", () => {
   assert.doesNotMatch(narrowed, /orchestrator|tester|architect|reviewer/);
   type(box, "\r");
   assert.match(shownOf(box), /role\s+developer/);
+});
+
+test("/chat keeps the folder row as – and hints at a scratch folder while empty (#650)", () => {
+  const box = makeBox(NO_DAEMON_YET, {
+    rooms: twoRooms(),
+    view: { roomId: "r1" },
+  });
+  box.chatForm();
+  assert.match(shownOf(box), /folder\s+–/);
+  down(box, 5);
+  pressKey(box, "\r");
+  assert.equal(box.panel?.title, "new chat › folder");
+  assert.match(shownOf(box), /Leave empty for a scratch folder/);
+  type(box, " ");
+  assert.match(shownOf(box), /Leave empty for a scratch folder/);
+  type(box, "x");
+  assert.doesNotMatch(shownOf(box), /Leave empty for a scratch folder/);
+  type(box, "\x15");
+  assert.match(shownOf(box), /Leave empty for a scratch folder/);
+});
+
+test("/add shows the room's folder, hints when cleared, and restores it (#650)", () => {
+  const roomCwd = resolve("/w/room");
+  const box = addBox(roomCwd, []);
+
+  box.addForm();
+  assert.ok(folderRow(box)?.includes(roomCwd));
+  down(box, 7);
+  pressKey(box, "\r");
+  assert.equal(box.panel?.title, "add agent › folder");
+  assert.ok(shownOf(box).includes(roomCwd));
+  assert.doesNotMatch(shownOf(box), /Empty = room's folder/);
+  type(box, "\x15");
+  assert.match(shownOf(box), /Empty = room's folder/);
+  pressKey(box, "\r");
+  assert.ok(folderRow(box)?.includes(roomCwd));
+  assert.doesNotMatch(shownOf(box), /Empty = room's folder/);
+  pressKey(box, "\r");
+  assert.equal(box.panel?.title, "add agent › folder");
+  assert.ok(shownOf(box).includes(roomCwd));
+  assert.doesNotMatch(shownOf(box), /Empty = room's folder/);
+});
+
+test("/add omits cwd when the folder is untouched (#650)", () => {
+  const ran: RouteCommand[] = [];
+  const box = addBox(resolve("/w/room"), ran);
+  box.addForm();
+  down(box, 8);
+  pressKey(box, "\r");
+  assert.equal(lastAdd(ran).cwd, undefined);
+});
+
+test("/add omits cwd when the cleared folder is left with Enter (#650)", () => {
+  const ran: RouteCommand[] = [];
+  const box = addBox(resolve("/w/room"), ran);
+  box.addForm();
+  down(box, 7);
+  pressKey(box, "\r");
+  type(box, "\x15\r");
+  down(box, 1);
+  pressKey(box, "\r");
+  assert.equal(lastAdd(ran).cwd, undefined);
+});
+
+test("/add omits cwd when the folder is changed back to the room's (#650)", () => {
+  const roomCwd = resolve("/w/room");
+  const otherCwd = resolve("/w/other");
+  const ran: RouteCommand[] = [];
+  const box = addBox(roomCwd, ran);
+  box.addForm();
+  down(box, 7);
+  pressKey(box, "\r");
+  type(box, `\x15${otherCwd}\r`);
+  pressKey(box, "\r");
+  // A trailing slash: the check compares resolved folders, not typed text.
+  type(box, `\x15${roomCwd}/\r`);
+  down(box, 1);
+  pressKey(box, "\r");
+  assert.equal(lastAdd(ran).cwd, undefined);
+});
+
+test("/add sends a different folder as cwd (#650)", () => {
+  const otherCwd = resolve("/w/other");
+  const ran: RouteCommand[] = [];
+  const box = addBox(resolve("/w/room"), ran);
+  box.addForm();
+  down(box, 7);
+  pressKey(box, "\r");
+  type(box, `\x15${otherCwd}\r`);
+  assert.ok(folderRow(box)?.includes(otherCwd));
+  down(box, 1);
+  pressKey(box, "\r");
+  assert.equal(lastAdd(ran).cwd, otherCwd);
 });
 
 test("command rows keep their slash command at the default 80-column panel width (M7-5)", () => {
