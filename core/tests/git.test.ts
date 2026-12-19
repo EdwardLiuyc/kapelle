@@ -462,12 +462,41 @@ test("gitSync throws a GitError on a failed command, like the async helpers (M13
   );
 });
 
+test("a failure with no stderr names the git command after leading -c pairs (M13-7c)", async (t) => {
+  const root = await gitRepo(t);
+  await writeFile(join(root, "README.md"), "changed\n");
+  assert.throws(
+    () => gitSync(root, ["-c", "core.quotePath=false", "diff", "--quiet"]),
+    (err: unknown) =>
+      err instanceof GitError && err.message === "git diff exited with code 1",
+  );
+});
+
+test("gitSync names an output it could not read, not a failed start (M13-7c)", async (t) => {
+  const root = await gitRepo(t);
+  await writeFile(join(root, "big.txt"), "x".repeat(2 * 1024 * 1024));
+  await git(root, ["add", "big.txt"], GIT);
+  assert.throws(
+    () => gitSync(root, ["show", ":big.txt"]),
+    (err: unknown) =>
+      err instanceof GitError &&
+      /^git show output could not be read: /.test(err.message),
+  );
+  assert.throws(
+    () => gitSync(join(root, "missing"), ["status"]),
+    (err: unknown) =>
+      err instanceof GitError &&
+      /^git status could not start: /.test(err.message),
+  );
+});
+
 test("a failed git spawn in a long Windows cwd names its length and XDG_STATE_HOME (M13-7c)", {
   skip: windowsOnly(),
 }, async (t) => {
   let cwd = join(await tempDir(t), "missing");
   while (cwd.length < 250) cwd = join(cwd, "a".repeat(40));
-  const hint = /working folder of \d{3,} characters: set XDG_STATE_HOME/;
+  const hint =
+    /working folder of \d{3,} characters: use a shorter folder; for a kapelle checkout, set XDG_STATE_HOME/;
   await assert.rejects(
     git(cwd, ["status"], GIT),
     (err: unknown) => err instanceof GitError && hint.test(err.message),

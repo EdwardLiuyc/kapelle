@@ -64,7 +64,12 @@ export function gitArgs(
   return onWindows ? ["-c", "core.longpaths=true", ...args] : [...args];
 }
 
-const commandName = (args: readonly string[]): string => args[0] ?? "command";
+/** The git command in `args`, after any leading `-c <name=value>` pairs. */
+function commandName(args: readonly string[]): string {
+  let at = 0;
+  while (args[at] === "-c") at += 2;
+  return args[at] ?? "command";
+}
 const line = (text: string): string => text.replace(/\r?\n$/, "");
 
 /** Drop an incomplete UTF-8 sequence left by a byte-boundary cut. */
@@ -133,11 +138,14 @@ export function gitSync(cwd: string, args: readonly string[]): string {
     windowsHide: true,
   });
   if (result.error) {
+    // A pid means git ran, and only its output failed, such as past the
+    // default 1 MiB buffer.
+    const what = result.pid ? "output could not be read" : "could not start";
     throw new GitError(
       null,
       result.stdout ?? "",
       result.stderr ?? "",
-      `git ${commandName(args)} could not start: ${result.error.message}${longCwdHint(cwd)}`,
+      `git ${commandName(args)} ${what}: ${result.error.message}${longCwdHint(cwd)}`,
     );
   }
   if (result.status === 0) return result.stdout;
@@ -250,22 +258,25 @@ export function gitWithInput(
 
     child.stdout.on("data", (chunk: Buffer) => collect(out, chunk, "stdout"));
     child.stderr.on("data", (chunk: Buffer) => collect(err, chunk, "stderr"));
-    const broken = (error: Error) => {
+    const broken = (what: string) => (error: Error) => {
       fail(
         new GitError(
           null,
           stdout(),
           stderr(),
-          `git ${commandName(args)} could not start: ${error.message}${longCwdHint(cwd)}`,
+          `git ${commandName(args)} ${what}: ${error.message}${longCwdHint(cwd)}`,
         ),
       );
+      // A live git must not outlive the settled call; a git that never
+      // started has nothing to stop.
+      child.kill();
     };
-    child.on("error", broken);
+    child.on("error", broken("could not start"));
     // On Windows a spawn whose `cwd` is missing still makes its pipes, and the
     // first read fails with `ENOTCONN` (M13-7c, measured in CI). Unheard, that
     // event would end the daemon.
-    child.stdout.on("error", broken);
-    child.stderr.on("error", broken);
+    child.stdout.on("error", broken("output could not be read"));
+    child.stderr.on("error", broken("output could not be read"));
     child.on("close", (code) => {
       if (settled) return;
       const output = stdout();

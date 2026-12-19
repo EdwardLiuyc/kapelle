@@ -1557,7 +1557,7 @@ test("a failed spawn in a long Windows cwd names its length and XDG_STATE_HOME (
     agent.start(),
     (err: unknown) =>
       err instanceof SpawnError &&
-      /working folder of \d{3,} characters: set XDG_STATE_HOME/.test(
+      /working folder of \d{3,} characters: use a shorter folder; for a kapelle checkout, set XDG_STATE_HOME/.test(
         err.message,
       ),
   );
@@ -1576,7 +1576,7 @@ test("a spawn in a missing long Windows cwd fails start and does not crash (M13-
     requestTimeoutMs: 5_000,
   });
   t.after(() => agent.stop());
-  await assert.rejects(agent.start());
+  await assert.rejects(agent.start(), SpawnError);
 });
 
 test("authentication methods produce the existing one-line login hint", async (t) => {

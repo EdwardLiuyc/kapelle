@@ -302,9 +302,11 @@ test("a long Windows cwd gets the \\\\?\\ prefix, and nothing else does (M13-7c)
   assert.equal(spawnCwd(posixLong, false), posixLong);
 });
 
-test("a failed spawn names a long Windows cwd and XDG_STATE_HOME, and only then (M13-7c)", () => {
+test("a failed spawn names a long Windows cwd, a shorter folder and XDG_STATE_HOME, and only then (M13-7c)", () => {
   const long = `C:\\${"a".repeat(300)}`;
-  assert.match(longCwdHint(long, true), /303 characters: set XDG_STATE_HOME/);
+  const hint = longCwdHint(long, true);
+  assert.match(hint, /303 characters: use a shorter folder/);
+  assert.match(hint, /for a kapelle checkout, set XDG_STATE_HOME/);
   assert.equal(longCwdHint("C:\\repo", true), "");
   assert.equal(longCwdHint(`/${"a".repeat(300)}`, false), "");
 });
