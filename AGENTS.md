@@ -214,6 +214,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | `client/config.ts` | The project config (M10-5): `GET /config` as lines, and the form's values as a `PATCH` or `PUT /config` body. |
 | `client/setup.ts` | The setup list (M9-3), and the install request (M9-3b). |
 | `client/submit.ts` | What a typed line is, in a room or a chat: a command, or a message and its target (M4-8). No I/O. |
+| `client/tui.ts` | The chat screen's own choices (#652): `tui.json`, its lenient reader and its save. |
 | `chat.ts` | The chat entry only: the arguments, the verbs and which screen to open. |
 | `chat/` | The chat screens over rooms and chats (M4-7, M11-15): `tui.ts` on a TTY, `piped.ts` on a pipe, `common.ts` for both. |
 | `chat/view.ts` | What the TUI shows (M4-10). Pure. |

@@ -2346,3 +2346,48 @@ test("adding a folder's repository while the daemon is away says so, and the scr
   ]);
   assert.equal(r, "open", plainText(screen.out()));
 });
+
+test("chat.ts on a real terminal switches the sidebar logo by /logo <name> and saves it in tui.json (#652)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const config = join(runtime, "config-home");
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const screen = await ptyScreen(
+    t,
+    `stty cols 100 rows 30; node chat.ts new --cmd '${REMEMBER}' --cwd '${cwd}'`,
+    { XDG_RUNTIME_DIR: runtime, XDG_CONFIG_HOME: config },
+  );
+  await screen.seen("enter to send");
+  // The default logo is `score`, whose background is a music score.
+  await screen.seen("♪");
+  screen.child.stdin.write("/logo k\r");
+  await screen.seen("logo: k");
+  // The sidebar now draws the big K with its tag line.
+  await screen.seen("many agents,");
+  const file = join(config, "kapelle", "tui.json");
+  await until("tui.json names k", async () => {
+    try {
+      return JSON.parse(await readFile(file, "utf8")).logo === "k";
+    } catch {
+      return false;
+    }
+  });
+  // `/logo` alone opens the pick list with a preview; Esc closes it and
+  // saves nothing, so the file still names k.
+  await screen.press("/logo\r", "sunset");
+  await screen.press("\x1b[A", "→ score");
+  await screen.press("\x1b", "enter to send");
+  assert.equal(JSON.parse(await readFile(file, "utf8")).logo, "k");
+  // A save that cannot land keeps the new logo for this run and says so.
+  await rm(join(config, "kapelle"), { recursive: true, force: true });
+  await writeFile(join(config, "kapelle"), "not a folder");
+  screen.child.stdin.write("/logo ocean\r");
+  await screen.seen("! logo ocean not saved:");
+  const rows = [...screenRows(screen.out()).values()].join("\n");
+  assert.doesNotMatch(rows, /many agents,/);
+  screen.child.stdin.write(LEAVE);
+  await screen.seen("left room");
+  assert.equal(await screen.exited, 0, screen.out());
+});

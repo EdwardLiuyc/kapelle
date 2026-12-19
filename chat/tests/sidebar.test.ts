@@ -651,3 +651,39 @@ test("the logo sits above the first title and gives way before an agent's second
   click(12, 0);
   assert.deepEqual(toggled, [13, 12]);
 });
+
+test("the k logo's seven rows hide before an agent's second row too (#652)", (t) => {
+  const was = process.env.NO_COLOR;
+  process.env.NO_COLOR = "1";
+  t.after(() => {
+    if (was === undefined) delete process.env.NO_COLOR;
+    else process.env.NO_COLOR = was;
+  });
+  const { state, add } = mk();
+  add("p-ann", "ann", "claude", "orchestrator");
+  const rowsAt = (height: number) =>
+    sidebarParts({
+      rooms: roomsOf(state),
+      view: () => ({ roomId: "r1" }),
+      toggle() {},
+      open() {},
+      height: () => height,
+      logo: () => "k",
+    })
+      .sidebar.render(32)
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR codes
+      .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
+      .slice(0, height);
+  // `k` is 6 rows plus its empty row; with the title, room and ann's two
+  // rows, 3 * (7 + 4) = 33 is under 2/3 of 17 but not of 16.
+  const tall = rowsAt(17);
+  assert.match(tall[0] ?? "", /^██╗ {2}██╗/);
+  assert.match(tall[2] ?? "", /kapelle/);
+  assert.match(tall[7] ?? "", /── rooms ─+ « │$/);
+  assert.match(tall.join("\n"), /○ ann ★ +│\n {6}claude · orchestrator/);
+  // At 16 the logo hides, and ann still takes two rows.
+  const short = rowsAt(16);
+  assert.match(short[0] ?? "", /── rooms ─+ « │$/);
+  assert.doesNotMatch(short.join("\n"), /██╗/);
+  assert.match(short.join("\n"), /○ ann ★ +│\n {6}claude · orchestrator/);
+});
