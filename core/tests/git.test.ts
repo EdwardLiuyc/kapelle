@@ -9,6 +9,7 @@ import {
   needs,
   scriptedGit,
   tempDir,
+  windowsOnly,
 } from "../../integration/helpers.ts";
 import {
   GitError,
@@ -428,6 +429,44 @@ test("both git callers pass core.longpaths on Windows only (M13-7c)", async (t) 
   for (const output of [fromAsync, fromSync]) {
     assert.equal(flagged.test(output), process.platform === "win32", output);
   }
+});
+
+test("git and gitSync run in a cwd past 260 characters (M13-7c)", async (t) => {
+  const root = await gitRepo(t);
+  let cwd = join(root, "a".repeat(40));
+  while (cwd.length <= 260) cwd = join(cwd, "a".repeat(40));
+  await mkdir(cwd, { recursive: true });
+  const args = ["rev-parse", "--is-inside-work-tree"];
+  for (const output of [await git(cwd, args, GIT), gitSync(cwd, args)]) {
+    assert.equal(output.trim(), "true");
+  }
+});
+
+test("gitSync throws a GitError on a failed command, like the async helpers (M13-7c)", async (t) => {
+  const root = await gitRepo(t);
+  assert.throws(
+    () => gitSync(root, ["rev-parse", "--verify", "no-such-ref"]),
+    (err: unknown) =>
+      err instanceof GitError &&
+      err.exitCode === 128 &&
+      /Needed a single revision/.test(err.message),
+  );
+});
+
+test("a failed git spawn in a long Windows cwd names its length and XDG_STATE_HOME (M13-7c)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  let cwd = join(await tempDir(t), "missing");
+  while (cwd.length < 250) cwd = join(cwd, "a".repeat(40));
+  const hint = /working folder of \d{3,} characters: set XDG_STATE_HOME/;
+  await assert.rejects(
+    git(cwd, ["status"], GIT),
+    (err: unknown) => err instanceof GitError && hint.test(err.message),
+  );
+  assert.throws(
+    () => gitSync(cwd, ["status"]),
+    (err: unknown) => err instanceof GitError && hint.test(err.message),
+  );
 });
 
 test("only core/git.ts starts git", async () => {

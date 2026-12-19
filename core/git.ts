@@ -5,9 +5,10 @@
  * text uses `gitLine` or `tryGitLine`, and a path keeps its leading or trailing
  * spaces. A failed command is a `GitError` with the exit code and both streams.
  *
- * Every call states the exit codes it accepts and its output buffer. Calls that
- * expect success list 0; a diff also lists 1, because git uses it for "the
- * sides differ".
+ * Every async call states the exit codes it accepts and its output buffer.
+ * Calls that expect success list 0; a diff also lists 1, because git uses it
+ * for "the sides differ". `gitSync` (for `kapelle demo`) is the synchronous
+ * exception: it expects 0 and keeps Node's default 1 MiB output buffer.
  *
  * An incomplete trailing UTF-8 sequence is dropped rather than decoded as
  * U+FFFD. An exit 0 that `exitCodes` refuses is a caller error: `tryGit`
@@ -19,7 +20,7 @@
  * changed. A long `cwd` goes through `spawnCwd` (`protocol/launch.ts`).
  */
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { longCwdHint, spawnCwd } from "../protocol/launch.ts";
 
 export interface GitOptions {
@@ -59,16 +60,6 @@ export function gitArgs(
   onWindows = process.platform === "win32",
 ): string[] {
   return onWindows ? ["-c", "core.longpaths=true", ...args] : [...args];
-}
-
-/** Run git and wait: `kapelle demo`'s git. Throws on any failure. */
-export function gitSync(cwd: string, args: readonly string[]): string {
-  return execFileSync("git", gitArgs(args), {
-    cwd: spawnCwd(cwd),
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
 }
 
 const commandName = (args: readonly string[]): string => args[0] ?? "command";
@@ -128,6 +119,32 @@ function failureMessage(
   return exitCode === null
     ? `git ${commandName(args)} failed`
     : `git ${commandName(args)} exited with code ${exitCode}`;
+}
+
+/** Run git and wait: `kapelle demo`'s git. Expects exit 0 and throws a
+ *  `GitError` on any failure; stdout is returned as git wrote it. */
+export function gitSync(cwd: string, args: readonly string[]): string {
+  const result = spawnSync("git", gitArgs(args), {
+    cwd: spawnCwd(cwd),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  if (result.error) {
+    throw new GitError(
+      null,
+      result.stdout ?? "",
+      result.stderr ?? "",
+      `git ${commandName(args)} could not start: ${result.error.message}${longCwdHint(cwd)}`,
+    );
+  }
+  if (result.status === 0) return result.stdout;
+  throw new GitError(
+    result.status,
+    result.stdout ?? "",
+    result.stderr ?? "",
+    failureMessage(args, result.status, result.stderr ?? ""),
+  );
 }
 
 /** Run git and return raw stdout when the exit code is one the caller accepts. */
