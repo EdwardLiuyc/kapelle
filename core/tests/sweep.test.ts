@@ -1419,12 +1419,11 @@ test("orphan cleanup removes what git leaves of a checkout, without entering a f
   await mkdir(pkg, { recursive: true });
   await writeFile(join(pkg, "index.js"), "module\n");
   const path = await addWorktree(root, "a", ORPHAN_ID);
-  const real = (await run("sh", ["-c", "command -v git"])).stdout.trim();
   // Make the remove look like git for Windows: it exits 0 and leaves the
   // folders above a link behind (#658).
   await scriptedGit(
     t,
-    () => `
+    (real) => `
 if [ "$1" = "worktree" ] && [ "$2" = "remove" ]; then
   ${JSON.stringify(real)} "$@" || exit $?
   mkdir -p "$4/node_modules"

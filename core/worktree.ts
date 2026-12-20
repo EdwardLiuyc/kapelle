@@ -67,9 +67,10 @@
  * per task until `takeLinkNotices(taskId)` drains them. Folders keep their
  * junction. git for Windows leaves a junction, and the folders above it,
  * when it removes a checkout, so `removeLeftovers` removes them after it,
- * without entering a link (#658). A rolled-back checkout leaves no notice. The fallback is not gated
- * on platform, so the seam works everywhere; `linkCopyNotice` gives Windows
- * the Developer Mode line and other systems a neutral line.
+ * without entering a link (#658). A rolled-back checkout leaves no notice.
+ * The fallback is not gated on platform, so the seam works everywhere;
+ * `linkCopyNotice` gives Windows the Developer Mode line and other systems a
+ * neutral line.
  *
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
  * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
@@ -1458,11 +1459,28 @@ async function removeWorktree(root: string, path: string): Promise<void> {
  * What `git worktree remove` left of a checkout it no longer lists. git for
  * Windows keeps a `linkPaths` junction and the folders above it, and exits 0
  * (#658). A link is removed, never entered, so the main checkout's files it
- * points at stay. Elsewhere git leaves nothing, and this does nothing. A
- * missing path is the only error treated as nothing; any other filesystem
- * failure reaches the caller, which reports the checkout as still there.
+ * points at stay. Elsewhere git leaves nothing, and this does nothing.
+ *
+ * It is a walk, not `rm` with `recursive`, so the rule "never enter a link"
+ * is in this code and does not rest on what Node's `rm` does with a
+ * junction. A missing path is the only error treated as nothing. Any other
+ * error is thrown, and its message says the folder is left: git no longer
+ * lists the checkout, so no later sweep finds it.
  */
 export async function removeLeftovers(path: string): Promise<void> {
+  try {
+    await removeTree(path);
+  } catch (err) {
+    if (err instanceof Error) {
+      err.message =
+        `git removed the worktree, but its folder is left at ${path}, and ` +
+        `no later sweep finds it; remove it by hand: ${err.message}`;
+    }
+    throw err;
+  }
+}
+
+async function removeTree(path: string): Promise<void> {
   const entry = await lstat(path).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "ENOENT") return undefined;
     throw err;
@@ -1471,7 +1489,7 @@ export async function removeLeftovers(path: string): Promise<void> {
   // Node reads a Windows junction as a symlink, and `unlink` removes it.
   if (!entry.isDirectory()) return unlink(path);
   for (const name of await readdir(path)) {
-    await removeLeftovers(join(path, name));
+    await removeTree(join(path, name));
   }
   await rmdir(path);
 }

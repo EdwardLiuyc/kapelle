@@ -42,7 +42,7 @@ import {
   warningsFor,
 } from "../protocol/registry.ts";
 import type { StopReason, Usage } from "../protocol/types.ts";
-import { replaceFileSync } from "../shared/files.ts";
+import { replaceFile } from "../shared/files.ts";
 import { ownPipe, processIdentity } from "../shared/process.ts";
 import { startHelp } from "./check.ts";
 import { createEventLog, type EventLog } from "./eventlog.ts";
@@ -784,7 +784,7 @@ async function writeRunRecord(input: RunRecordInput): Promise<void> {
   // The tmp+rename below is the atomic write; the repo has no JSON-store seam.
   // pi-lens-ignore: no-raw-json-store-write
   await writeFile(tmp, `${JSON.stringify(record, null, 2)}\n`, "utf8");
-  replaceFileSync(tmp, path);
+  await replaceFile(tmp, path);
 }
 
 async function runOne(

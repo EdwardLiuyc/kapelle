@@ -819,9 +819,9 @@ export class AcpAgent {
    *
    * Resolves once the subprocess is gone and its stderr log is shut, or once
    * `killTree` reports that it could not stop it; the failure is logged, so a
-   * stuck kill cannot keep a caller or daemon shutdown pending. Its stdio is given `STDIO_DRAIN_MS` to
-   * drain after exit; a leaked grandchild holding the pipes only delays this
-   * by that much, so it can never hang a stop.
+   * stuck kill cannot keep a caller or daemon shutdown pending. Its stdio is
+   * given `STDIO_DRAIN_MS` to drain after exit; a leaked grandchild holding
+   * the pipes only delays this by that much, so it can never hang a stop.
    */
   stop(): Promise<void> {
     const proc = this.#proc;

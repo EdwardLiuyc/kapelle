@@ -1994,7 +1994,11 @@ test("removeLeftovers reports a folder it cannot inspect instead of treating it 
   await writeFile(join(left, "file.txt"), "kept\n");
   await chmod(holder, 0o000);
   try {
-    await assert.rejects(removeLeftovers(left), { code: "EACCES" });
+    // The message says the folder stays: git no longer lists it (#658).
+    await assert.rejects(removeLeftovers(left), {
+      code: "EACCES",
+      message: /folder is left at .*no later sweep finds it/,
+    });
   } finally {
     await chmod(holder, 0o700);
   }

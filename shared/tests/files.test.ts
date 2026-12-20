@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { replaceFileSync } from "../files.ts";
+import { replaceFile, replaceFileSync } from "../files.ts";
 
 const refusing = (times: number, code = "EPERM") => {
   const calls: string[] = [];
@@ -39,4 +39,24 @@ test("on Windows a rename that stays refused throws once the wait is over", () =
     code: "EBUSY",
   });
   assert.ok(calls.length > 1);
+});
+
+test("the async replace waits without stopping other work (#658)", async () => {
+  const { calls, rename } = refusing(2);
+  let ran = false;
+  setImmediate(() => {
+    ran = true;
+  });
+  await replaceFile("a.tmp", "a", true, async (from, to) => {
+    rename(from, to);
+  });
+  assert.equal(calls.length, 3);
+  assert.equal(ran, true, "other work ran during the wait");
+
+  const unix = refusing(1);
+  await assert.rejects(
+    replaceFile("a.tmp", "a", false, async (from, to) => unix.rename(from, to)),
+    { code: "EPERM" },
+  );
+  assert.equal(unix.calls.length, 1);
 });
