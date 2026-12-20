@@ -347,7 +347,11 @@ test("the SIGINT kill capture delegates other process.kill calls (D17)", (t) => 
   });
 });
 
-test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)", async (t) => {
+test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)", {
+  // The wait ends only once the handler runs, so a regression that never emits
+  // SIGINT would hang this file rather than fail it. Bound it.
+  timeout: 5_000,
+}, async (t) => {
   let markHandled = () => {};
   const signalHandled = new Promise<void>((resolve) => {
     markHandled = () => resolve();
@@ -365,7 +369,10 @@ test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)
   assert.deepEqual(sent, [], "no signal was sent");
 });
 
-test("ask sends SIGINT to itself when no SIGINT handler is installed (D17)", async (t) => {
+test("ask sends SIGINT to itself when no SIGINT handler is installed (D17)", {
+  // Same bound: the wait ends only when the self-signal is recorded.
+  timeout: 5_000,
+}, async (t) => {
   onlySigint(t);
   assert.equal(process.listenerCount("SIGINT"), 0);
   let markKilled = () => {};
