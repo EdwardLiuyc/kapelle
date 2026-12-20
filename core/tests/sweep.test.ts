@@ -1631,7 +1631,8 @@ test("a repository that is gone strands its workspace, and nothing is deleted", 
     stranded1,
     `no notice named ${workspace} in ${notices.join(" | ")}`,
   );
-  assert.match(stranded1, new RegExp(root));
+  // `includes`, not a RegExp: a Windows path's `\` would be read as escapes.
+  assert.ok(stranded1.includes(root), stranded1);
 });
 
 test("the stranded notice names an exact command for each ending", async (t) => {
@@ -1665,7 +1666,7 @@ test("an asker that says yes removes the stranded workspace", async (t) => {
   });
 
   assert.equal(asked.length, 1, `asked ${asked.length} times`);
-  assert.match(String(asked[0]), new RegExp(workspace));
+  assert.ok(String(asked[0]).includes(workspace), String(asked[0]));
   assert.equal(existsSync(workspace), false, "yes means remove it");
 });
 
