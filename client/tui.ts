@@ -17,16 +17,9 @@
  */
 
 import { randomBytes } from "node:crypto";
-import {
-  chmod,
-  lstat,
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { replaceFileSync } from "../shared/files.ts";
 import { notOwned } from "../shared/folders.ts";
 import { clientConfigPath } from "./daemon.ts";
 
@@ -73,7 +66,7 @@ export async function saveLogo(logo: Logo, file?: string): Promise<void> {
       mode: 0o600,
     });
     await chmod(tmp, 0o600);
-    await rename(tmp, path);
+    replaceFileSync(tmp, path);
   } catch (err) {
     await rm(tmp, { force: true });
     throw err;

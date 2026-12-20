@@ -29,11 +29,11 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { replaceFileSync } from "../shared/files.ts";
 import { envFolder, notOwned } from "../shared/folders.ts";
 
 /** The disk's own spelling of a real path. Plain `realpathSync` keeps an 8.3
@@ -264,5 +264,5 @@ export function writeRepos(repos: readonly string[]): void {
   writeFileSync(tmp, `${JSON.stringify([...repos], null, 2)}\n`, {
     mode: 0o600,
   });
-  renameSync(tmp, path);
+  replaceFileSync(tmp, path);
 }

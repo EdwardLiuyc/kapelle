@@ -17,7 +17,7 @@
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -31,6 +31,7 @@ import { peopleFile, readPeople } from "../core/people.ts";
 import { readRepos, runtimeDir } from "../core/runtime.ts";
 import { sweepBoot } from "../core/sweep.ts";
 import { oneLine } from "../core/text.ts";
+import { replaceFileSync } from "../shared/files.ts";
 import { ownPipe, processIdentity } from "../shared/process.ts";
 import { createDaemonApp } from "./app.ts";
 import { digest } from "./http.ts";
@@ -381,7 +382,7 @@ export async function main(): Promise<void> {
     // this very name, and Windows refuses to rename over an open file
     // (`EPERM`). It is not a lock, so closing it changes nothing elsewhere.
     closeSync(fd);
-    renameSync(tmp, file);
+    replaceFileSync(tmp, file);
     published = { port: bound, token };
     recordWatch = setInterval(() => {
       const current = readDaemonRecord(file);

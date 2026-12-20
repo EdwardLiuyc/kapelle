@@ -47,7 +47,6 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -58,6 +57,7 @@ import {
   relativePathsOverlap,
 } from "../protocol/path-guard.ts";
 import { SECRET_PREFIX } from "../protocol/registry.ts";
+import { replaceFileSync } from "../shared/files.ts";
 import { envFolder, notOwned, type OwnStat } from "../shared/folders.ts";
 import { DEFAULT_ORCHESTRATOR_TURN_CAP } from "./room/types.ts";
 import { DEFAULT_MAX_CONCURRENCY, type RunDefaults } from "./runfile.ts";
@@ -707,7 +707,7 @@ function writeProjectFile(root: string, values: Record<string, unknown>) {
       mode,
     });
     chmodSync(tmp, mode);
-    renameSync(tmp, path);
+    replaceFileSync(tmp, path);
   } catch (err) {
     rmSync(tmp, { force: true });
     throw err;

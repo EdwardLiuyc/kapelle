@@ -22,8 +22,9 @@
  * start time before signalling, so a dead or recycled pid is left alone.
  */
 
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import type { createEventBus } from "../core/events.ts";
+import { replaceFileSync } from "../shared/files.ts";
 import { processIdentity } from "../shared/process.ts";
 import { readDaemonRecord } from "./record.ts";
 
@@ -76,7 +77,7 @@ export function createChildren(daemonFile: string, childrenFile: string) {
         JSON.stringify({ pid: process.pid, children: [...children.values()] }),
         { mode: 0o600 },
       );
-      renameSync(tmp, childrenFile);
+      replaceFileSync(tmp, childrenFile);
     } catch (err) {
       console.error(
         `cannot record harness pids in ${childrenFile}: ${messageOf(err)}`,

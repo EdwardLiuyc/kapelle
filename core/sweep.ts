@@ -76,8 +76,9 @@
  */
 
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { rename, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { replaceFileSync } from "../shared/files.ts";
 import { isAlive, pipeAnswers, processIdentity } from "../shared/process.ts";
 import {
   archivedChatDir,
@@ -414,7 +415,7 @@ async function writeRecord(path: string, record: RunRecord): Promise<void> {
   // The tmp+rename below is the atomic write; the repo has no JSON-store seam.
   // pi-lens-ignore: no-raw-json-store-write
   await writeFile(tmp, `${JSON.stringify(record, null, 2)}\n`, "utf8");
-  await rename(tmp, path);
+  replaceFileSync(tmp, path);
 }
 
 /** One managed checkout, keyed by the run that owns it. */
