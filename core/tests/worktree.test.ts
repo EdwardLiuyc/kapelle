@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -1982,6 +1983,21 @@ test("what git leaves of a checkout goes, and a folder link is removed, never en
   assert.equal(existsSync(left), false);
   assert.ok(existsSync(join(main, "node_modules", "pkg", "index.js")));
   await removeLeftovers(left);
+});
+
+test("removeLeftovers reports a folder it cannot inspect instead of treating it as gone", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
+  const holder = await tempDir(t);
+  const left = join(holder, "plan");
+  await mkdir(left, { recursive: true });
+  await writeFile(join(left, "file.txt"), "kept\n");
+  await chmod(holder, 0o000);
+  try {
+    await assert.rejects(removeLeftovers(left), { code: "EACCES" });
+  } finally {
+    await chmod(holder, 0o700);
+  }
 });
 
 test("removing a Windows worktree keeps main-checkout files behind a junction (M13-8)", {

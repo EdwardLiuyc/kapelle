@@ -1411,6 +1411,35 @@ test("a failed worktree removal keeps the run and its checkout", async (t) => {
   }
 });
 
+test("orphan cleanup removes what git leaves of a checkout, without entering a folder link", {
+  skip: needs("ln"),
+}, async (t) => {
+  const root = await gitRepo(t);
+  const pkg = join(root, "node_modules", "pkg");
+  await mkdir(pkg, { recursive: true });
+  await writeFile(join(pkg, "index.js"), "module\n");
+  const path = await addWorktree(root, "a", ORPHAN_ID);
+  const real = (await run("sh", ["-c", "command -v git"])).stdout.trim();
+  // Make the remove look like git for Windows: it exits 0 and leaves the
+  // folders above a link behind (#658).
+  await scriptedGit(
+    t,
+    () => `
+if [ "$1" = "worktree" ] && [ "$2" = "remove" ]; then
+  ${JSON.stringify(real)} "$@" || exit $?
+  mkdir -p "$4/node_modules"
+  ln -s ${JSON.stringify(pkg)} "$4/node_modules/pkg"
+  exit 0
+fi
+`,
+  );
+
+  const notices = await sweep(root, join(await tempDir(t), "children.json"));
+
+  assert.equal(existsSync(path), false, notices.join("\n"));
+  assert.equal(await readFile(join(pkg, "index.js"), "utf8"), "module\n");
+});
+
 test("one unwritable record does not stop the rest of the repository", {
   skip: unixOnly("a Unix mode"),
 }, async (t) => {

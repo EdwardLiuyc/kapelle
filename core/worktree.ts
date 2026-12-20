@@ -1458,10 +1458,15 @@ async function removeWorktree(root: string, path: string): Promise<void> {
  * What `git worktree remove` left of a checkout it no longer lists. git for
  * Windows keeps a `linkPaths` junction and the folders above it, and exits 0
  * (#658). A link is removed, never entered, so the main checkout's files it
- * points at stay. Elsewhere git leaves nothing, and this does nothing.
+ * points at stay. Elsewhere git leaves nothing, and this does nothing. A
+ * missing path is the only error treated as nothing; any other filesystem
+ * failure reaches the caller, which reports the checkout as still there.
  */
 export async function removeLeftovers(path: string): Promise<void> {
-  const entry = await lstat(path).catch(() => undefined);
+  const entry = await lstat(path).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return undefined;
+    throw err;
+  });
   if (entry === undefined) return;
   // Node reads a Windows junction as a symlink, and `unlink` removes it.
   if (!entry.isDirectory()) return unlink(path);
