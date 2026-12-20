@@ -25,7 +25,7 @@ import {
 } from "node:fs/promises";
 import { request } from "node:http";
 import { join, sep } from "node:path";
-import test, { after, type TestContext } from "node:test";
+import test, { type TestContext } from "node:test";
 import { stateDirFor } from "../core/runtime.ts";
 import { openWorktrees, stateDirRoot } from "../core/worktree.ts";
 import {
@@ -439,73 +439,19 @@ test("DELETE cancels a live run, and refuses a settled or unknown one", async (t
   assert.equal((await api(d, "GET", "/runs/nope")).status, 404);
 });
 
-// TEMP #657 diagnostic, removed before hand-over: step times of the next
-// test, and what is still alive when it times out or the file ends.
-const diagT0 = Date.now();
-const diag = (s: string) =>
-  process.stdout.write(`[#657 diag] +${Date.now() - diagT0}ms ${s}\n`);
-const DIAG_PROC = /mock-agent|daemon\.ts|cli\.ts|git/;
-function diagDump(why: string): void {
-  diag(`dump: ${why}; self pid=${process.pid}`);
-  diag(`resources: ${process.getActiveResourcesInfo().join(",")}`);
-  const handles = (
-    process as unknown as { _getActiveHandles(): unknown[] }
-  )._getActiveHandles();
-  for (const h of handles) {
-    const c = h as {
-      pid?: number;
-      spawnargs?: string[];
-      exitCode?: number | null;
-    };
-    if (c.spawnargs) {
-      diag(
-        `child handle pid=${c.pid} exit=${c.exitCode} ${c.spawnargs.join(" ")}`,
-      );
-    }
-  }
-  const ps =
-    process.platform === "win32"
-      ? spawnSync(
-          "powershell",
-          [
-            "-NoProfile",
-            "-Command",
-            'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }',
-          ],
-          { encoding: "utf8", timeout: 30_000 },
-        )
-      : spawnSync("ps", ["-eo", "pid,ppid,args"], {
-          encoding: "utf8",
-          timeout: 30_000,
-        });
-  if (ps.error) diag(`ps failed: ${ps.error.message}`);
-  for (const line of (ps.stdout ?? "").split(/\r?\n/)) {
-    if (DIAG_PROC.test(line)) diag(`proc ${line.trim()}`);
-  }
-}
-after(() => {
-  diagDump("file after hook");
-  setInterval(() => diagDump("file still alive"), 60_000).unref();
-});
-
 // On Windows the writer is proved by its pipe, not a start time (M13-6c).
 test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses it", async (t) => {
-  diag("start");
-  t.signal.addEventListener("abort", () => diagDump("test aborted"));
   const runtime = await tempDir(t);
   const state = await tempDir(t);
   const env = dirs(runtime, state);
   const first = await boot(t, runtime, [], state);
-  diag("first daemon booted");
   const cwd = await added(first, await gitRepo(t));
-  diag("repo added");
   // The CLI names its state folder after git's spelling of the root, which
   // on Windows can differ from the temp folder's 8.3 spelling (#657).
   const { root } = await stateDirRoot(cwd);
   // The route, not SIGTERM: SIGTERM ends a Windows process at once (D5).
   assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
   assert.equal((await first.done).code, 0);
-  diag("first daemon stopped");
 
   const file = join(await tempDir(t), "external.run.json");
   await writeFile(
@@ -526,25 +472,16 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
     "cli.ts",
     env,
   );
-  diag(`cli spawned pid=${cli.child.pid}`);
 
   const runs = join(stateDirFor(root), "runs");
-  diag(`runs folder ${runs}`);
   let id = "";
-  let seen = "";
-  const saw = (now: string) => {
-    if (now !== seen) diag(`poll: ${now}`);
-    seen = now;
-  };
   await until("the live CLI run record", async () => {
     let names: string[];
     try {
       names = readdirSync(runs);
     } catch {
-      saw("no runs folder");
       return false;
     }
-    saw(`names=${names.join(",")}`);
     if (names.length !== 1) return false;
     let record: {
       status?: unknown;
@@ -556,12 +493,8 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
         await readFile(join(runs, names[0] as string, "run.json"), "utf8"),
       );
     } catch {
-      saw(`names=${names.join(",")} record unreadable`);
       return false;
     }
-    saw(
-      `status=${record.status} task=${record.tasks?.[0]?.status} writer=${record.writer?.pid}`,
-    );
     if (
       record.status !== "running" ||
       record.tasks?.[0]?.status !== "running" ||
@@ -573,11 +506,9 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
     return true;
   });
 
-  diag("record found");
   const recordPath = join(runs, id, "run.json");
   const before = await readFile(recordPath, "utf8");
   const second = await boot(t, runtime, [], state);
-  diag("second daemon booted");
 
   assert.equal(
     await readFile(recordPath, "utf8"),
@@ -599,9 +530,7 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
     "an external live run stays out of GET /runs",
   );
   assert.equal((await api(second, "GET", `/runs/${id}`)).status, 404);
-  diag("GET /runs checked");
   const ps = await spawnCli(t, ["ps"], "cli.ts", env).done;
-  diag(`kapelle ps exited ${ps.code}`);
   assert.equal(ps.code, 0, ps.stderr);
   assert.doesNotMatch(ps.stdout, new RegExp(id));
 
@@ -609,8 +538,6 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error.code, "run_not_owned");
   assert.match(refused.body.error.message, new RegExp(`pid ${cli.child.pid}`));
-  diag("end of body");
-  t.after(() => diag("last after hook"));
 });
 
 // The same claim with no `kapelle run`, so it runs on Windows today: a task
