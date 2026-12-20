@@ -974,10 +974,10 @@ test("changedPaths is empty on a clean tree", async (t) => {
 // --- moveWorkspace (#129) ----------------------------------------------------
 
 // Renaming a repository strands its workspace, because `stateDirFor` keys on
-// the path. `mv` alone does not repair it: measured 2026-09-20, git keeps the
-// old absolute path on both sides of the link and reports the moved checkout
-// as `prunable` — so a later `git worktree prune` would delete the work. The
-// two halves must therefore be one command nobody can half-run.
+// the path. A plain move alone does not repair it: measured 2026-09-20, git
+// keeps the old absolute path on both sides of the link and reports the moved
+// checkout as `prunable` — so a later `git worktree prune` would delete the
+// work. The two halves must therefore be one command nobody can half-run.
 
 test("moveWorkspace carries the workspace to the renamed repository", async (t) => {
   const from = realPathSyncOnDisk(await repo(t));
@@ -1033,18 +1033,32 @@ test("moveWorkspace repairs the worktree links, so nothing is prunable", async (
   );
 });
 
-test("moveWorkspace moves and repairs a workspace on Windows", {
+test("moveWorkspace keeps the exact source spelling on Windows", {
   skip: windowsOnly(),
 }, async (t) => {
   const from = realPathSyncOnDisk(await repo(t));
+  const short = shortNameOf(from);
+  if (short === undefined) {
+    t.diagnostic("no distinct 8.3 name for this folder");
+    return;
+  }
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
   await workThenRelease(worktrees, "a", "failed");
 
   const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
   await rename(from, to);
-  const workspace = await moveWorkspace(from, to);
 
+  await assert.rejects(moveWorkspace(short, to), /no kapelle workspace/);
+  assert.ok(existsSync(stateDirFor(from)), "the alias moved nothing");
+
+  const workspace = await moveWorkspace(from, to);
+  assert.equal(workspace, stateDirFor(to));
+  assert.equal(
+    existsSync(stateDirFor(from)),
+    false,
+    "the old workspace is gone",
+  );
   const listed = await git(to, "worktree", "list");
   assert.doesNotMatch(listed, /prunable/, listed);
   assert.ok(

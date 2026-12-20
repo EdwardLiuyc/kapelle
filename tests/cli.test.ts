@@ -2062,8 +2062,8 @@ test("workspace prints where a repository's state lives", async (t) => {
 });
 
 test("workspace move carries a renamed repository's state, repaired", async (t) => {
-  // The whole point: `mv` alone leaves every checkout `prunable`, and the
-  // next `git worktree prune` deletes the work. One verb cannot be half-run.
+  // The whole point: a plain move alone leaves every checkout `prunable`, and
+  // the next `git worktree prune` deletes the work. One verb cannot be half-run.
   const from = await realpath(await gitRepo(t));
   const file = await runFile(t, mockRun([{ id: "one", prompt: "hi" }]));
   assert.equal(

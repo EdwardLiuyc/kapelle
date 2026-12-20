@@ -1120,8 +1120,8 @@ async function loadRunFile(path: string): Promise<unknown> {
  * Since #129 a run's worktrees and records live outside the repository, so
  * "where is my stuff" stopped being answerable by looking — the bare form is
  * that answer. `move` is the repair `core/sweep.ts`'s stranded notice names:
- * one command, because `mv` without `git worktree repair` leaves every
- * checkout `prunable` and the next prune deletes the work
+ * one command, because a plain move without `git worktree repair` leaves
+ * every checkout `prunable` and the next prune deletes the work
  * (`core/worktree.ts`, `moveWorkspace`).
  */
 async function runWorkspaceCommand(): Promise<number> {

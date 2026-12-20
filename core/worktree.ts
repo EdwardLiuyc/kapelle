@@ -1463,6 +1463,9 @@ function removeWorktree(root: string, path: string): Promise<string> {
  * matters most — merging two workspaces would put two repositories' run
  * records in one directory.
  *
+ * **Same device, because both paths come from `stateDirFor`.** Both are under
+ * `stateDir()/repos`, so `rename` never crosses a filesystem (`EXDEV`).
+ *
  * Returns the new workspace path.
  */
 export async function moveWorkspace(

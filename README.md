@@ -220,7 +220,7 @@ kapelle workspace                      # print where this repository's work live
 kapelle workspace move <old> <new>     # after you move or rename the repository
 ```
 
-Use `workspace move`, not a plain `mv`. A plain `mv` breaks git's link to each worktree.
+Use `workspace move`, not a plain move. Moving the folder breaks git's link to each worktree.
 
 ## Run the daemon by hand
 
