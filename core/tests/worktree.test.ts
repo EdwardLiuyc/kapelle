@@ -30,6 +30,7 @@ import { promisify } from "node:util";
 import {
   isolateStateHome,
   shortNameOf,
+  shortNameOrSkip,
   unixOnly,
   windowsOnly,
 } from "../../integration/helpers.ts";
@@ -1037,11 +1038,8 @@ test("moveWorkspace keeps the exact source spelling on Windows", {
   skip: windowsOnly(),
 }, async (t) => {
   const from = realPathSyncOnDisk(await repo(t));
-  const short = shortNameOf(from);
-  if (short === undefined) {
-    t.diagnostic("no distinct 8.3 name for this folder");
-    return;
-  }
+  const short = shortNameOrSkip(t, from);
+  if (short === undefined) return;
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
   await workThenRelease(worktrees, "a", "failed");
@@ -1050,6 +1048,10 @@ test("moveWorkspace keeps the exact source spelling on Windows", {
   await rename(from, to);
 
   await assert.rejects(moveWorkspace(short, to), /no kapelle workspace/);
+  await assert.rejects(
+    moveWorkspace(from.toUpperCase(), to),
+    /no kapelle workspace/,
+  );
   assert.ok(existsSync(stateDirFor(from)), "the alias moved nothing");
 
   const workspace = await moveWorkspace(from, to);
