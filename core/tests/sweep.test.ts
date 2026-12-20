@@ -32,7 +32,7 @@ import { DEFAULT_RETENTION_MS } from "../config.ts";
 import { HALL_ID, newChatId, newRoomId } from "../ids.ts";
 import { readRoomRecord, roomFile, writeRoomRecord } from "../room/record.ts";
 import type { RoomRecord } from "../room/types.ts";
-import { stateDirFor } from "../runtime.ts";
+import { realPathSyncOnDisk, stateDirFor } from "../runtime.ts";
 import { roomWork, sweepBoot, verifiedRunWriter } from "../sweep.ts";
 import {
   mutationKey,
@@ -1605,13 +1605,13 @@ async function stranded(t: TestContext): Promise<{
   root: string;
   workspace: string;
 }> {
-  // Canonicalized: `repos.json` entries are realpaths (`daemon/routes/repos.ts`
-  // realpaths at `POST /repos`), and `stateDirFor` keys on
-  // `realpathSync(root)`. Passing `gitRepo`'s unresolved spelling would
-  // disagree with that key whenever the tmpdir chain contains a symlink
-  // (macOS: `tmpdir()` is `/var`, realpath is `/private/var`), and
-  // `sweepStranded` would find nothing to strand.
-  const root = realpathSync(await gitRepo(t));
+  // Canonicalized with the M13-7a resolver: `repos.json` entries are
+  // realpaths (`daemon/routes/repos.ts` realpaths at `POST /repos`), and
+  // `stateDirFor` keys on the disk's own spelling. Plain `realpathSync`
+  // keeps an 8.3 name on Windows, and `tmpdir()` is `/var` while its real
+  // path is `/private/var` on macOS; either mismatch leaves `sweepStranded`
+  // nothing to find.
+  const root = realPathSyncOnDisk(await gitRepo(t));
   const { worktrees } = await openWorktrees(root, RUN_ID);
   assert.ok(worktrees);
   await worktrees.acquire("a");
@@ -1631,7 +1631,8 @@ test("a repository that is gone strands its workspace, and nothing is deleted", 
     stranded1,
     `no notice named ${workspace} in ${notices.join(" | ")}`,
   );
-  assert.match(stranded1, new RegExp(root));
+  // `includes`, not a RegExp: a Windows path's `\` would be read as escapes.
+  assert.ok(stranded1.includes(root), stranded1);
 });
 
 test("the stranded notice names an exact command for each ending", async (t) => {
@@ -1665,7 +1666,7 @@ test("an asker that says yes removes the stranded workspace", async (t) => {
   });
 
   assert.equal(asked.length, 1, `asked ${asked.length} times`);
-  assert.match(String(asked[0]), new RegExp(workspace));
+  assert.ok(String(asked[0]).includes(workspace), String(asked[0]));
   assert.equal(existsSync(workspace), false, "yes means remove it");
 });
 

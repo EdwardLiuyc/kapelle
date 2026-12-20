@@ -18,17 +18,19 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { type TestContext, test } from "node:test";
 import { promisify } from "node:util";
 import {
   isolateStateHome,
   shortNameOf,
+  shortNameOrSkip,
   unixOnly,
   windowsOnly,
 } from "../../integration/helpers.ts";
@@ -41,7 +43,7 @@ import {
   type TaskStatus,
 } from "../run.ts";
 import { validateRun } from "../runfile.ts";
-import { stateDirFor } from "../runtime.ts";
+import { realPathSyncOnDisk, stateDirFor } from "../runtime.ts";
 import {
   BadBase,
   changedPaths,
@@ -973,21 +975,21 @@ test("changedPaths is empty on a clean tree", async (t) => {
 // --- moveWorkspace (#129) ----------------------------------------------------
 
 // Renaming a repository strands its workspace, because `stateDirFor` keys on
-// the path. `mv` alone does not repair it: measured 2026-09-20, git keeps the
-// old absolute path on both sides of the link and reports the moved checkout
-// as `prunable` — so a later `git worktree prune` would delete the work. The
-// two halves must therefore be one command nobody can half-run.
+// the path. A plain move alone does not repair it: measured 2026-09-20, git
+// keeps the old absolute path on both sides of the link and reports the moved
+// checkout as `prunable` — so a later `git worktree prune` would delete the
+// work. The two halves must therefore be one command nobody can half-run.
 
 test("moveWorkspace carries the workspace to the renamed repository", async (t) => {
-  const from = await repo(t);
+  const from = realPathSyncOnDisk(await repo(t));
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
   const before = await worktrees.acquire("a");
   await writeFile(join(before, "made.txt"), "work\n");
   const oldWorkspace = stateDirFor(from);
 
-  const to = join(await tempDir(t), "renamed");
-  await run("mv", [from, to]);
+  const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
+  await rename(from, to);
 
   const workspace = await moveWorkspace(from, to);
 
@@ -1001,22 +1003,23 @@ test("moveWorkspace carries the workspace to the renamed repository", async (t) 
 });
 
 test("moveWorkspace repairs the worktree links, so nothing is prunable", async (t) => {
-  // The half that `mv` cannot do. Without `git worktree repair` the checkout
-  // is listed at its old path and marked `prunable`, which is the shape that
-  // loses work.
-  const from = await repo(t);
+  // The half that `rename` cannot do. Without `git worktree repair` the
+  // checkout is listed at its old path and marked `prunable`, which is the
+  // shape that loses work.
+  const from = realPathSyncOnDisk(await repo(t));
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
   await workThenRelease(worktrees, "a", "failed");
 
-  const to = join(await tempDir(t), "renamed");
-  await run("mv", [from, to]);
+  const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
+  await rename(from, to);
   const workspace = await moveWorkspace(from, to);
 
   const listed = await git(to, "worktree", "list");
   assert.doesNotMatch(listed, /prunable/, listed);
+  // Git for Windows lists paths with `/`, not `\`.
   assert.ok(
-    listed.includes(join(workspace, "wt", RUN_ID, "a")),
+    listed.includes(join(workspace, "wt", RUN_ID, "a").replaceAll(sep, "/")),
     `the checkout is listed at its new path, got:\n${listed}`,
   );
   // And it is a working checkout, not just a listed one.
@@ -1031,6 +1034,41 @@ test("moveWorkspace repairs the worktree links, so nothing is prunable", async (
   );
 });
 
+test("moveWorkspace keeps the exact source spelling on Windows", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const from = realPathSyncOnDisk(await repo(t));
+  const short = shortNameOrSkip(t, from);
+  if (short === undefined) return;
+  const { worktrees } = await openWorktrees(from, RUN_ID);
+  assert.ok(worktrees);
+  await workThenRelease(worktrees, "a", "failed");
+
+  const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
+  await rename(from, to);
+
+  await assert.rejects(moveWorkspace(short, to), /no kapelle workspace/);
+  await assert.rejects(
+    moveWorkspace(from.toUpperCase(), to),
+    /no kapelle workspace/,
+  );
+  assert.ok(existsSync(stateDirFor(from)), "the alias moved nothing");
+
+  const workspace = await moveWorkspace(from, to);
+  assert.equal(workspace, stateDirFor(to));
+  assert.equal(
+    existsSync(stateDirFor(from)),
+    false,
+    "the old workspace is gone",
+  );
+  const listed = await git(to, "worktree", "list");
+  assert.doesNotMatch(listed, /prunable/, listed);
+  assert.ok(
+    listed.includes(join(workspace, "wt", RUN_ID, "a").replaceAll(sep, "/")),
+    listed,
+  );
+});
+
 test("moveWorkspace refuses a destination that is not a repository", async (t) => {
   const from = await repo(t);
   const setup = await openWorktrees(from, RUN_ID);
@@ -1039,7 +1077,8 @@ test("moveWorkspace refuses a destination that is not a repository", async (t) =
   const to = await tempDir(t);
 
   await assert.rejects(moveWorkspace(from, to), (err: Error) => {
-    assert.match(err.message, new RegExp(to));
+    // `includes`, not a RegExp: a Windows path's `\` would be read as escapes.
+    assert.ok(err.message.includes(to), err.message);
     assert.match(err.message, /not a git repository/);
     return true;
   });
@@ -1067,7 +1106,7 @@ test("moveWorkspace refuses rather than overwrite an existing workspace", async 
   await b.worktrees.acquire("a");
 
   await assert.rejects(moveWorkspace(from, to), (err: Error) => {
-    assert.match(err.message, new RegExp(stateDirFor(to)));
+    assert.ok(err.message.includes(stateDirFor(to)), err.message);
     assert.match(err.message, /already has/);
     return true;
   });

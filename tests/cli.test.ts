@@ -25,6 +25,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -2061,16 +2062,16 @@ test("workspace prints where a repository's state lives", async (t) => {
 });
 
 test("workspace move carries a renamed repository's state, repaired", async (t) => {
-  // The whole point: `mv` alone leaves every checkout `prunable`, and the
-  // next `git worktree prune` deletes the work. One verb cannot be half-run.
-  const from = await gitRepo(t);
+  // The whole point: a plain move alone leaves every checkout `prunable`, and
+  // the next `git worktree prune` deletes the work. One verb cannot be half-run.
+  const from = await realpath(await gitRepo(t));
   const file = await runFile(t, mockRun([{ id: "one", prompt: "hi" }]));
   assert.equal(
     (await runCli(t, ["run", "--file", file, "--cwd", from, "--quiet"])).code,
     0,
   );
-  const to = join(await tempDir(t), "renamed");
-  await execFile("mv", [from, to]);
+  const to = join(await realpath(await tempDir(t)), "renamed");
+  await rename(from, to);
 
   const r = await runCli(t, ["workspace", "move", from, to]);
 

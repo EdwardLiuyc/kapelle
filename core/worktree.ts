@@ -88,7 +88,6 @@
  * `XDG_STATE_HOME`, such as `C:\k`.
  */
 
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync, type Stats } from "node:fs";
 import {
   constants,
@@ -97,12 +96,12 @@ import {
   mkdir,
   readdir,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { promisify } from "node:util";
 import { LONG_CWD } from "../protocol/launch.ts";
 import {
   isPathInside,
@@ -114,7 +113,6 @@ import { GitError, type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
 import { branchName } from "./ids.ts";
 import { realPathSyncOnDisk, stateDirFor } from "./runtime.ts";
 
-const run = promisify(execFile);
 const GIT = { exitCodes: [0], maxBuffer: 1024 * 1024 } satisfies GitOptions;
 
 /**
@@ -1451,20 +1449,22 @@ function removeWorktree(root: string, path: string): Promise<string> {
  * its workspace — with, very possibly, the only copy of a failed task's work
  * in it. This is the repair `core/sweep.ts`'s stranded notice names.
  *
- * **One command, because the two halves must not be separable.** `mv` alone
- * is not the fix: measured 2026-09-20, git keeps the old absolute path on
- * both sides of a worktree link, so after the move `git worktree list`
+ * **One command, because the two halves must not be separable.** `rename`
+ * alone is not the fix: measured 2026-09-20, git keeps the old absolute path
+ * on both sides of a worktree link, so after the move `git worktree list`
  * reports the checkout at its old path and marks it `prunable` — and the next
  * `git worktree prune` deletes the work. `git worktree repair` rewrites both
- * sides. An operator who ran the `mv` from a printed recipe and not the
- * repair would be left in exactly the shape that loses the work they moved,
- * which is why no recipe is printed.
+ * sides. An operator who moved the workspace by hand and not the repair would
+ * be left in exactly the shape that loses the work they moved, which is why
+ * no recipe is printed.
  *
  * Refuses rather than guesses: a destination that is not a repository, a
  * source with no workspace, and a destination that already has one. The last
  * matters most — merging two workspaces would put two repositories' run
- * records in one directory, and `mv` onto an existing directory nests rather
- * than replaces.
+ * records in one directory.
+ *
+ * **Same device, because both paths come from `stateDirFor`.** Both are under
+ * `stateDir()/repos`, so `rename` never crosses a filesystem (`EXDEV`).
  *
  * Returns the new workspace path.
  */
@@ -1494,7 +1494,7 @@ export async function moveWorkspace(
     );
   }
 
-  await run("mv", [from, target], { windowsHide: true });
+  await rename(from, target);
 
   // Every checkout at once: `repair` takes the *new* paths and fixes the link
   // from both ends. A path that is no longer a checkout is reported and
