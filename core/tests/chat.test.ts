@@ -834,11 +834,22 @@ test("a chat that fails before a harness starts keeps nothing (M11-12)", async (
 test("the isolated state home outlives a chat's own t.after stop (#657)", async (t) => {
   const home = process.env.XDG_STATE_HOME;
   assert.ok(home);
-  await chatIn(t, await gitRepo(t));
+  const chat = await chatIn(t, await gitRepo(t));
   // Runs after chat.pause(), which writes chat.json. An afterEach that had
   // already removed the folder and restored the env would break this.
   t.after(() => {
     assert.equal(process.env.XDG_STATE_HOME, home);
     assert.equal(existsSync(home), true);
+    assert.equal(existsSync(join(chatDir(chat.id), "chat.json")), true);
   });
+});
+
+test("a subtest shares its test's isolated state home (#657)", async (t) => {
+  const home = process.env.XDG_STATE_HOME;
+  assert.ok(home);
+  await t.test("the subtest", () => {
+    assert.equal(process.env.XDG_STATE_HOME, home);
+  });
+  assert.equal(process.env.XDG_STATE_HOME, home);
+  assert.equal(existsSync(home), true);
 });

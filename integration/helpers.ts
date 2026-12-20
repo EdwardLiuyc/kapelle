@@ -420,9 +420,12 @@ export function isolateStateHome(): void {
   // outermost test takes a fresh home; dropping it for a subtest would delete
   // a live room or chat's state folder mid-test.
   let depth = 0;
+  // Forget the home before removing it, so a removal that throws fails one
+  // test, not every test after it.
   const drop = async () => {
-    if (home !== undefined) await removeOrDefer(home);
+    const dir = home;
     home = undefined;
+    if (dir !== undefined) await removeOrDefer(dir);
   };
   beforeEach(async () => {
     depth += 1;
