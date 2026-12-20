@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import type { AcpAgent } from "../../protocol/agent.ts";
 import type { AgentEntry } from "../../protocol/registry.ts";
@@ -290,6 +290,106 @@ test("a failed set_mode warns rather than killing the run", async () => {
 });
 
 // --- the ask prompt ------------------------------------------------------------
+
+/** Streams readline treats as a terminal, so ^C is a key it reports as SIGINT. */
+function fakeTerminal(): { input: PassThrough; output: PassThrough } {
+  return {
+    input: Object.assign(new PassThrough(), { isTTY: true }),
+    output: Object.assign(new PassThrough(), { isTTY: true }),
+  };
+}
+
+/** Records SIGINT calls, and lets other process.kill calls reach the real kill. */
+function captureSigintKills(
+  t: TestContext,
+  onSigint?: () => void,
+): unknown[][] {
+  const sent: unknown[][] = [];
+  const realKill = process.kill.bind(process);
+  t.mock.method(process, "kill", (pid: number, signal?: string | number) => {
+    if (signal === "SIGINT") {
+      sent.push([pid, signal]);
+      onSigint?.();
+      return true;
+    }
+    return realKill(pid, signal);
+  });
+  return sent;
+}
+
+/**
+ * Leaves `listener` as the only SIGINT listener, or none, until the test ends.
+ * The test runner can have its own: with `--test-isolation=none` it ends the run.
+ */
+function onlySigint(t: TestContext, listener?: () => void): void {
+  const saved = process.rawListeners("SIGINT") as NodeJS.SignalsListener[];
+  process.removeAllListeners("SIGINT");
+  if (listener) process.on("SIGINT", listener);
+  t.after(() => {
+    process.removeAllListeners("SIGINT");
+    for (const l of saved) process.on("SIGINT", l);
+  });
+}
+
+function askOnce(asker: ReturnType<typeof makeAskPolicy>): void {
+  // Ctrl+C never answers the question; `close` ends it unanswered.
+  void asker.policy({
+    agent: "h",
+    toolCall: { title: "t", kind: "edit" },
+    options: [],
+  });
+}
+
+test("the SIGINT kill capture delegates other process.kill calls (D17)", (t) => {
+  captureSigintKills(t);
+  assert.throws(() => process.kill(process.pid, "NOT_A_SIGNAL"), {
+    code: "ERR_UNKNOWN_SIGNAL",
+  });
+});
+
+test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)", {
+  // The wait ends only once the handler runs, so a regression that never emits
+  // SIGINT would hang this file rather than fail it. Bound it.
+  timeout: 5_000,
+}, async (t) => {
+  let markHandled = () => {};
+  const signalHandled = new Promise<void>((resolve) => {
+    markHandled = () => resolve();
+  });
+  onlySigint(t, markHandled);
+  const sent = captureSigintKills(t);
+
+  const { input, output } = fakeTerminal();
+  const asker = makeAskPolicy({ input, output });
+  t.after(() => asker.close());
+  askOnce(asker);
+  input.write("\x03");
+  await signalHandled;
+
+  assert.deepEqual(sent, [], "no signal was sent");
+});
+
+test("ask sends SIGINT to itself when no SIGINT handler is installed (D17)", {
+  // Same bound: the wait ends only when the self-signal is recorded.
+  timeout: 5_000,
+}, async (t) => {
+  onlySigint(t);
+  assert.equal(process.listenerCount("SIGINT"), 0);
+  let markKilled = () => {};
+  const signalSent = new Promise<void>((resolve) => {
+    markKilled = () => resolve();
+  });
+  const sent = captureSigintKills(t, markKilled);
+
+  const { input, output } = fakeTerminal();
+  const asker = makeAskPolicy({ input, output });
+  t.after(() => asker.close());
+  askOnce(asker);
+  input.write("\x03");
+  await signalSent;
+
+  assert.deepEqual(sent, [[process.pid, "SIGINT"]]);
+});
 
 test("the ask prompt draws the harness's title and kind with no escape sequence and on one line (#229)", async () => {
   const input = new PassThrough();
