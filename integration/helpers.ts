@@ -311,11 +311,12 @@ export async function gatedGit(t: TestContext) {
 }
 
 /** A `git` wrapper that runs the callback's shell lines, then the real git.
- *  The helper owns the PATH swap and its restoration; callers that need the
- *  old PATH before the test ends get the restore function. */
+ *  The callback gets the real git's path. The helper owns the PATH swap and
+ *  its restoration; callers that need the old PATH before the test ends get
+ *  the restore function. */
 export async function scriptedGit(
   t: TestContext,
-  script: () => string,
+  script: (real: string) => string,
 ): Promise<() => void> {
   const dir = await tempDir(t);
   const found = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" });
@@ -323,7 +324,7 @@ export async function scriptedGit(
   const real = found.stdout.trim();
   await writeFile(
     join(dir, "git"),
-    `#!/bin/sh\n${script()}\nexec ${JSON.stringify(real)} "$@"\n`,
+    `#!/bin/sh\n${script(real)}\nexec ${JSON.stringify(real)} "$@"\n`,
     { mode: 0o755 },
   );
   const previous = process.env.PATH;

@@ -22,11 +22,11 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { replaceFileSync } from "../shared/files.ts";
 
 import { isAlive, pipeAnswers } from "../shared/process.ts";
 
@@ -148,7 +148,7 @@ function writeIdentity(file: string, identity: DaemonIdentity): void {
     writeFileSync(tmp, JSON.stringify({ pid: process.pid, ...identity }), {
       mode: 0o600,
     });
-    renameSync(tmp, path);
+    replaceFileSync(tmp, path);
   } finally {
     rmSync(tmp, { force: true });
   }
@@ -198,7 +198,7 @@ function create(file: string, replace = false): number {
   const fd = openSync(tmp, "w", 0o600);
   try {
     writeSync(fd, JSON.stringify({ pid: process.pid }));
-    if (replace) renameSync(tmp, file);
+    if (replace) replaceFileSync(tmp, file);
     else linkSync(tmp, file);
   } catch (err) {
     closeSync(fd);

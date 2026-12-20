@@ -580,7 +580,10 @@ test("a dismiss waits for a remove in flight to release its checkout", async (t)
   await removing;
 });
 
-test("allowReadOutsideRoot reaches the harness's file service", async (t) => {
+// The hostile agent reads `/etc/passwd`, which Windows does not have.
+test("allowReadOutsideRoot reaches the harness's file service", {
+  skip: unixOnly("/etc/passwd"),
+}, async (t) => {
   const repo = await gitRepo(t);
   const roomId = newRoomId();
   const bus = createEventBus();

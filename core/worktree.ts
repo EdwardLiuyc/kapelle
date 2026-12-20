@@ -65,19 +65,22 @@
  * copies the file with `COPYFILE_EXCL` instead and returns one notice.
  * `applyLinkSources` returns one notice per copy, and `Worktrees` keeps them
  * per task until `takeLinkNotices(taskId)` drains them. Folders keep their
- * junction. A rolled-back checkout leaves no notice. The fallback is not gated
- * on platform, so the seam works everywhere; `linkCopyNotice` gives Windows
- * the Developer Mode line and other systems a neutral line.
+ * junction. git for Windows leaves a junction, and the folders above it,
+ * when it removes a checkout, so `removeLeftovers` removes them after it,
+ * without entering a link (#658). A rolled-back checkout leaves no notice.
+ * The fallback is not gated on platform, so the seam works everywhere;
+ * `linkCopyNotice` gives Windows the Developer Mode line and other systems a
+ * neutral line.
  *
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
  * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
  * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
  * as one path while Linux and macOS keep their rules. On POSIX `\` is a name
  * character, including in the `.git` check; the `..` shape check stays
- * conservative under both separators. The sync real paths (the queue key and
- * the workspace prefix) use `realPathSyncOnDisk` from `core/runtime.ts`,
- * which calls `realpathSync.native` on Windows because plain `realpathSync`
- * keeps an 8.3 name as typed.
+ * conservative under both separators. The sync real paths (the queue key,
+ * the workspace prefix and `stateDirRoot`'s root) use `realPathSyncOnDisk`
+ * from `core/runtime.ts`, which calls `realpathSync.native` on Windows
+ * because plain `realpathSync` keeps an 8.3 name as typed.
  *
  * **Long paths on Windows (M13-7c, D9).** git for Windows cannot work in a
  * folder past about 260 characters, even with `core.longpaths`: `worktree add`
@@ -98,8 +101,10 @@ import {
   realpath,
   rename,
   rm,
+  rmdir,
   stat,
   symlink,
+  unlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LONG_CWD } from "../protocol/launch.ts";
@@ -269,13 +274,20 @@ export async function mutationKey(root: string): Promise<string> {
  * this is the whole of the root preflight. `daemon/routes/repos.ts` needs it to
  * answer "is this folder inside an added repository?" (403) without a second
  * git call.
+ *
+ * The root goes through `realPathSyncOnDisk`, because git for Windows prints
+ * `C:/Users/…`. A person and the daemon see one spelling for a folder (#658).
  */
 export async function stateDirRoot(
   cwd: string,
 ): Promise<{ root: string; isRepo: boolean }> {
   const root = await tryGitLine(cwd, ["rev-parse", "--show-toplevel"], GIT);
   if (root === null) return { root: cwd, isRepo: false };
-  return { root, isRepo: true };
+  try {
+    return { root: realPathSyncOnDisk(root), isRepo: true };
+  } catch {
+    return { root, isRepo: true };
+  }
 }
 
 /** A base the caller cannot use: a ref that is not a commit, a commit
@@ -1438,8 +1450,48 @@ export async function openWorktrees(
  *  Callers must hold the repository's mutation queue — `mutateWorktrees` in
  *  `openWorktrees` — because `remove` races a concurrent `add` on the shared
  *  `.git/worktrees/` directory (#203). */
-function removeWorktree(root: string, path: string): Promise<string> {
-  return git(root, ["worktree", "remove", "--force", path], GIT);
+async function removeWorktree(root: string, path: string): Promise<void> {
+  await git(root, ["worktree", "remove", "--force", path], GIT);
+  await removeLeftovers(path);
+}
+
+/**
+ * What `git worktree remove` left of a checkout it no longer lists. git for
+ * Windows keeps a `linkPaths` junction and the folders above it, and exits 0
+ * (#658). A link is removed, never entered, so the main checkout's files it
+ * points at stay. Elsewhere git leaves nothing, and this does nothing.
+ *
+ * It is a walk, not `rm` with `recursive`, so the rule "never enter a link"
+ * is in this code and does not rest on what Node's `rm` does with a
+ * junction. A missing path is the only error treated as nothing. Any other
+ * error is thrown, and its message says the folder is left: git no longer
+ * lists the checkout, so no later sweep finds it.
+ */
+export async function removeLeftovers(path: string): Promise<void> {
+  try {
+    await removeTree(path);
+  } catch (err) {
+    if (err instanceof Error) {
+      err.message =
+        `git removed the worktree, but its folder is left at ${path}, and ` +
+        `no later sweep finds it; remove it by hand: ${err.message}`;
+    }
+    throw err;
+  }
+}
+
+async function removeTree(path: string): Promise<void> {
+  const entry = await lstat(path).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return undefined;
+    throw err;
+  });
+  if (entry === undefined) return;
+  // Node reads a Windows junction as a symlink, and `unlink` removes it.
+  if (!entry.isDirectory()) return unlink(path);
+  for (const name of await readdir(path)) {
+    await removeTree(join(path, name));
+  }
+  await rmdir(path);
 }
 
 /**

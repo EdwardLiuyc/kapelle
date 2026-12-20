@@ -1410,6 +1410,9 @@ test("piped attach exits when a held dismissed room is deleted", async (t) => {
   await until("the room to settle", () =>
     /the room is dismissed; \/delete|the room was deleted/.test(out),
   );
+  // The chat can exit between the check and the write: on Windows that is an
+  // EPIPE on its stdin (#658).
+  c.child.stdin.on("error", () => {});
   if (c.child.exitCode === null) c.child.stdin.end("/leave\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
@@ -1543,7 +1546,7 @@ test("piped chat.ts prints the room's project config on /config (M10-5)", async 
   c.child.stdin.end("/config\n/leave\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^config for .+\.kapelle\/config\.json\)$/m);
+  assert.match(r.stdout, /^config for .+\.kapelle[\\/]config\.json\)$/m);
   assert.match(r.stdout, /^ttlMs = 60000 \(config\)$/m);
   assert.match(r.stdout, /^stallIdleMs = 300000 \(default\)$/m);
   assert.match(r.stdout, /^linkPaths = \[\] \(default\)$/m);

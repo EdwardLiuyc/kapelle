@@ -9,6 +9,7 @@ import {
   needs,
   scriptedGit,
   tempDir,
+  unixOnly,
   windowsOnly,
 } from "../../integration/helpers.ts";
 import {
@@ -347,7 +348,9 @@ test("gitWithInput refuses an exit it does not accept, with both streams", async
   );
 });
 
-test("worktree listing keeps newline, spaces and non-ASCII paths", async (t) => {
+test("worktree listing keeps newline, spaces and non-ASCII paths", {
+  skip: unixOnly("a newline in a file name"),
+}, async (t) => {
   const root = await gitRepo(t);
   const roomId = newRoomId();
   const base = join(stateDirFor(root), "wt", roomId);

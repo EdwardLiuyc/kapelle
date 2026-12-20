@@ -43,9 +43,8 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-
 import {
   findOnPath,
   type Launch,
@@ -55,6 +54,7 @@ import {
 } from "../protocol/launch.ts";
 import { killTree } from "../protocol/process.ts";
 import { AGENTS, type EnvSpec, resolveEnv } from "../protocol/registry.ts";
+import { replaceFileSync } from "../shared/files.ts";
 import { realPathSyncOnDisk, stateDir } from "./runtime.ts";
 
 /** What the find saw for one agent. */
@@ -351,7 +351,7 @@ export function writeSetup(s: Setup): void {
   // The tmp+rename below is the atomic write; the repo has no JSON-store seam.
   // pi-lens-ignore: no-raw-json-store-write
   writeFileSync(tmp, `${JSON.stringify(s, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  replaceFileSync(tmp, file);
 }
 
 /** Each agent's state, from the saved facts and today's registry. */

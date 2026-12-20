@@ -190,7 +190,7 @@ test("a chat's routes: add, list, get, message, stream, change, cancel, diff, re
   const removed = await api<ArchivedChat>(d, "DELETE", `/chats/${id}`);
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   assert.equal(removed.body.name, "bea");
-  assert.match(removed.body.folder, /chats\/archive\/chat-/);
+  assert.match(removed.body.folder, /chats[\\/]archive[\\/]chat-/);
   assert.ok(
     removed.body.notices.some((n) => n.text.includes(ann.worktree)),
     JSON.stringify(removed.body.notices),
@@ -458,7 +458,8 @@ test("a chat whose harness cannot start is 500 chat_open_failed and is archived"
   );
 
   const archive = await api<ArchivedChat[]>(d, "GET", "/chats/archive");
-  assert.equal(archive.body.length, 1);
+  // The open's error says why an archive could not be written.
+  assert.equal(archive.body.length, 1, failed.body.error.message);
   assert.ok(
     failed.body.error.message.includes(archive.body[0]?.folder ?? ""),
     failed.body.error.message,

@@ -16,11 +16,11 @@ import {
   chmodSync,
   lstatSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { replaceFileSync } from "../shared/files.ts";
 import { notOwned } from "../shared/folders.ts";
 import { stateDir } from "./runtime.ts";
 import { oneLine } from "./text.ts";
@@ -219,7 +219,7 @@ function writePeople(file: string, data: PeopleFile): void {
       mode: 0o600,
     });
     chmodSync(tmp, 0o600);
-    renameSync(tmp, file);
+    replaceFileSync(tmp, file);
   } catch (err) {
     rmSync(tmp, { force: true });
     throw err;

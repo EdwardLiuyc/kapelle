@@ -718,12 +718,18 @@ test("a harness's forged _client_ lines reach neither the log nor children.json 
   assert.equal(run.status, "done");
   assert.equal(run.tasks[0]?.status, "done");
 
-  const events = (
-    await readFile(
-      join(stateDirFor(cwd), "runs", posted.body.id, "events.jsonl"),
-      "utf8",
-    )
-  )
+  // The status is set before the log's last lines are on disk (M5-5), so
+  // wait for the last one. Windows was slow enough to miss the exit (#658).
+  const logFile = join(
+    stateDirFor(cwd),
+    "runs",
+    posted.body.id,
+    "events.jsonl",
+  );
+  await until("the run's last line is on disk", async () =>
+    (await readFile(logFile, "utf8")).includes('"_client_run_finished"'),
+  );
+  const events = (await readFile(logFile, "utf8"))
     .trimEnd()
     .split("\n")
     .map((line) => JSON.parse(line).update);

@@ -387,7 +387,8 @@ export class AcpAgent {
   #stopPromise: Promise<void> | null = null;
   /** Closes our stdio ends once the process is gone but a pipe-holder lives. */
   #drainTimer: NodeJS.Timeout | null = null;
-  /** Settles when the subprocess has closed; `stop()` hands it out. */
+  /** Settles when the subprocess has closed and its stderr log is shut;
+   *  `stop()` hands it out. */
   #exited: Promise<void> = Promise.resolve();
 
   constructor({
@@ -454,7 +455,15 @@ export class AcpAgent {
       windowsHide: true,
     });
     this.#proc = proc;
-    this.#exited = new Promise((ok) => proc.once("close", () => ok()));
+    // The log is shut first, so a caller can move its folder: Windows does
+    // not rename a folder while a file in it is open (#658).
+    this.#exited = new Promise((ok) =>
+      proc.once("close", () => {
+        const file = this.#stderrFile;
+        if (file && !file.closed) file.once("close", () => ok());
+        else ok();
+      }),
+    );
 
     proc.on("error", (err: Error) => {
       // M1b-7: the rejection message is enough while a terminal is watching,
@@ -808,11 +817,11 @@ export class AcpAgent {
    * while the parent pid exists; a child the parent left behind can outlive
    * this stop, though `STDIO_DRAIN_MS` still bounds the wait.
    *
-   * Resolves once the subprocess is gone, or once `killTree` reports that it
-   * could not stop it; the failure is logged, so a stuck kill cannot keep a
-   * caller or daemon shutdown pending. Its stdio is given `STDIO_DRAIN_MS` to
-   * drain after exit; a leaked grandchild holding the pipes only delays this
-   * by that much, so it can never hang a stop.
+   * Resolves once the subprocess is gone and its stderr log is shut, or once
+   * `killTree` reports that it could not stop it; the failure is logged, so a
+   * stuck kill cannot keep a caller or daemon shutdown pending. Its stdio is
+   * given `STDIO_DRAIN_MS` to drain after exit; a leaked grandchild holding
+   * the pipes only delays this by that much, so it can never hang a stop.
    */
   stop(): Promise<void> {
     const proc = this.#proc;
@@ -840,7 +849,7 @@ export class AcpAgent {
           finishStop();
         });
       }, this.stopGraceMs);
-      proc.once("close", () => {
+      void this.#exited.then(() => {
         // A kill already in flight settles before stop() reports done.
         if (killing) void killing.then(finishStop);
         else finishStop();

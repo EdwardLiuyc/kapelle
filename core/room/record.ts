@@ -20,10 +20,10 @@
  * is the supported way to remove it.
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
 import { type ClientMode, resolveAgent } from "../../protocol/registry.ts";
+import { replaceFileSync } from "../../shared/files.ts";
 import { stateDirFor } from "../runtime.ts";
 import { checkoutIdentity, type Worktrees } from "../worktree.ts";
 import {
@@ -71,7 +71,7 @@ export function writeRecord(path: string, record: object): void {
   // The tmp+rename below is the atomic write; the repo has no JSON-store seam.
   // pi-lens-ignore: no-raw-json-store-write
   writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`, "utf8");
-  renameSync(tmp, path);
+  replaceFileSync(tmp, path);
 }
 
 const ROOM_STATUSES: readonly RoomStatus[] = ["active", "paused", "dismissed"];

@@ -570,7 +570,10 @@ test("a lost daemon.json runs the clean shutdown for a live harness", async (t) 
   );
 });
 
-test("a lost daemon.json keeps a replacement daemon's children record", async (t) => {
+// D4: the wait is for the harness's start time, which Windows does not record.
+test("a lost daemon.json keeps a replacement daemon's children record", {
+  skip: unixOnly("a ps start time"),
+}, async (t) => {
   const holder = await tempDir(t);
   const runtime = join(holder, "runtime");
   const state = join(holder, "state");
@@ -1716,9 +1719,12 @@ test("a tracked linkPaths entry is refused at add, naming the entry", async (t) 
     refused.body.error.message,
     /"linkPaths\[0\]" is tracked by git/,
   );
-  assert.match(
+  // Not a `RegExp`: a Windows path is full of `\`.
+  assert.ok(
+    refused.body.error.message.includes(
+      join(await realpath(root), ".kapelle", "config.json"),
+    ),
     refused.body.error.message,
-    new RegExp(join(root, ".kapelle", "config.json")),
   );
 });
 

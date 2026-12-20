@@ -193,6 +193,7 @@ import it. `chat.ts`, `chat/` and `render.ts` do not: their lists above stay clo
 | `shared/process.ts` | A process's identity and liveness: its `ps` start time or on Windows its named pipe (D11), and the EPERM-aware alive check; one copy for the daemon, protocol, client and test helpers. |
 | `shared/folders.ts` | The owner check for the user's folders and files, and the `XDG_*` folder rule: one copy for core and the client (M13 D2, D3). |
 | `shared/words.ts` | Command words for `cmd` (M13 D14): a quoted run is its own word, and a backslash is literal. |
+| `shared/files.ts` | A record file replaced by a rename; on Windows the rename is tried again while a reader has the file open (#658). |
 | `render.ts` | Terminal drawing of `session/update` events. |
 | `cli.ts` | The CLI and the `kapelle` bin. |
 | `daemon.ts` | The daemon's entry: importing it starts the one daemon for all of the operator's repositories. |

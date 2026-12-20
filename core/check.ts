@@ -35,11 +35,10 @@
  * writes it again.
  */
 
-import { mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { AcpAgent, RpcError, SpawnError } from "../protocol/agent.ts";
 import {
   AGENTS,
@@ -48,6 +47,7 @@ import {
   type SetupSpec,
 } from "../protocol/registry.ts";
 import type { SessionConfigOption } from "../protocol/types.ts";
+import { replaceFileSync } from "../shared/files.ts";
 import { describe, type Setup } from "./harnesses.ts";
 import { stateDir } from "./runtime.ts";
 
@@ -304,7 +304,7 @@ function saveCheck(id: string, change: (old?: AgentCheck) => AgentCheck) {
     // The tmp+rename below is the atomic write; the repo has no JSON-store seam.
     // pi-lens-ignore: no-raw-json-store-write
     writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
+    replaceFileSync(tmp, file);
   } catch {
     // Dropped, as above.
   }

@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -54,6 +55,7 @@ import {
   moveWorkspace,
   mutationKey,
   openWorktrees,
+  removeLeftovers,
   serializeWorktreeMutation,
   validateWorktreeLinks,
   type Worktrees,
@@ -883,7 +885,13 @@ test("a subdirectory missing at the base ref throws naming it", async (t) => {
   assert.ok(worktrees);
 
   await assert.rejects(worktrees.acquire("plan"), (err: Error) => {
-    assert.match(err.message, /the folder packages\/app is not in HEAD/);
+    // The system's separator, as the person typed the folder (#658).
+    assert.ok(
+      err.message.includes(
+        `the folder ${join("packages", "app")} is not in HEAD`,
+      ),
+      err.message,
+    );
     return true;
   });
 });
@@ -1956,6 +1964,44 @@ test("a Windows file entry is a symlink or a copy, never a failure (M13-8)", {
     "{}\n",
   );
   await worktrees.release("plan", "keep");
+});
+
+test("what git leaves of a checkout goes, and a folder link is removed, never entered (#658)", async (t) => {
+  const main = await tempDir(t);
+  await mkdir(join(main, "node_modules", "pkg"), { recursive: true });
+  await writeFile(join(main, "node_modules", "pkg", "index.js"), "module\n");
+  const left = join(await tempDir(t), "plan");
+  await mkdir(join(left, "node_modules"), { recursive: true });
+  // A junction on Windows, as the `linkPaths` mirror makes; a symlink elsewhere.
+  await symlink(
+    join(main, "node_modules", "pkg"),
+    join(left, "node_modules", "pkg"),
+    "junction",
+  );
+
+  await removeLeftovers(left);
+  assert.equal(existsSync(left), false);
+  assert.ok(existsSync(join(main, "node_modules", "pkg", "index.js")));
+  await removeLeftovers(left);
+});
+
+test("removeLeftovers reports a folder it cannot inspect instead of treating it as gone", {
+  skip: unixOnly("a Unix mode"),
+}, async (t) => {
+  const holder = await tempDir(t);
+  const left = join(holder, "plan");
+  await mkdir(left, { recursive: true });
+  await writeFile(join(left, "file.txt"), "kept\n");
+  await chmod(holder, 0o000);
+  try {
+    // The message says the folder stays: git no longer lists it (#658).
+    await assert.rejects(removeLeftovers(left), {
+      code: "EACCES",
+      message: /folder is left at .*no later sweep finds it/,
+    });
+  } finally {
+    await chmod(holder, 0o700);
+  }
 });
 
 test("removing a Windows worktree keeps main-checkout files behind a junction (M13-8)", {

@@ -24,10 +24,10 @@
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { keysOverlap, relativePathKey } from "../protocol/path-guard.ts";
-import { type GitOptions, git, gitLine, tryGitLine } from "./git.ts";
+import { type GitOptions, git, gitLine } from "./git.ts";
 import { assertRunId } from "./ids.ts";
 import { stateDirFor } from "./runtime.ts";
-import { changedPaths } from "./worktree.ts";
+import { changedPaths, stateDirRoot } from "./worktree.ts";
 
 const GIT = { exitCodes: [0], maxBuffer: 1024 * 1024 } satisfies GitOptions;
 const GIT_LARGE = {
@@ -158,8 +158,9 @@ export async function mergeRun(runId: string, cwd: string): Promise<void> {
 
 async function readRunRecord(runId: string, cwd: string): Promise<RunRecord> {
   assertRunId(runId);
-  const root = await tryGitLine(cwd, ["rev-parse", "--show-toplevel"], GIT);
-  if (root === null) {
+  // The spelling `run.json` keeps, as `stateDirRoot` gives it (#658).
+  const { root, isRepo } = await stateDirRoot(cwd);
+  if (!isRepo) {
     throw new Error(`${cwd} is not a git repository.`);
   }
 

@@ -24,7 +24,25 @@ import { promisify } from "node:util";
 import { needs, REPO, testPipe, unixOnly } from "../../integration/helpers.ts";
 import { pipeAnswers, pipeName } from "../../shared/process.ts";
 import { checkVersion } from "../daemon.ts";
-import { ensureDaemon, stopDaemon } from "../lifecycle.ts";
+import { ensureDaemon as ensureOnce, stopDaemon } from "../lifecycle.ts";
+
+/** `ensureDaemon`, with the daemon's log in a failed start's message: a CI
+ *  run keeps no file, and on Windows a start fails only sometimes (#658). */
+async function ensureDaemon(
+  opts: Parameters<typeof ensureOnce>[0],
+): Promise<void> {
+  try {
+    await ensureOnce(opts);
+  } catch (err) {
+    if (err instanceof Error) {
+      for (const path of [opts.log, `${opts.log}.1`]) {
+        const text = await readFile(path, "utf8").catch(() => undefined);
+        if (text !== undefined) err.message += `\n--- ${path}:\n${text}`;
+      }
+    }
+    throw err;
+  }
+}
 
 const execFile = promisify(execFileCb);
 
@@ -363,7 +381,11 @@ test("an empty current log does not overwrite the last one", async (t) => {
   assert.match(await readFile(opts.log, "utf8"), /listening on /);
 });
 
-test("a stale live pid with a mismatched identity is replaced", async (t) => {
+// D4: Windows records a pipe, not a start time, so it has no start time to
+// mismatch.
+test("a stale live pid with a mismatched identity is replaced", {
+  skip: unixOnly("a ps start time"),
+}, async (t) => {
   const d = await dirs(t);
   const opts = options(d);
   await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });
