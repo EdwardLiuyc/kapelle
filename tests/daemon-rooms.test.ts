@@ -2084,6 +2084,11 @@ test("GET /rooms/:id/agents/:agentId/diff shows what an agent did not commit, ne
   });
   assert.equal(admin.status, 0, admin.stderr);
   await rm(admin.stdout.trim(), { recursive: true, force: true });
+  assert.equal(
+    existsSync(p.worktree),
+    true,
+    "the live agent's cwd is still there",
+  );
   const gone = await api<DiffReply>(d, "GET", route);
   assert.equal(gone.status, 409);
   assert.equal(gone.body.error.code, "no_diff");

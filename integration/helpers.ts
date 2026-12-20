@@ -38,7 +38,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { after, beforeEach, type TestContext } from "node:test";
+import { after, afterEach, beforeEach, type TestContext } from "node:test";
 import { promisify } from "node:util";
 
 import type {
@@ -400,7 +400,8 @@ process.on("exit", () =>
 process.env.XDG_STATE_HOME = SPAWNED_STATE_HOME;
 
 /**
- * Give every test in the calling file its own `XDG_STATE_HOME`.
+ * Give every top-level test in the calling file its own `XDG_STATE_HOME`. A
+ * subtest shares the home of the test that encloses it.
  *
  * For the **in-process** suites — `core/tests/worktree.test.ts` and friends
  * call `stateDirFor` directly, so `process.env` is what they read. Call it
@@ -415,14 +416,23 @@ process.env.XDG_STATE_HOME = SPAWNED_STATE_HOME;
 export function isolateStateHome(): void {
   const before = process.env.XDG_STATE_HOME;
   let home: string | undefined;
+  // A module-level `beforeEach` also runs before every subtest. Only the
+  // outermost test takes a fresh home; dropping it for a subtest would delete
+  // a live room or chat's state folder mid-test.
+  let depth = 0;
   const drop = async () => {
     if (home !== undefined) await removeOrDefer(home);
     home = undefined;
   };
   beforeEach(async () => {
+    depth += 1;
+    if (depth > 1) return;
     await drop();
     home = mkdtempSync(join(tmpdir(), "kapelle-state-"));
     process.env.XDG_STATE_HOME = home;
+  });
+  afterEach(() => {
+    depth -= 1;
   });
   after(async () => {
     await drop();
