@@ -224,7 +224,7 @@ skipped. The daemon keeps booting and serving the rest.
 | ✅ | concurrency | `{"maxConcurrency": 2}` | run-file default parallelism 2 (minimum 1) |
 | ✅ | retention | `{"retentionMs": 86400000}` | this repo's terminal runs and dismissed rooms reaped after 1 day; `0` = reap on next sweep |
 | ✅ | orchestrator cap | `{"orchestratorTurnCap": 12}` | new rooms allow 12 worker messages from the orchestrator (minimum 1; default 40) |
-| ✅ | linked paths | `{"linkPaths": ["node_modules"]}` | each new run-task and room-participant checkout mirrors the path from the main checkout; a missing path is skipped |
+| ✅ | linked paths | `{"linkPaths": ["node_modules"]}` | each new run-task and room-participant checkout mirrors the path from the main checkout; a refused file link becomes a copy; a missing path is skipped |
 | ✅ | all seven | — | all applied (a run-file value still wins for the run knobs) |
 | ❌ | unknown key | `{"stallIdle": 1}` | `<path>: unknown key "stallIdle". Known: stallIdleMs, stallRepeatCount, ttlMs, maxConcurrency, retentionMs, orchestratorTurnCap, linkPaths.` |
 | ❌ | wrong-layer key | `{"port": 5000}` | `<path>: "port" is daemon-wide; put it in <user-config-path>.` |
@@ -237,13 +237,29 @@ skipped. The daemon keeps booting and serving the rest.
 | ❌ | unreadable | — | `cannot read <path>: …`; `/config` refuses it as unsafe and does not offer replacement |
 | ⚠ | — | — | files never warn |
 
-A linked path is **shared state, not a copy**: the symlink points at the main
-checkout, so a task that writes through it writes the operator's file, and an
-install in one checkout can mutate the directory every task shares. List
-paths workers only read. A nested entry needs its parent folders in the
-checkout already; the linker does not create them. The links are absolute, so
-moving the repository (`kapelle workspace move`) leaves them pointing at the
-old path.
+A linked path is **shared state, not a copy**, except for the file-copy
+fallback below: the symlink points at the main checkout, so a task that writes
+through it writes the operator's file, and an install in one checkout can
+mutate the directory every task shares. List paths workers only read. A nested
+entry needs its parent folders in the checkout already; the linker does not
+create them. The links are absolute, so moving the repository
+(`kapelle workspace move`) leaves them pointing at the old path.
+
+On Windows a normal user cannot make a file symlink. Folders keep their
+junction. If a file symlink is refused with `EPERM` or `EACCES`, kapelle copies
+the file with `COPYFILE_EXCL`, so it never overwrites an existing file, and
+prints one notice per copy. The fallback is not gated on platform: a POSIX
+filesystem that refuses symlinks copies too, with a neutral notice. Windows
+gets the Developer Mode advice:
+
+```text
+Windows refused a file link, so kapelle copied <path> into this worktree.
+Turn on Developer Mode (Settings → System → For developers) to get links next time.
+```
+
+A copied file belongs to that checkout. A checkout that is rolled back leaves
+no notice. If the copy itself fails, the checkout is refused with a
+`LinkPathError` naming the path and the copy error.
 
 A symlink that is a top-level entry of a linked directory must resolve inside
 the main checkout. One that leaves it, or is dangling, is refused with

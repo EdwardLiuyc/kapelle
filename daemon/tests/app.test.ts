@@ -7,15 +7,17 @@
 
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
+import { symlink } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-
+import { oneLine } from "../../core/text.ts";
 import {
   addRepo,
   api,
   type Daemon,
+  gitRepo,
   MOCK_AGENT,
   mockRun,
   type RoomReply,
@@ -151,4 +153,90 @@ test("createDaemonApp loads cleanly and serves both routes", async (t) => {
   await closeServer();
   assert.equal(app.server.listening, false);
   await until("children.json removed", () => !existsSync(childrenFile));
+});
+
+test("a daemon run writes a copied-file link notice to stderr (#620)", async (t) => {
+  const state = await tempDir(t);
+  const before = {
+    XDG_STATE_HOME: process.env.XDG_STATE_HOME,
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+  };
+  process.env.XDG_CONFIG_HOME = useDaemonDirs(state).XDG_CONFIG_HOME;
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const errors: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => {
+    errors.push(args);
+  });
+  const { createDaemonApp } = await import("../app.ts");
+  const token = "app-link-notice-token";
+  const app = createDaemonApp({
+    repos: [],
+    expected: digest(token),
+    peopleFile: join(state, "people.json"),
+    daemonFile: join(state, "daemon.json"),
+    childrenFile: join(state, "children.json"),
+    permissionTimeoutMs: 120_000,
+    onStop: () => {},
+    onLinkSymlink: async (source, target, type) => {
+      if (source.endsWith("vendor.txt")) {
+        throw Object.assign(new Error("EPERM: refused"), { code: "EPERM" });
+      }
+      await symlink(source, target, type);
+    },
+  });
+  app.restoreRuns();
+  await app.restoreRooms();
+  await new Promise<void>((ok) => app.server.listen(0, "127.0.0.1", ok));
+  t.after(async () => {
+    await app.stop("test");
+    app.server.closeAllConnections();
+    if (!app.server.listening) return;
+    await new Promise<void>((ok, fail) =>
+      app.server.close((err) => (err ? fail(err) : ok())),
+    );
+  });
+  const { port } = app.server.address() as AddressInfo;
+  // SAFETY: `api` and `settled` read only `url` and `token`.
+  const d = { url: `http://127.0.0.1:${port}`, token } as Daemon;
+
+  const repo = await gitRepo(t, {
+    files: {
+      ".gitignore": "vendor.txt\n",
+      ".kapelle/config.json": `${JSON.stringify({ linkPaths: ["vendor.txt"] })}\n`,
+    },
+  });
+  writeFileSync(join(repo, "vendor.txt"), "vendor\n");
+  const cwd = await addRepo(d, repo);
+
+  const posted = await api(d, "POST", "/runs", {
+    cwd,
+    run: mockRun([{ id: "one", prompt: "hi" }]),
+  });
+  assert.equal(posted.status, 202, posted.body.error?.message);
+  const done = await settled(d, posted.body.id);
+  assert.match(done.status, /^(done|warned)$/);
+
+  const notice =
+    process.platform === "win32"
+      ? "Windows refused a file link, so kapelle copied vendor.txt into this worktree.\n" +
+        "Turn on Developer Mode (Settings → System → For developers) to get links next time."
+      : "A file link could not be made for vendor.txt, so kapelle copied it into this worktree.";
+  assert.ok(
+    (done.notices as { text: string }[]).some((n) => n.text === notice),
+    JSON.stringify(done.notices),
+  );
+  assert.ok(
+    errors.some(
+      (args) =>
+        args.map(String).join(" ") ===
+        `run ${posted.body.id} [one]: ${oneLine(notice)}`,
+    ),
+    JSON.stringify(errors),
+  );
 });

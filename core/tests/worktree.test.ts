@@ -47,6 +47,7 @@ import {
   changedPaths,
   checkoutIdentity,
   LinkPathError,
+  linkCopyNotice,
   longCheckoutRefusal,
   moveWorkspace,
   mutationKey,
@@ -90,6 +91,16 @@ const branchOf = (taskId: string) => `kapelle/${RUN_ID}/${taskId}`;
  *  the state directory `isolateStateHome` has pointed somewhere throwaway. */
 const wtOf = (root: string, ...rest: string[]) =>
   join(stateDirFor(root), "wt", RUN_ID, ...rest);
+
+/** An error shaped like Windows' file-symlink refusal. */
+const linkRefusal = (code = "EPERM") =>
+  Object.assign(new Error(`${code}: refused by the test seam`), { code });
+
+const copyNotice = (path: string) =>
+  process.platform === "win32"
+    ? `Windows refused a file link, so kapelle copied ${path} into this worktree.\n` +
+      "Turn on Developer Mode (Settings → System → For developers) to get links next time."
+    : `A file link could not be made for ${path}, so kapelle copied it into this worktree.`;
 
 async function hasBranch(root: string, taskId: string): Promise<boolean> {
   try {
@@ -1202,6 +1213,178 @@ test("a listed directory is mirrored and a listed file is symlinked (#274)", asy
   assert.ok(existsSync(join(root, "vendor.txt")));
 });
 
+test("a copy notice gives Developer Mode advice only on Windows (#620)", () => {
+  assert.equal(
+    linkCopyNotice("vendor.txt", "win32"),
+    "Windows refused a file link, so kapelle copied vendor.txt into this worktree.\n" +
+      "Turn on Developer Mode (Settings → System → For developers) to get links next time.",
+  );
+  assert.equal(
+    linkCopyNotice("vendor.txt", "linux"),
+    "A file link could not be made for vendor.txt, so kapelle copied it into this worktree.",
+  );
+});
+
+test("a refused Windows file link is copied, and one notice is kept (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["vendor.txt"],
+    onLinkSymlink: async (source, target, type) => {
+      if (source.endsWith("vendor.txt")) throw linkRefusal("EPERM");
+      await symlink(source, target, type);
+    },
+  });
+  assert.ok(worktrees);
+
+  const wt = await worktrees.acquire("plan");
+  const entry = await lstat(join(wt, "vendor.txt"));
+  assert.equal(entry.isFile(), true);
+  assert.equal(entry.isSymbolicLink(), false);
+  assert.equal(await readFile(join(wt, "vendor.txt"), "utf8"), "vendor\n");
+  assert.deepEqual(await changedPaths(wt), []);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), [
+    copyNotice("vendor.txt"),
+  ]);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+});
+
+test("a refused file link inside a listed folder is copied and noticed (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  await writeFile(join(root, "node_modules", ".package-lock.json"), "{}\n");
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["node_modules"],
+    onLinkSymlink: async (source, target, type) => {
+      if (source.endsWith(".package-lock.json")) throw linkRefusal("EACCES");
+      await symlink(source, target, type);
+    },
+  });
+  assert.ok(worktrees);
+
+  const wt = await worktrees.acquire("plan");
+  const copied = join(wt, "node_modules", ".package-lock.json");
+  const entry = await lstat(copied);
+  assert.equal(entry.isFile(), true);
+  assert.equal(entry.isSymbolicLink(), false);
+  assert.equal(await readFile(copied, "utf8"), "{}\n");
+  assert.deepEqual(await changedPaths(wt), []);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), [
+    copyNotice(join("node_modules", ".package-lock.json")),
+  ]);
+  await worktrees.release("plan", "keep");
+});
+
+test("EEXIST is not a reason to copy a file link (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["vendor.txt"],
+    onLinkSymlink: async () => {
+      throw linkRefusal("EEXIST");
+    },
+  });
+  assert.ok(worktrees);
+
+  await assert.rejects(
+    worktrees.acquire("plan"),
+    (err: unknown) =>
+      err instanceof LinkPathError &&
+      /cannot be linked at/.test(err.message) &&
+      !/copy failed/.test(err.message),
+  );
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+});
+
+test("a refused folder link is a LinkPathError, never a copy (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["node_modules"],
+    onLinkSymlink: async () => {
+      throw linkRefusal("EPERM");
+    },
+  });
+  assert.ok(worktrees);
+
+  await assert.rejects(
+    worktrees.acquire("plan"),
+    (err: unknown) =>
+      err instanceof LinkPathError &&
+      /cannot be linked at/.test(err.message) &&
+      !/copy failed/.test(err.message),
+  );
+  assert.equal(existsSync(wtOf(root, "plan", "node_modules")), false);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+});
+
+test("a failed copy after a refused file symlink is a LinkPathError (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["vendor.txt"],
+    onLinkPlan: async () => {
+      await writeFile(wtOf(root, "plan", "vendor.txt"), "already\n");
+    },
+    onLinkSymlink: async () => {
+      throw linkRefusal("EPERM");
+    },
+  });
+  assert.ok(worktrees);
+
+  await assert.rejects(
+    worktrees.acquire("plan"),
+    (err: unknown) =>
+      err instanceof LinkPathError && /copy failed/.test(err.message),
+  );
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+});
+
+test("a copy rolled back by a later link failure leaves no notice (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  await writeFile(join(root, "node_modules", ".package-lock.json"), "{}\n");
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["node_modules", "vendor.txt"],
+    onLinkSymlink: async (source, target, type) => {
+      if (source.endsWith(".package-lock.json")) throw linkRefusal("EPERM");
+      if (source.endsWith("vendor.txt")) throw linkRefusal("EIO");
+      await symlink(source, target, type);
+    },
+  });
+  assert.ok(worktrees);
+
+  await assert.rejects(
+    worktrees.acquire("plan"),
+    (err: unknown) =>
+      err instanceof LinkPathError && /cannot be linked at/.test(err.message),
+  );
+  assert.equal(existsSync(wtOf(root, "plan", "node_modules")), false);
+  assert.equal(existsSync(wtOf(root, "plan", "vendor.txt")), false);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+  assert.equal(existsSync(wtOf(root, "plan")), false);
+});
+
+test("a copied file git can see is still refused and leaves no notice (#620)", async (t) => {
+  const root = await repo(t);
+  await writeFile(join(root, "vendor.txt"), "vendor\n");
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["vendor.txt"],
+    onLinkSymlink: async (source, target, type) => {
+      if (source.endsWith("vendor.txt")) throw linkRefusal("EPERM");
+      await symlink(source, target, type);
+    },
+  });
+  assert.ok(worktrees);
+
+  await assert.rejects(
+    worktrees.acquire("plan"),
+    /is not ignored in a new checkout/,
+  );
+  assert.equal(existsSync(wtOf(root, "plan", "vendor.txt")), false);
+  assert.deepEqual(worktrees.takeLinkNotices("plan"), []);
+  await worktrees.release("plan", "keep");
+});
+
 test("a missing link path is skipped (#274)", async (t) => {
   const root = await repo(t);
   const { worktrees } = await openWorktrees(root, RUN_ID, {
@@ -1458,6 +1641,35 @@ test("a run gets the project's configured links (#274)", async (t) => {
   assert.equal(report.status, "done");
 });
 
+test("a run passes a link copy notice to its onNotice (#620)", async (t) => {
+  const root = await repoWithLinks(t);
+  const notices: { taskId: string; text: string }[] = [];
+  const exec: TaskExecutor = async (_task, ctx) => {
+    await writeFile(join(ctx.cwd, "made.txt"), "work\n");
+    return { stopReason: "end_turn" };
+  };
+
+  const report = await runRun(
+    runOf(["plan"]),
+    {
+      cwd: root,
+      runId: RUN_ID,
+      bus: createEventBus(),
+      linkPaths: ["vendor.txt"],
+      onLinkSymlink: async (source, target, type) => {
+        if (source.endsWith("vendor.txt")) throw linkRefusal("EPERM");
+        await symlink(source, target, type);
+      },
+      onNotice: (taskId, text) => notices.push({ taskId, text }),
+    },
+    exec,
+  );
+  assert.equal(report.status, "done");
+  assert.deepEqual(notices, [
+    { taskId: "plan", text: copyNotice("vendor.txt") },
+  ]);
+});
+
 test("a link git would see is refused, and the checkout is left clean (#274)", async (t) => {
   const root = await repo(t);
   // Untracked and not ignored: a link to it would show in `git status`.
@@ -1676,4 +1888,52 @@ test("a checkout past 248 characters is refused before git worktree add (M13-7c)
   );
   assert.equal(existsSync(wtOf(root, "long")), false);
   assert.equal(await hasBranch(root, "long"), false);
+});
+
+test("a Windows file entry is a symlink or a copy, never a failure (M13-8)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await repoWithLinks(t);
+  await writeFile(join(root, "node_modules", ".package-lock.json"), "{}\n");
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["node_modules", "vendor.txt"],
+  });
+  assert.ok(worktrees);
+
+  const wt = await worktrees.acquire("plan");
+  for (const relativePath of [
+    "vendor.txt",
+    join("node_modules", ".package-lock.json"),
+  ]) {
+    const entry = await lstat(join(wt, relativePath));
+    assert.ok(
+      entry.isSymbolicLink() || entry.isFile(),
+      `${relativePath} is neither a symlink nor a copy`,
+    );
+  }
+  assert.equal(await readFile(join(wt, "vendor.txt"), "utf8"), "vendor\n");
+  assert.equal(
+    await readFile(join(wt, "node_modules", ".package-lock.json"), "utf8"),
+    "{}\n",
+  );
+  await worktrees.release("plan", "keep");
+});
+
+test("removing a Windows worktree keeps main-checkout files behind a junction (M13-8)", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const root = await repoWithLinks(t);
+  const { worktrees } = await openWorktrees(root, RUN_ID, {
+    linkPaths: ["node_modules"],
+  });
+  assert.ok(worktrees);
+
+  const wt = await worktrees.acquire("plan");
+  assert.equal(
+    (await lstat(join(wt, "node_modules", "pkg"))).isSymbolicLink(),
+    true,
+  );
+  await worktrees.release("plan", "keep");
+  assert.equal(existsSync(wtOf(root, "plan")), false);
+  assert.ok(existsSync(join(root, "node_modules", "pkg", "index.js")));
 });

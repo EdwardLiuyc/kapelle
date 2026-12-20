@@ -392,6 +392,7 @@ export async function addMember(
     if (notice) own.push({ text: notice });
     if (place.scratch) mkdirSync(place.dir, { recursive: true, mode: 0o700 });
     worktree = worktrees ? await worktrees.acquire(id, base) : place.dir;
+    const linkNotices = worktrees?.takeLinkNotices(id) ?? [];
     const info = worktrees?.info(id);
     if (info) {
       owner.bus.emit({
@@ -408,6 +409,8 @@ export async function addMember(
     }
     made = makeMember(owner, request, id, place, worktree, info, own);
     await made.launch();
+    // After launch, so a rollback never leaves a notice for a copy it removed.
+    for (const text of linkNotices) own.push({ text });
     return made;
   } catch (err) {
     await rollback(owner, id, worktree, place);

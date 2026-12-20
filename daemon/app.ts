@@ -65,6 +65,7 @@ import {
 } from "../client/contract.ts";
 import { OPERATOR_NAME, personKeyDigests } from "../core/people.ts";
 import { createPermissionQueue } from "../core/permissions.ts";
+import type { LinkSymlink } from "../core/worktree.ts";
 import { createChildren } from "./children.ts";
 import {
   callerOf,
@@ -105,6 +106,9 @@ export interface DaemonDeps {
   childrenFile: string;
   /** How long an `ask` decision waits before it is denied (M2-3). */
   permissionTimeoutMs: number;
+  /** Test seam: forwarded to `runRun` so an in-process app test can force a
+   *  Windows file-link refusal. */
+  onLinkSymlink?: LinkSymlink;
   /** The boot's full shutdown, for `POST /daemon/stop` (M13-6b). `stop`
    *  alone would leave the port open and `daemon.json` on disk. */
   onStop: () => void;
@@ -173,7 +177,7 @@ export function createDaemonApp(deps: DaemonDeps) {
     },
     ...repoRoutes(repos),
     ...loopRoutes(),
-    ...runRoutes({ ...shared, runs }),
+    ...runRoutes({ ...shared, runs, onLinkSymlink: deps.onLinkSymlink }),
     ...roomApp.routes,
     ...chatApp.routes,
     ...harnessApp.routes,
