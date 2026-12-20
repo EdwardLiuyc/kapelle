@@ -60,12 +60,14 @@
  * after. A swap in the main checkout after a mirror was made is outside this
  * check (#447).
  *
- * **Windows file links (M13-8, D12).** A normal Windows user cannot make a file
+ * **File links (M13-8, D12).** A normal Windows user cannot make a file
  * symlink. If a file symlink is refused with `EPERM` or `EACCES`, `makeLink`
- * copies the file with `COPYFILE_EXCL` instead and returns one notice naming
- * Developer Mode. `applyLinkSources` returns one notice per copy, and
- * `Worktrees` keeps them per task until `takeLinkNotices(taskId)` drains them.
- * Folders keep their junction. A rolled-back checkout leaves no notice.
+ * copies the file with `COPYFILE_EXCL` instead and returns one notice.
+ * `applyLinkSources` returns one notice per copy, and `Worktrees` keeps them
+ * per task until `takeLinkNotices(taskId)` drains them. Folders keep their
+ * junction. A rolled-back checkout leaves no notice. The fallback is not gated
+ * on platform, so the seam works everywhere; `linkCopyNotice` gives Windows
+ * the Developer Mode line and other systems a neutral line.
  *
  * **Windows containment (M13-7a).** Containment and `linkPaths` overlap
  * checks use `isPathInside`, `relativePathKey` and `relativePathsOverlap` from
@@ -874,6 +876,25 @@ async function linkType(source: string): Promise<{
   return { directory, type: directory ? "junction" : "file" };
 }
 
+/** Notice for a file copied after its link was refused. Windows gets the
+ *  Developer Mode advice; other systems get a neutral line. */
+export function linkCopyNotice(
+  relativePath: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "win32") {
+    return (
+      `Windows refused a file link, so kapelle copied ${relativePath} into ` +
+      "this worktree.\nTurn on Developer Mode (Settings → System → For " +
+      "developers) to get links next time."
+    );
+  }
+  return (
+    `A file link could not be made for ${relativePath}, so kapelle copied it ` +
+    "into this worktree."
+  );
+}
+
 async function makeLink(
   source: string,
   target: string,
@@ -900,11 +921,7 @@ async function makeLink(
           `${messageOf(copyErr)}.`,
       );
     }
-    return (
-      `Windows refused a file link, so kapelle copied ${relativePath} into ` +
-      "this worktree.\nTurn on Developer Mode (Settings → System → For " +
-      "developers) to get links next time."
-    );
+    return linkCopyNotice(relativePath);
   }
   return undefined;
 }
@@ -1205,7 +1222,13 @@ export async function openWorktrees(
         await mutateWorktrees(() =>
           git(root, ["worktree", "add", "-b", branch, path, baseSha], GIT),
         );
-        held.set(taskId, { path, branch, baseSha, baseRef: configuredRef });
+        const heldTask: Held = {
+          path,
+          branch,
+          baseSha,
+          baseRef: configuredRef,
+        };
+        held.set(taskId, heldTask);
 
         // **The workspace root keeps its shape.** `--cwd packages/app` in a
         // monorepo asks for that subtree and nothing else, and `#guardPath`
@@ -1243,8 +1266,7 @@ export async function openWorktrees(
           plans,
           options.onLinkSymlink,
         );
-        const task = held.get(taskId);
-        if (task && notices.length) task.linkNotices = notices;
+        if (notices.length) heldTask.linkNotices = notices;
         return inside;
       },
 

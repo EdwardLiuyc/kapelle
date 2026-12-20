@@ -223,8 +223,10 @@ test("a daemon run writes a copied-file link notice to stderr (#620)", async (t)
   assert.match(done.status, /^(done|warned)$/);
 
   const notice =
-    "Windows refused a file link, so kapelle copied vendor.txt into this worktree.\n" +
-    "Turn on Developer Mode (Settings → System → For developers) to get links next time.";
+    process.platform === "win32"
+      ? "Windows refused a file link, so kapelle copied vendor.txt into this worktree.\n" +
+        "Turn on Developer Mode (Settings → System → For developers) to get links next time."
+      : "A file link could not be made for vendor.txt, so kapelle copied it into this worktree.";
   assert.ok(
     (done.notices as { text: string }[]).some((n) => n.text === notice),
     JSON.stringify(done.notices),

@@ -47,6 +47,7 @@ import {
   changedPaths,
   checkoutIdentity,
   LinkPathError,
+  linkCopyNotice,
   longCheckoutRefusal,
   moveWorkspace,
   mutationKey,
@@ -96,8 +97,10 @@ const linkRefusal = (code = "EPERM") =>
   Object.assign(new Error(`${code}: refused by the test seam`), { code });
 
 const copyNotice = (path: string) =>
-  `Windows refused a file link, so kapelle copied ${path} into this worktree.\n` +
-  "Turn on Developer Mode (Settings → System → For developers) to get links next time.";
+  process.platform === "win32"
+    ? `Windows refused a file link, so kapelle copied ${path} into this worktree.\n` +
+      "Turn on Developer Mode (Settings → System → For developers) to get links next time."
+    : `A file link could not be made for ${path}, so kapelle copied it into this worktree.`;
 
 async function hasBranch(root: string, taskId: string): Promise<boolean> {
   try {
@@ -1208,6 +1211,18 @@ test("a listed directory is mirrored and a listed file is symlinked (#274)", asy
   await worktrees.release("plan", "commit");
   assert.ok(existsSync(join(root, "node_modules", "pkg", "index.js")));
   assert.ok(existsSync(join(root, "vendor.txt")));
+});
+
+test("a copy notice gives Developer Mode advice only on Windows (#620)", () => {
+  assert.equal(
+    linkCopyNotice("vendor.txt", "win32"),
+    "Windows refused a file link, so kapelle copied vendor.txt into this worktree.\n" +
+      "Turn on Developer Mode (Settings → System → For developers) to get links next time.",
+  );
+  assert.equal(
+    linkCopyNotice("vendor.txt", "linux"),
+    "A file link could not be made for vendor.txt, so kapelle copied it into this worktree.",
+  );
 });
 
 test("a refused Windows file link is copied, and one notice is kept (#620)", async (t) => {

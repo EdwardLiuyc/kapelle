@@ -2,7 +2,9 @@
  * The run routes (M12-7b): `POST` and `GET /runs`, one run, its events and
  * its cancel, and the `ask` decisions of `/permissions`. Only a run puts a
  * decision on that queue (`askPolicy` below); a room takes the queue to
- * answer its own harnesses, and has no route of its own here.
+ * answer its own harnesses, and has no route of its own here. Every run
+ * notice is also written to the daemon log as one sanitized
+ * `run <id> [<task>]:` line (#620); rooms do not log participant notices.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
