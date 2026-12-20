@@ -32,7 +32,7 @@ import { DEFAULT_RETENTION_MS } from "../config.ts";
 import { HALL_ID, newChatId, newRoomId } from "../ids.ts";
 import { readRoomRecord, roomFile, writeRoomRecord } from "../room/record.ts";
 import type { RoomRecord } from "../room/types.ts";
-import { stateDirFor } from "../runtime.ts";
+import { realPathSyncOnDisk, stateDirFor } from "../runtime.ts";
 import { roomWork, sweepBoot, verifiedRunWriter } from "../sweep.ts";
 import {
   mutationKey,
@@ -1605,13 +1605,13 @@ async function stranded(t: TestContext): Promise<{
   root: string;
   workspace: string;
 }> {
-  // Canonicalized: `repos.json` entries are realpaths (`daemon/routes/repos.ts`
-  // realpaths at `POST /repos`), and `stateDirFor` keys on
-  // `realpathSync(root)`. Passing `gitRepo`'s unresolved spelling would
-  // disagree with that key whenever the tmpdir chain contains a symlink
-  // (macOS: `tmpdir()` is `/var`, realpath is `/private/var`), and
-  // `sweepStranded` would find nothing to strand.
-  const root = realpathSync(await gitRepo(t));
+  // Canonicalized with the M13-7a resolver: `repos.json` entries are
+  // realpaths (`daemon/routes/repos.ts` realpaths at `POST /repos`), and
+  // `stateDirFor` keys on the disk's own spelling. Plain `realpathSync`
+  // keeps an 8.3 name on Windows, and `tmpdir()` is `/var` while its real
+  // path is `/private/var` on macOS; either mismatch leaves `sweepStranded`
+  // nothing to find.
+  const root = realPathSyncOnDisk(await gitRepo(t));
   const { worktrees } = await openWorktrees(root, RUN_ID);
   assert.ok(worktrees);
   await worktrees.acquire("a");

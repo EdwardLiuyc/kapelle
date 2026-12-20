@@ -18,6 +18,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -41,7 +42,7 @@ import {
   type TaskStatus,
 } from "../run.ts";
 import { validateRun } from "../runfile.ts";
-import { stateDirFor } from "../runtime.ts";
+import { realPathSyncOnDisk, stateDirFor } from "../runtime.ts";
 import {
   BadBase,
   changedPaths,
@@ -979,15 +980,15 @@ test("changedPaths is empty on a clean tree", async (t) => {
 // two halves must therefore be one command nobody can half-run.
 
 test("moveWorkspace carries the workspace to the renamed repository", async (t) => {
-  const from = await repo(t);
+  const from = realPathSyncOnDisk(await repo(t));
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
   const before = await worktrees.acquire("a");
   await writeFile(join(before, "made.txt"), "work\n");
   const oldWorkspace = stateDirFor(from);
 
-  const to = join(await tempDir(t), "renamed");
-  await run("mv", [from, to]);
+  const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
+  await rename(from, to);
 
   const workspace = await moveWorkspace(from, to);
 
@@ -1004,13 +1005,13 @@ test("moveWorkspace repairs the worktree links, so nothing is prunable", async (
   // The half that `mv` cannot do. Without `git worktree repair` the checkout
   // is listed at its old path and marked `prunable`, which is the shape that
   // loses work.
-  const from = await repo(t);
+  const from = realPathSyncOnDisk(await repo(t));
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
   await workThenRelease(worktrees, "a", "failed");
 
-  const to = join(await tempDir(t), "renamed");
-  await run("mv", [from, to]);
+  const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
+  await rename(from, to);
   const workspace = await moveWorkspace(from, to);
 
   const listed = await git(to, "worktree", "list");
@@ -1029,6 +1030,23 @@ test("moveWorkspace repairs the worktree links, so nothing is prunable", async (
     ),
     branchOf("a"),
   );
+});
+
+test("moveWorkspace moves and repairs a workspace on Windows", {
+  skip: windowsOnly(),
+}, async (t) => {
+  const from = realPathSyncOnDisk(await repo(t));
+  const { worktrees } = await openWorktrees(from, RUN_ID);
+  assert.ok(worktrees);
+  await workThenRelease(worktrees, "a", "failed");
+
+  const to = join(realPathSyncOnDisk(await tempDir(t)), "renamed");
+  await rename(from, to);
+  const workspace = await moveWorkspace(from, to);
+
+  const listed = await git(to, "worktree", "list");
+  assert.doesNotMatch(listed, /prunable/, listed);
+  assert.ok(listed.includes(join(workspace, "wt", RUN_ID, "a")), listed);
 });
 
 test("moveWorkspace refuses a destination that is not a repository", async (t) => {
