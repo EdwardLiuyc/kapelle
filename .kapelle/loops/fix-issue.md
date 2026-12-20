@@ -89,11 +89,11 @@ Each bot's section names its facts, not its commands: `dev` writes the `gh` call
 
 - **Trigger:** `dev` comments `@claude review` on the PR. From the second round:
   `@claude review the update. Verify each earlier finding. Check only the new commits for regressions. Mark each point blocker or not blocker.`
-- **The review:** a new PR conversation comment posted after the trigger whose body
-  starts with `**Claude finished`. Do not require an exact author login: GitHub may
-  show the bot as `claude` or `claude[bot]` depending on the API. The bot edits its
-  comment while it works. Before the trigger, `dev` counts these comments; the review
-  is done when one more exists and its body starts with `**Claude finished`.
+- **The review:** a new PR conversation comment by a bot account, posted at or after
+  the trigger, whose body starts with `**Claude finished`. Just before the trigger,
+  `dev` records the trigger time, so the rule works across rounds. GitHub may show the
+  bot as `claude` or `claude[bot]` depending on the API, so do not require an exact
+  login. The bot edits its comment while it works.
 - **Answer:** in the PR conversation.
 
 ### Copilot
