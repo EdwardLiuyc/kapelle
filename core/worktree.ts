@@ -74,10 +74,10 @@
  * `protocol/path-guard.ts`, so Windows case, `\` and `\\?\` spellings compare
  * as one path while Linux and macOS keep their rules. On POSIX `\` is a name
  * character, including in the `.git` check; the `..` shape check stays
- * conservative under both separators. The sync real paths (the queue key and
- * the workspace prefix) use `realPathSyncOnDisk` from `core/runtime.ts`,
- * which calls `realpathSync.native` on Windows because plain `realpathSync`
- * keeps an 8.3 name as typed.
+ * conservative under both separators. The sync real paths (the queue key,
+ * the workspace prefix and `stateDirRoot`'s root) use `realPathSyncOnDisk`
+ * from `core/runtime.ts`, which calls `realpathSync.native` on Windows
+ * because plain `realpathSync` keeps an 8.3 name as typed.
  *
  * **Long paths on Windows (M13-7c, D9).** git for Windows cannot work in a
  * folder past about 260 characters, even with `core.longpaths`: `worktree add`
@@ -269,13 +269,20 @@ export async function mutationKey(root: string): Promise<string> {
  * this is the whole of the root preflight. `daemon/routes/repos.ts` needs it to
  * answer "is this folder inside an added repository?" (403) without a second
  * git call.
+ *
+ * The root goes through `realPathSyncOnDisk`, because git for Windows prints
+ * `C:/Users/…`. A person and the daemon see one spelling for a folder (#658).
  */
 export async function stateDirRoot(
   cwd: string,
 ): Promise<{ root: string; isRepo: boolean }> {
   const root = await tryGitLine(cwd, ["rev-parse", "--show-toplevel"], GIT);
   if (root === null) return { root: cwd, isRepo: false };
-  return { root, isRepo: true };
+  try {
+    return { root: realPathSyncOnDisk(root), isRepo: true };
+  } catch {
+    return { root, isRepo: true };
+  }
 }
 
 /** A base the caller cannot use: a ref that is not a commit, a commit

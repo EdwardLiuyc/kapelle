@@ -1543,7 +1543,7 @@ test("piped chat.ts prints the room's project config on /config (M10-5)", async 
   c.child.stdin.end("/config\n/leave\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^config for .+\.kapelle\/config\.json\)$/m);
+  assert.match(r.stdout, /^config for .+\.kapelle[\\/]config\.json\)$/m);
   assert.match(r.stdout, /^ttlMs = 60000 \(config\)$/m);
   assert.match(r.stdout, /^stallIdleMs = 300000 \(default\)$/m);
   assert.match(r.stdout, /^linkPaths = \[\] \(default\)$/m);

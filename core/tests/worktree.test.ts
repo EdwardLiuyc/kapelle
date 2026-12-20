@@ -17,6 +17,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rename,
   rm,
@@ -883,7 +884,13 @@ test("a subdirectory missing at the base ref throws naming it", async (t) => {
   assert.ok(worktrees);
 
   await assert.rejects(worktrees.acquire("plan"), (err: Error) => {
-    assert.match(err.message, /the folder packages\/app is not in HEAD/);
+    // The system's separator, as the person typed the folder (#658).
+    assert.ok(
+      err.message.includes(
+        `the folder ${join("packages", "app")} is not in HEAD`,
+      ),
+      err.message,
+    );
     return true;
   });
 });
@@ -1973,6 +1980,15 @@ test("removing a Windows worktree keeps main-checkout files behind a junction (M
     true,
   );
   await worktrees.release("plan", "keep");
-  assert.equal(existsSync(wtOf(root, "plan")), false);
+  // What is left, and what git still lists, name the cause on CI (#658).
+  const left = existsSync(wtOf(root, "plan"))
+    ? await readdir(wtOf(root, "plan"), { recursive: true })
+    : [];
+  assert.equal(
+    existsSync(wtOf(root, "plan")),
+    false,
+    `left ${JSON.stringify(left)}; git lists:\n` +
+      (await git(root, "worktree", "list", "--porcelain")),
+  );
   assert.ok(existsSync(join(root, "node_modules", "pkg", "index.js")));
 });

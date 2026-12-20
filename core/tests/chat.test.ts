@@ -44,7 +44,7 @@ import { createEventBus } from "../events.ts";
 import { newChatId } from "../ids.ts";
 import { createPermissionQueue } from "../permissions.ts";
 import { roomAgent } from "../room/validate.ts";
-import { stateDir, stateDirFor } from "../runtime.ts";
+import { realPathSyncOnDisk, stateDir, stateDirFor } from "../runtime.ts";
 import { sweepBoot } from "../sweep.ts";
 
 const git = async (cwd: string, ...args: string[]) =>
@@ -111,7 +111,8 @@ test("a chat keeps its memory across two turns and a restart, on its own log (M1
   assert.equal(record.id, chat.id);
   assert.equal(record.lifecycle, "active");
   assert.equal(record.participant.status, "paused");
-  assert.deepEqual(record.repositories, [repo]);
+  // The root's one spelling: on Windows not 8.3, and not git's `C:/` (#658).
+  assert.deepEqual(record.repositories, [realPathSyncOnDisk(repo)]);
   const lines = logOf(dir);
   assert.deepEqual(
     lines.map((l) => l.seq),

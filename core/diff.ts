@@ -50,7 +50,15 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  dirname,
+  isAbsolute,
+  join,
+  posix,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 
 import type { PolicyEdit } from "../protocol/agent.ts";
 import type { Diff } from "../protocol/types.ts";
@@ -145,10 +153,12 @@ export async function editDiff(
       if (isAbsolute(e.path))
         throw new Error(`diff path is absolute: ${e.path}`);
       // One folder per edit, so two edits of one path do not meet. git
-      // names each side as it is passed: `a/<path>` and `b/<path>`.
+      // names each side as it is passed: `a/<path>` and `b/<path>`. git
+      // quotes a `\`, so a Windows path is given with `/`.
       const dir = join(tmp, String(i));
-      const a = join("a", e.path);
-      const b = join("b", e.path);
+      const rel = sep === "\\" ? e.path.replaceAll("\\", "/") : e.path;
+      const a = posix.join("a", rel);
+      const b = posix.join("b", rel);
       const aFile = underDir(dir, a);
       const bFile = underDir(dir, b);
       const old =

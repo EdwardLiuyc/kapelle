@@ -1265,8 +1265,14 @@ test("a harness that ignores end of file is killed after the grace", async (t) =
 
   agent.stop();
   const at = Date.now();
-  // `null`: ended by a signal, not an exit of its own.
-  assert.match(String(await started), /exited with code null/);
+  // `null`: ended by a signal, not an exit of its own. Windows has no signal:
+  // `taskkill /F` ends it with code 1.
+  assert.match(
+    String(await started),
+    process.platform === "win32"
+      ? /exited with code 1/
+      : /exited with code null/,
+  );
   assert.ok(Date.now() - at >= 150, "it waited for the grace first");
 });
 

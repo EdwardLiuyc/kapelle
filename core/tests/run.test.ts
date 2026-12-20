@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import test from "node:test";
 import {
   gitRepo,
@@ -1068,7 +1068,7 @@ test("a log directory that cannot be made is one notice, and the run continues (
   assert.equal(notices[0]?.taskId, "run");
   const notice = notices[0]?.text ?? "";
   assert.ok(notice.startsWith("cannot write harness stderr logs to "));
-  assert.ok(notice.includes(`/runs/${RECORD_RUN}: `));
+  assert.ok(notice.includes(`${sep}runs${sep}${RECORD_RUN}: `), notice);
 });
 
 test("a worktree-release failure keeps the verdict and clears merge metadata (#429)", {

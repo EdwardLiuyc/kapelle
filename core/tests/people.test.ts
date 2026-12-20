@@ -11,7 +11,6 @@ import {
   chmodSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -29,6 +28,7 @@ import {
   personKeyDigests,
   readPeople,
 } from "../people.ts";
+import { realPathSyncOnDisk } from "../runtime.ts";
 
 function fixture(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "kapelle-people-"));
@@ -228,7 +228,7 @@ test("a missing file means no people", (t) => {
 });
 
 test("the default path is under the guarded state directory", (t) => {
-  const dir = realpathSync(
+  const dir = realPathSyncOnDisk(
     mkdtempSync(join(tmpdir(), "kapelle-people-state-")),
   );
   const before = process.env.XDG_STATE_HOME;

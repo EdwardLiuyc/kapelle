@@ -64,7 +64,12 @@ test("editDiff reads the old text from disk, shows a missing file as new, and gi
   const dir = await tempDir(t);
   await writeFile(join(dir, "old.ts"), "one\ntwo\n");
   const d = await editDiff([
-    { abs: join(dir, "old.ts"), path: "src/old.ts", newText: "one\nTWO\n" },
+    // A path as the agent's `relative` gives it: `src\old.ts` on Windows.
+    {
+      abs: join(dir, "old.ts"),
+      path: join("src", "old.ts"),
+      newText: "one\nTWO\n",
+    },
     { abs: join(dir, "none.ts"), path: "none.ts", newText: "a\n" },
     {
       abs: join(dir, "x"),

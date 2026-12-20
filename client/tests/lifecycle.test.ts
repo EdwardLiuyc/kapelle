@@ -363,7 +363,11 @@ test("an empty current log does not overwrite the last one", async (t) => {
   assert.match(await readFile(opts.log, "utf8"), /listening on /);
 });
 
-test("a stale live pid with a mismatched identity is replaced", async (t) => {
+// D4: Windows records a pipe, not a start time, so it has no start time to
+// mismatch.
+test("a stale live pid with a mismatched identity is replaced", {
+  skip: unixOnly("a ps start time"),
+}, async (t) => {
   const d = await dirs(t);
   const opts = options(d);
   await mkdir(join(d.runtime, "kapelle"), { recursive: true, mode: 0o700 });

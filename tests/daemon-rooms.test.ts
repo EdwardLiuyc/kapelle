@@ -128,7 +128,7 @@ test("a room keeps one harness and its context across messages, until it is dism
   // than inside the repository itself (#129).
   assert.match(
     worktree,
-    /\/wt\/room-\d{8}-\d{6}-[0-9a-z]{4}\/p-[0-9a-z]{8}$/,
+    /[\\/]wt[\\/]room-\d{8}-\d{6}-[0-9a-z]{4}[\\/]p-[0-9a-z]{8}$/,
     "the participant has its own checkout",
   );
   assert.ok(
@@ -1618,15 +1618,17 @@ test("every typed room command reaches its route", async (t) => {
   assert.equal(bob?.mode, "safe");
 
   const beforeTitle = await api<RoomReply>(d, "GET", `/rooms/${roomId}`);
+  const sent = new Date().toISOString();
   const retitled = await typed(d, roomId, "/title login bug", await roster());
   assert.ok(retitled.ok, JSON.stringify(retitled));
   assert.equal(retitled.line, "renamed the room to login bug");
   assert.equal(retitled.room?.title, "login bug");
-  assert.equal(
-    retitled.room?.seq,
-    beforeTitle.body.seq,
-    "a rename writes no room line",
+  // `seq` counts lines on disk, so a line made before the rename can still
+  // commit in between, as on Windows (#658). A rename's line is made after.
+  const after = (await roomLog(cwd, roomId)).filter(
+    (l) => l.seq > beforeTitle.body.seq && l.at >= sent,
   );
+  assert.deepEqual(after, [], "a rename writes no room line");
   const capped = await typed(d, roomId, "/cap 41", await roster());
   assert.ok(capped.ok, JSON.stringify(capped));
   assert.equal(capped.line, "raised the orchestrator turn cap to 41");

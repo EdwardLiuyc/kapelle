@@ -27,6 +27,7 @@ import {
   MOCK_AGENT,
   spawnCli,
   tempDir,
+  unixOnly,
 } from "../integration/helpers.ts";
 
 interface Fixture {
@@ -247,7 +248,9 @@ test("a non-git folder at the recorded checkout path is refused", async (t) => {
   }
 });
 
-test("a room add and info keep an ESC in a harness label off the terminal", async (t) => {
+test("a room add and info keep an ESC in a harness label off the terminal", {
+  skip: unixOnly("an ESC in a file name"),
+}, async (t) => {
   const f = await fixture(t);
   const po = f.p("po");
   const evil = join(await tempDir(t), "mock\u001b[2J-agent.mjs");

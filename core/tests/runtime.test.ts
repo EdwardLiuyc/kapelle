@@ -29,11 +29,19 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { unixOnly, windowsOnly } from "../../integration/helpers.ts";
-import { runtimeDir, stateDir, stateDirFor } from "../runtime.ts";
+import {
+  realPathSyncOnDisk,
+  runtimeDir,
+  stateDir,
+  stateDirFor,
+} from "../runtime.ts";
 
 /** A private `XDG_STATE_HOME`, so a test never meets the developer's own. */
 function withStateHome<T>(fn: (home: string) => T): T {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "kapelle-state-")));
+  // The resolver the code uses: on Windows it drops an 8.3 name.
+  const home = realPathSyncOnDisk(
+    mkdtempSync(join(tmpdir(), "kapelle-state-")),
+  );
   const before = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = home;
   try {
