@@ -299,9 +299,22 @@ function fakeTerminal(): { input: PassThrough; output: PassThrough } {
   };
 }
 
-function feedCtrlC(input: PassThrough): Promise<void> {
-  input.write("\x03");
-  return new Promise((resolve) => setImmediate(resolve));
+/** Records SIGINT calls, and lets other process.kill calls reach the real kill. */
+function captureSigintKills(
+  t: TestContext,
+  onSigint?: () => void,
+): unknown[][] {
+  const sent: unknown[][] = [];
+  const realKill = process.kill.bind(process);
+  t.mock.method(process, "kill", (pid: number, signal?: string | number) => {
+    if (signal === "SIGINT") {
+      sent.push([pid, signal]);
+      onSigint?.();
+      return true;
+    }
+    return realKill(pid, signal);
+  });
+  return sent;
 }
 
 /**
@@ -319,6 +332,7 @@ function onlySigint(t: TestContext, listener?: () => void): void {
 }
 
 function askOnce(asker: ReturnType<typeof makeAskPolicy>): void {
+  // Ctrl+C never answers the question; `close` ends it unanswered.
   void asker.policy({
     agent: "h",
     toolCall: { title: "t", kind: "edit" },
@@ -326,42 +340,46 @@ function askOnce(asker: ReturnType<typeof makeAskPolicy>): void {
   });
 }
 
-test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)", async (t) => {
-  let handled = false;
-  const onSigint = () => {
-    handled = true;
-  };
-  onlySigint(t, onSigint);
-  const sent: unknown[][] = [];
-  t.mock.method(process, "kill", (...args: unknown[]) => {
-    sent.push(args);
-    return true;
+test("the SIGINT kill capture delegates other process.kill calls (D17)", (t) => {
+  captureSigintKills(t);
+  assert.throws(() => process.kill(process.pid, "NOT_A_SIGNAL"), {
+    code: "ERR_UNKNOWN_SIGNAL",
   });
+});
+
+test("ask hands Ctrl+C to the installed SIGINT handler and sends no signal (D17)", async (t) => {
+  let markHandled = () => {};
+  const signalHandled = new Promise<void>((resolve) => {
+    markHandled = () => resolve();
+  });
+  onlySigint(t, markHandled);
+  const sent = captureSigintKills(t);
 
   const { input, output } = fakeTerminal();
   const asker = makeAskPolicy({ input, output });
   t.after(() => asker.close());
   askOnce(asker);
-  await feedCtrlC(input);
+  input.write("\x03");
+  await signalHandled;
 
-  assert.equal(handled, true, "the installed SIGINT handler ran");
   assert.deepEqual(sent, [], "no signal was sent");
 });
 
 test("ask sends SIGINT to itself when no SIGINT handler is installed (D17)", async (t) => {
   onlySigint(t);
   assert.equal(process.listenerCount("SIGINT"), 0);
-  const sent: unknown[][] = [];
-  t.mock.method(process, "kill", (...args: unknown[]) => {
-    sent.push(args);
-    return true;
+  let markKilled = () => {};
+  const signalSent = new Promise<void>((resolve) => {
+    markKilled = () => resolve();
   });
+  const sent = captureSigintKills(t, markKilled);
 
   const { input, output } = fakeTerminal();
   const asker = makeAskPolicy({ input, output });
   t.after(() => asker.close());
   askOnce(asker);
-  await feedCtrlC(input);
+  input.write("\x03");
+  await signalSent;
 
   assert.deepEqual(sent, [[process.pid, "SIGINT"]]);
 });
