@@ -24,7 +24,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { type TestContext, test } from "node:test";
 import { promisify } from "node:util";
 import {
@@ -1002,9 +1002,9 @@ test("moveWorkspace carries the workspace to the renamed repository", async (t) 
 });
 
 test("moveWorkspace repairs the worktree links, so nothing is prunable", async (t) => {
-  // The half that `mv` cannot do. Without `git worktree repair` the checkout
-  // is listed at its old path and marked `prunable`, which is the shape that
-  // loses work.
+  // The half that `rename` cannot do. Without `git worktree repair` the
+  // checkout is listed at its old path and marked `prunable`, which is the
+  // shape that loses work.
   const from = realPathSyncOnDisk(await repo(t));
   const { worktrees } = await openWorktrees(from, RUN_ID);
   assert.ok(worktrees);
@@ -1016,8 +1016,9 @@ test("moveWorkspace repairs the worktree links, so nothing is prunable", async (
 
   const listed = await git(to, "worktree", "list");
   assert.doesNotMatch(listed, /prunable/, listed);
+  // Git for Windows lists paths with `/`, not `\`.
   assert.ok(
-    listed.includes(join(workspace, "wt", RUN_ID, "a")),
+    listed.includes(join(workspace, "wt", RUN_ID, "a").replaceAll(sep, "/")),
     `the checkout is listed at its new path, got:\n${listed}`,
   );
   // And it is a working checkout, not just a listed one.
@@ -1046,7 +1047,10 @@ test("moveWorkspace moves and repairs a workspace on Windows", {
 
   const listed = await git(to, "worktree", "list");
   assert.doesNotMatch(listed, /prunable/, listed);
-  assert.ok(listed.includes(join(workspace, "wt", RUN_ID, "a")), listed);
+  assert.ok(
+    listed.includes(join(workspace, "wt", RUN_ID, "a").replaceAll(sep, "/")),
+    listed,
+  );
 });
 
 test("moveWorkspace refuses a destination that is not a repository", async (t) => {
@@ -1057,7 +1061,8 @@ test("moveWorkspace refuses a destination that is not a repository", async (t) =
   const to = await tempDir(t);
 
   await assert.rejects(moveWorkspace(from, to), (err: Error) => {
-    assert.match(err.message, new RegExp(to));
+    // `includes`, not a RegExp: a Windows path's `\` would be read as escapes.
+    assert.ok(err.message.includes(to), err.message);
     assert.match(err.message, /not a git repository/);
     return true;
   });
@@ -1085,7 +1090,7 @@ test("moveWorkspace refuses rather than overwrite an existing workspace", async 
   await b.worktrees.acquire("a");
 
   await assert.rejects(moveWorkspace(from, to), (err: Error) => {
-    assert.match(err.message, new RegExp(stateDirFor(to)));
+    assert.ok(err.message.includes(stateDirFor(to)), err.message);
     assert.match(err.message, /already has/);
     return true;
   });
