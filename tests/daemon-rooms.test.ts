@@ -2075,8 +2075,15 @@ test("GET /rooms/:id/agents/:agentId/diff shows what an agent did not commit, ne
   );
   assert.equal(nobody.status, 404);
 
-  // A checkout that is gone has no diff, and says so.
-  await rm(p.worktree, { recursive: true, force: true });
+  // A checkout git cannot read has no diff, and says so. Its git folder goes,
+  // not the checkout: that is the live agent's cwd, and Windows refuses to
+  // delete it (#657).
+  const admin = spawnSync("git", ["rev-parse", "--absolute-git-dir"], {
+    cwd: p.worktree,
+    encoding: "utf8",
+  });
+  assert.equal(admin.status, 0, admin.stderr);
+  await rm(admin.stdout.trim(), { recursive: true, force: true });
   const gone = await api<DiffReply>(d, "GET", route);
   assert.equal(gone.status, 409);
   assert.equal(gone.body.error.code, "no_diff");

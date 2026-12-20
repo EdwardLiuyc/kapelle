@@ -38,7 +38,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { afterEach, beforeEach, type TestContext } from "node:test";
+import { after, beforeEach, type TestContext } from "node:test";
 import { promisify } from "node:util";
 
 import type {
@@ -406,19 +406,28 @@ process.env.XDG_STATE_HOME = SPAWNED_STATE_HOME;
  * call `stateDirFor` directly, so `process.env` is what they read. Call it
  * once at module top level. Safe as a module-level pair because `node --test`
  * runs the tests in one file serially.
+ *
+ * Node runs `afterEach` before a test's own `t.after` hooks, and a room or a
+ * chat stops in `t.after`. So a home is kept until the next test starts or
+ * the file ends: an `afterEach` would delete it under a live agent, which
+ * Windows refuses, and the stop would write to the wrong home (#657).
  */
 export function isolateStateHome(): void {
-  let home: string;
-  let before: string | undefined;
-  beforeEach(() => {
-    before = process.env.XDG_STATE_HOME;
+  const before = process.env.XDG_STATE_HOME;
+  let home: string | undefined;
+  const drop = async () => {
+    if (home !== undefined) await removeOrDefer(home);
+    home = undefined;
+  };
+  beforeEach(async () => {
+    await drop();
     home = mkdtempSync(join(tmpdir(), "kapelle-state-"));
     process.env.XDG_STATE_HOME = home;
   });
-  afterEach(() => {
+  after(async () => {
+    await drop();
     if (before === undefined) delete process.env.XDG_STATE_HOME;
     else process.env.XDG_STATE_HOME = before;
-    rmSync(home, { recursive: true, force: true });
   });
 }
 
