@@ -229,6 +229,9 @@ test("a failed removal throws on Unix and waits for the exit on Windows (#625 re
 });
 
 test("a busy folder is retried 5 times in 1.5 s, never by rm's own retries, then deferred on Windows (#657)", async () => {
+  // Absolute and under tmpdir: on Windows the path is queued for the exit
+  // hook, which removes every queued path from wherever the test runs.
+  const dir = join(tmpdir(), `kapelle-busy-${process.pid}-${Date.now()}`);
   const calls: unknown[] = [];
   const waits: number[] = [];
   const busy = (async (_path: unknown, options: unknown) => {
@@ -238,14 +241,41 @@ test("a busy folder is retried 5 times in 1.5 s, never by rm's own retries, then
   const wait = async (ms: number) => {
     waits.push(ms);
   };
-  assert.equal(await removeOrDefer("busy", "win32", busy, wait), false);
+  assert.equal(await removeOrDefer(dir, "win32", busy, wait), false);
   assert.equal(calls.length, 6, "one try and 5 retries");
   for (const options of calls) {
     assert.deepEqual(options, { recursive: true, force: true });
   }
   assert.deepEqual(waits, [100, 200, 300, 400, 500]);
-  await assert.rejects(removeOrDefer("busy", "linux", busy, wait), {
+  await assert.rejects(removeOrDefer(dir, "linux", busy, wait), {
     code: "EBUSY",
+  });
+});
+
+test("every code rm retries is retried, and an error it does not retry waits for nothing (#657)", async () => {
+  const dir = join(tmpdir(), `kapelle-remove-${process.pid}-${Date.now()}`);
+  for (const code of ["EBUSY", "EMFILE", "ENFILE", "ENOTEMPTY", "EPERM"]) {
+    const waits: number[] = [];
+    const fail = (async () => {
+      throw Object.assign(new Error(code), { code });
+    }) as typeof rm;
+    const wait = async (ms: number) => {
+      waits.push(ms);
+    };
+    assert.equal(await removeOrDefer(dir, "win32", fail, wait), false, code);
+    assert.deepEqual(waits, [100, 200, 300, 400, 500], code);
+  }
+  const waits: number[] = [];
+  const denied = (async () => {
+    throw Object.assign(new Error("denied"), { code: "EACCES" });
+  }) as typeof rm;
+  const wait = async (ms: number) => {
+    waits.push(ms);
+  };
+  assert.equal(await removeOrDefer(dir, "win32", denied, wait), false);
+  assert.deepEqual(waits, [], "a code rm does not retry is deferred at once");
+  await assert.rejects(removeOrDefer(dir, "linux", denied, wait), {
+    code: "EACCES",
   });
 });
 
