@@ -1410,6 +1410,9 @@ test("piped attach exits when a held dismissed room is deleted", async (t) => {
   await until("the room to settle", () =>
     /the room is dismissed; \/delete|the room was deleted/.test(out),
   );
+  // The chat can exit between the check and the write: on Windows that is an
+  // EPIPE on its stdin (#658).
+  c.child.stdin.on("error", () => {});
   if (c.child.exitCode === null) c.child.stdin.end("/leave\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);

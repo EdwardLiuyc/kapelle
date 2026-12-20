@@ -65,7 +65,9 @@
  * copies the file with `COPYFILE_EXCL` instead and returns one notice.
  * `applyLinkSources` returns one notice per copy, and `Worktrees` keeps them
  * per task until `takeLinkNotices(taskId)` drains them. Folders keep their
- * junction. A rolled-back checkout leaves no notice. The fallback is not gated
+ * junction. git for Windows leaves a junction, and the folders above it,
+ * when it removes a checkout, so `removeLeftovers` removes them after it,
+ * without entering a link (#658). A rolled-back checkout leaves no notice. The fallback is not gated
  * on platform, so the seam works everywhere; `linkCopyNotice` gives Windows
  * the Developer Mode line and other systems a neutral line.
  *
@@ -98,8 +100,10 @@ import {
   realpath,
   rename,
   rm,
+  rmdir,
   stat,
   symlink,
+  unlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LONG_CWD } from "../protocol/launch.ts";
@@ -1445,8 +1449,26 @@ export async function openWorktrees(
  *  Callers must hold the repository's mutation queue — `mutateWorktrees` in
  *  `openWorktrees` — because `remove` races a concurrent `add` on the shared
  *  `.git/worktrees/` directory (#203). */
-function removeWorktree(root: string, path: string): Promise<string> {
-  return git(root, ["worktree", "remove", "--force", path], GIT);
+async function removeWorktree(root: string, path: string): Promise<void> {
+  await git(root, ["worktree", "remove", "--force", path], GIT);
+  await removeLeftovers(path);
+}
+
+/**
+ * What `git worktree remove` left of a checkout it no longer lists. git for
+ * Windows keeps a `linkPaths` junction and the folders above it, and exits 0
+ * (#658). A link is removed, never entered, so the main checkout's files it
+ * points at stay. Elsewhere git leaves nothing, and this does nothing.
+ */
+export async function removeLeftovers(path: string): Promise<void> {
+  const entry = await lstat(path).catch(() => undefined);
+  if (entry === undefined) return;
+  // Node reads a Windows junction as a symlink, and `unlink` removes it.
+  if (!entry.isDirectory()) return unlink(path);
+  for (const name of await readdir(path)) {
+    await removeLeftovers(join(path, name));
+  }
+  await rmdir(path);
 }
 
 /**

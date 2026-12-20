@@ -111,6 +111,7 @@ import { stateDirFor } from "./runtime.ts";
 import {
   changedPaths,
   mutationKey,
+  removeLeftovers,
   serializeWorktreeMutation,
   stateDirRoot,
 } from "./worktree.ts";
@@ -818,7 +819,7 @@ async function removeOwnerWork(
 ): Promise<void> {
   for (const [at, saved] of repos) {
     for (const path of await roomCheckouts(at, ownerId)) {
-      await worktreeGit(at, ["worktree", "remove", "--force", path]);
+      await removeCheckout(at, path);
     }
     rmSync(join(stateDirFor(at), "wt", ownerId), {
       recursive: true,
@@ -1057,7 +1058,7 @@ async function reconcileOrphan(path: string, pass: RepoPass): Promise<void> {
     return;
   }
   try {
-    await worktreeGit(root, ["worktree", "remove", "--force", path]);
+    await removeCheckout(root, path);
   } catch (err) {
     onNotice(`cannot remove orphan worktree ${path}: ${messageOf(err)}`);
     return;
@@ -1128,7 +1129,7 @@ async function reapRun(
   for (const worktree of managed) {
     if (worktree.runId !== id) continue;
     try {
-      await worktreeGit(root, ["worktree", "remove", "--force", worktree.path]);
+      await removeCheckout(root, worktree.path);
     } catch (err) {
       onNotice(
         `cannot remove worktree ${worktree.path} for run ${id}; the run is ` +
@@ -1155,6 +1156,12 @@ async function worktreeGit(cwd: string, args: string[]): Promise<string> {
   return serializeWorktreeMutation(await mutationKey(cwd), () =>
     git(cwd, args, GIT),
   );
+}
+
+/** `git worktree remove --force`, then what git for Windows left (#658). */
+async function removeCheckout(root: string, path: string): Promise<void> {
+  await worktreeGit(root, ["worktree", "remove", "--force", path]);
+  await removeLeftovers(path);
 }
 
 /** Every run record under one repository, or `null` when the directory cannot be read. */

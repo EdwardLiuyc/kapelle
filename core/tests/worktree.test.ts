@@ -17,7 +17,6 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
   rename,
   rm,
@@ -55,6 +54,7 @@ import {
   moveWorkspace,
   mutationKey,
   openWorktrees,
+  removeLeftovers,
   serializeWorktreeMutation,
   validateWorktreeLinks,
   type Worktrees,
@@ -1965,6 +1965,25 @@ test("a Windows file entry is a symlink or a copy, never a failure (M13-8)", {
   await worktrees.release("plan", "keep");
 });
 
+test("what git leaves of a checkout goes, and a folder link is removed, never entered (#658)", async (t) => {
+  const main = await tempDir(t);
+  await mkdir(join(main, "node_modules", "pkg"), { recursive: true });
+  await writeFile(join(main, "node_modules", "pkg", "index.js"), "module\n");
+  const left = join(await tempDir(t), "plan");
+  await mkdir(join(left, "node_modules"), { recursive: true });
+  // A junction on Windows, as the `linkPaths` mirror makes; a symlink elsewhere.
+  await symlink(
+    join(main, "node_modules", "pkg"),
+    join(left, "node_modules", "pkg"),
+    "junction",
+  );
+
+  await removeLeftovers(left);
+  assert.equal(existsSync(left), false);
+  assert.ok(existsSync(join(main, "node_modules", "pkg", "index.js")));
+  await removeLeftovers(left);
+});
+
 test("removing a Windows worktree keeps main-checkout files behind a junction (M13-8)", {
   skip: windowsOnly(),
 }, async (t) => {
@@ -1980,15 +1999,6 @@ test("removing a Windows worktree keeps main-checkout files behind a junction (M
     true,
   );
   await worktrees.release("plan", "keep");
-  // What is left, and what git still lists, name the cause on CI (#658).
-  const left = existsSync(wtOf(root, "plan"))
-    ? await readdir(wtOf(root, "plan"), { recursive: true })
-    : [];
-  assert.equal(
-    existsSync(wtOf(root, "plan")),
-    false,
-    `left ${JSON.stringify(left)}; git lists:\n` +
-      (await git(root, "worktree", "list", "--porcelain")),
-  );
+  assert.equal(existsSync(wtOf(root, "plan")), false);
   assert.ok(existsSync(join(root, "node_modules", "pkg", "index.js")));
 });

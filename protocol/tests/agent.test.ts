@@ -17,7 +17,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1819,6 +1819,32 @@ test("a fresh log holds the harness's stderr, with no flag asked for", async (t)
     await new Promise((ok) => setTimeout(ok, 20));
   }
   assert.match(text, wanted);
+});
+
+test("after stop the stderr log is shut, so its folder can move (#658)", async (t) => {
+  // Windows does not rename a folder while a file in it is open. A chat whose
+  // harness failed moves its folder, log and all, to the archive.
+  const dir = await tempDir(t, "acp-log-");
+  const folder = join(dir, "chat");
+  await mkdir(folder);
+  const log = join(folder, "dying.stderr.log");
+
+  const agent = new AcpAgent({
+    name: "dying",
+    command: "definitely-not-a-command",
+    stderrLog: log,
+    requestTimeoutMs: 5_000,
+  });
+  await assert.rejects(agent.start());
+  await agent.stop();
+
+  // Moved at once, as the chat does: no wait for the file to close.
+  const moved = join(dir, "archived");
+  renameSync(folder, moved);
+  assert.match(
+    readFileSync(join(moved, "dying.stderr.log"), "utf8"),
+    /failed to spawn "definitely-not-a-command"/,
+  );
 });
 
 test("a silent harness produces no stderr section at all", async (t) => {
