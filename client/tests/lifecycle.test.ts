@@ -24,7 +24,25 @@ import { promisify } from "node:util";
 import { needs, REPO, testPipe, unixOnly } from "../../integration/helpers.ts";
 import { pipeAnswers, pipeName } from "../../shared/process.ts";
 import { checkVersion } from "../daemon.ts";
-import { ensureDaemon, stopDaemon } from "../lifecycle.ts";
+import { ensureDaemon as ensureOnce, stopDaemon } from "../lifecycle.ts";
+
+/** `ensureDaemon`, with the daemon's log in a failed start's message: a CI
+ *  run keeps no file, and on Windows a start fails only sometimes (#658). */
+async function ensureDaemon(
+  opts: Parameters<typeof ensureOnce>[0],
+): Promise<void> {
+  try {
+    await ensureOnce(opts);
+  } catch (err) {
+    if (err instanceof Error) {
+      for (const path of [opts.log, `${opts.log}.1`]) {
+        const text = await readFile(path, "utf8").catch(() => undefined);
+        if (text !== undefined) err.message += `\n--- ${path}:\n${text}`;
+      }
+    }
+    throw err;
+  }
+}
 
 const execFile = promisify(execFileCb);
 
