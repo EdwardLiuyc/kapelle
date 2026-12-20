@@ -445,10 +445,7 @@ test("a live CLI run survives a daemon boot, stays out of ps, and DELETE refuses
   const state = await tempDir(t);
   const env = dirs(runtime, state);
   const first = await boot(t, runtime, [], state);
-  const cwd = await added(first, await gitRepo(t));
-  // The CLI names its state folder after git's spelling of the root, which
-  // on Windows can differ from the temp folder's 8.3 spelling (#657).
-  const { root } = await stateDirRoot(cwd);
+  const root = await added(first, await gitRepo(t));
   // The route, not SIGTERM: SIGTERM ends a Windows process at once (D5).
   assert.equal((await api(first, "POST", "/daemon/stop")).status, 202);
   assert.equal((await first.done).code, 0);

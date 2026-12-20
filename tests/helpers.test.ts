@@ -15,6 +15,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  type rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -225,6 +226,27 @@ test("a failed removal throws on Unix and waits for the exit on Windows (#625 re
   const dir = await mkdtemp(join(tmpdir(), "kapelle-remove-"));
   assert.equal(await removeOrDefer(dir, "win32"), true);
   assert.equal(existsSync(dir), false);
+});
+
+test("a busy folder is retried 5 times in 1.5 s, never by rm's own retries, then deferred on Windows (#657)", async () => {
+  const calls: unknown[] = [];
+  const waits: number[] = [];
+  const busy = (async (_path: unknown, options: unknown) => {
+    calls.push(options);
+    throw Object.assign(new Error("resource busy"), { code: "EBUSY" });
+  }) as typeof rm;
+  const wait = async (ms: number) => {
+    waits.push(ms);
+  };
+  assert.equal(await removeOrDefer("busy", "win32", busy, wait), false);
+  assert.equal(calls.length, 6, "one try and 5 retries");
+  for (const options of calls) {
+    assert.deepEqual(options, { recursive: true, force: true });
+  }
+  assert.deepEqual(waits, [100, 200, 300, 400, 500]);
+  await assert.rejects(removeOrDefer("busy", "linux", busy, wait), {
+    code: "EBUSY",
+  });
 });
 
 test("spawnCli cleanup stops a daemon gracefully", sigterm, async (t) => {

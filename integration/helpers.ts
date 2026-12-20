@@ -220,24 +220,45 @@ export function removeAfter(t: TestContext, dir: string): void {
   t.after(() => removeOrDefer(dir));
 }
 
-/** `removeAfter`'s hook: true once `dir` is gone, false when Windows defers
- *  it to the exit. Any other failure throws. */
+/** The codes Node's own `rm` retries on. */
+const RETRY_REMOVE = new Set([
+  "EBUSY",
+  "EMFILE",
+  "ENFILE",
+  "ENOTEMPTY",
+  "EPERM",
+]);
+const REMOVE_RETRIES = 5;
+
+/**
+ * `removeAfter`'s hook: true once `dir` is gone, false when Windows defers
+ * it to the exit. Any other failure throws.
+ *
+ * It retries here, never with `rm`'s `maxRetries`: Node retries each folder
+ * level and again each parent around it, so a folder a live process holds
+ * deep in the tree retries for hours on Windows, and the hook never ends
+ * (#657). These retries wait 100 to 500 ms, 1.5 s in all.
+ */
 export async function removeOrDefer(
   dir: string,
   platform: NodeJS.Platform = process.platform,
+  remove: typeof rm = rm,
+  wait: Wait = sleep,
 ): Promise<boolean> {
-  try {
-    await rm(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 100,
-    });
-    return true;
-  } catch (err) {
-    if (platform !== "win32") throw err;
-    leftOnWindows.push(dir);
-    return false;
+  for (let retry = 1; ; retry++) {
+    try {
+      await remove(dir, { recursive: true, force: true });
+      return true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? "";
+      if (retry <= REMOVE_RETRIES && RETRY_REMOVE.has(code)) {
+        await wait(retry * 100);
+        continue;
+      }
+      if (platform !== "win32") throw err;
+      leftOnWindows.push(dir);
+      return false;
+    }
   }
 }
 
