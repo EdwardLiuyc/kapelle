@@ -38,7 +38,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { afterEach, beforeEach, type TestContext } from "node:test";
+import { after, afterEach, beforeEach, type TestContext } from "node:test";
 import { promisify } from "node:util";
 
 import type {
@@ -220,24 +220,45 @@ export function removeAfter(t: TestContext, dir: string): void {
   t.after(() => removeOrDefer(dir));
 }
 
-/** `removeAfter`'s hook: true once `dir` is gone, false when Windows defers
- *  it to the exit. Any other failure throws. */
+/** The codes Node's own `rm` retries on. */
+const RETRY_REMOVE = new Set([
+  "EBUSY",
+  "EMFILE",
+  "ENFILE",
+  "ENOTEMPTY",
+  "EPERM",
+]);
+const REMOVE_RETRIES = 5;
+
+/**
+ * `removeAfter`'s hook: true once `dir` is gone, false when Windows defers
+ * it to the exit. Any other failure throws.
+ *
+ * It retries here, never with `rm`'s `maxRetries`: Node retries each folder
+ * level and again each parent around it, so a folder a live process holds
+ * deep in the tree retries for hours on Windows, and the hook never ends
+ * (#657). These retries wait 100 to 500 ms, 1.5 s in all.
+ */
 export async function removeOrDefer(
   dir: string,
   platform: NodeJS.Platform = process.platform,
+  remove: typeof rm = rm,
+  wait: Wait = sleep,
 ): Promise<boolean> {
-  try {
-    await rm(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 100,
-    });
-    return true;
-  } catch (err) {
-    if (platform !== "win32") throw err;
-    leftOnWindows.push(dir);
-    return false;
+  for (let retry = 1; ; retry++) {
+    try {
+      await remove(dir, { recursive: true, force: true });
+      return true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? "";
+      if (retry <= REMOVE_RETRIES && RETRY_REMOVE.has(code)) {
+        await wait(retry * 100);
+        continue;
+      }
+      if (platform !== "win32") throw err;
+      leftOnWindows.push(dir);
+      return false;
+    }
   }
 }
 
@@ -400,25 +421,47 @@ process.on("exit", () =>
 process.env.XDG_STATE_HOME = SPAWNED_STATE_HOME;
 
 /**
- * Give every test in the calling file its own `XDG_STATE_HOME`.
+ * Give every top-level test in the calling file its own `XDG_STATE_HOME`. A
+ * subtest shares the home of the test that encloses it.
  *
  * For the **in-process** suites — `core/tests/worktree.test.ts` and friends
  * call `stateDirFor` directly, so `process.env` is what they read. Call it
  * once at module top level. Safe as a module-level pair because `node --test`
  * runs the tests in one file serially.
+ *
+ * Node runs `afterEach` before a test's own `t.after` hooks, and a room or a
+ * chat stops in `t.after`. So a home is kept until the next test starts or
+ * the file ends: an `afterEach` would delete it under a live agent, which
+ * Windows refuses, and the stop would write to the wrong home (#657).
  */
 export function isolateStateHome(): void {
-  let home: string;
-  let before: string | undefined;
-  beforeEach(() => {
-    before = process.env.XDG_STATE_HOME;
+  const before = process.env.XDG_STATE_HOME;
+  let home: string | undefined;
+  // A module-level `beforeEach` also runs before every subtest. Only the
+  // outermost test takes a fresh home; dropping it for a subtest would delete
+  // a live room or chat's state folder mid-test.
+  let depth = 0;
+  // Forget the home before removing it, so a removal that throws fails one
+  // test, not every test after it.
+  const drop = async () => {
+    const dir = home;
+    home = undefined;
+    if (dir !== undefined) await removeOrDefer(dir);
+  };
+  beforeEach(async () => {
+    depth += 1;
+    if (depth > 1) return;
+    await drop();
     home = mkdtempSync(join(tmpdir(), "kapelle-state-"));
     process.env.XDG_STATE_HOME = home;
   });
   afterEach(() => {
+    depth -= 1;
+  });
+  after(async () => {
+    await drop();
     if (before === undefined) delete process.env.XDG_STATE_HOME;
     else process.env.XDG_STATE_HOME = before;
-    rmSync(home, { recursive: true, force: true });
   });
 }
 
