@@ -213,7 +213,7 @@ It is read once at start. A piped `kapelle chat` is not affected.
 | a known `logo` | that logo |
 | a known `scrollback` | that scrollback |
 | an unknown name, another key only, a wrong type, invalid JSON | each key takes its own default (`score` / `hint`); the chat starts as before |
-| not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score`, `hint` |
+| not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score`, `hint`. `/logo` leaves the file as it is and says the logo was not saved |
 | the save fails | the logo stays for this run; the status line says it was not saved |
 
 ## Project file — `<repo>/.kapelle/config.json`

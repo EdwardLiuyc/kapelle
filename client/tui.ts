@@ -11,10 +11,11 @@
  *
  * It has the same file check as `client.json` (`shared/folders.ts`): on
  * Linux and macOS a plain file owned by you with mode 0600, on Windows a
- * plain file and not a link. A file that fails the check is not read. The
- * save writes a new file with mode 0600, then renames it over the old one,
- * so a crash never leaves half a file. The rename replaces a link; it never
- * writes through one.
+ * plain file and not a link. A file that fails the check is not read, and a
+ * save does not write over it either: a file the reader will not read holds
+ * keys nobody has seen, so `/logo` leaves it and says it was not saved
+ * (#670 review). A save writes a new file with mode 0600, then renames it
+ * over the old one, so a crash never leaves half a file.
  */
 
 import { randomBytes } from "node:crypto";
@@ -48,16 +49,26 @@ export function tuiConfigPath(env: NodeJS.ProcessEnv = process.env): string {
 /** The screen file's keys, as written; any value. */
 type Screen = { logo?: unknown; scrollback?: unknown };
 
+/** The file is there and fails the check above, so it is neither read nor
+ *  written over. `false` when it is absent, so a save may make it. */
+const unsafeFile = async (path: string): Promise<boolean> => {
+  try {
+    return Boolean(
+      notOwned(path, await lstat(path), {
+        kind: "file",
+        unix: { mode: (m) => m === 0o600, refusal: "unsafe" },
+      }),
+    );
+  } catch {
+    return false;
+  }
+};
+
 /** The screen file, or none. It never throws. */
 const readScreen = async (file?: string): Promise<Screen> => {
+  const path = file ?? tuiConfigPath();
+  if (await unsafeFile(path)) return {};
   try {
-    const path = file ?? tuiConfigPath();
-    const st = await lstat(path);
-    const unsafe = notOwned(path, st, {
-      kind: "file",
-      unix: { mode: (m) => m === 0o600, refusal: "unsafe" },
-    });
-    if (unsafe) return {};
     return (JSON.parse(await readFile(path, "utf8")) ?? {}) as Screen;
   } catch {
     return {};
@@ -78,10 +89,16 @@ export async function readScrollback(file?: string): Promise<Scrollback> {
 }
 
 /** Saves `logo`, making the folder when it is missing, and keeps a
- *  `scrollback` already in the file as it is written. It throws when the
- *  write fails; the screen says so and keeps the logo for this run. */
+ *  `scrollback` already in the file as it is written. It throws when a file
+ *  it cannot read is in the way, or the write fails; the screen says so and
+ *  keeps the logo for this run. */
 export async function saveLogo(logo: Logo, file?: string): Promise<void> {
   const path = file ?? tuiConfigPath();
+  if (await unsafeFile(path)) {
+    throw new Error(
+      `${path} is not a private plain file, so it was left as it is`,
+    );
+  }
   const { scrollback } = await readScreen(path);
   const next: Screen =
     scrollback === undefined ? { logo } : { logo, scrollback };

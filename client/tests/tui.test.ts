@@ -116,6 +116,17 @@ test("a logo save keeps the scrollback already in the file (#670)", async (t) =>
   });
 });
 
+test("a save leaves a file it cannot read as it is, and says why (#670 review)", {
+  skip: unixOnly("a file mode"),
+}, async (t) => {
+  const file = join(await folder(t), "tui.json");
+  const text = '{"logo":"ocean","scrollback":"full"}';
+  await writeFile(file, text, { mode: 0o600 });
+  await chmod(file, 0o644);
+  await assert.rejects(saveLogo("k", file), /left as it is/);
+  assert.equal(await readFile(file, "utf8"), text);
+});
+
 test("a file others can read is not read", {
   skip: unixOnly("a file mode"),
 }, async (t) => {
@@ -136,4 +147,7 @@ test("a link to a private file is not read", {
   await symlink(real, file);
   assert.equal(await readLogo(file), DEFAULT_LOGO);
   assert.equal(await readScrollback(file), DEFAULT_SCROLLBACK);
+  // A save leaves the link, and what it points at, as they are.
+  await assert.rejects(saveLogo("k", file), /left as it is/);
+  assert.equal(await readFile(real, "utf8"), '{"logo":"ocean"}');
 });
