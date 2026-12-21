@@ -1655,6 +1655,53 @@ test("switching between harness and command in one form keeps only the latest ch
   assert.equal(c.agent.cmd, "");
 });
 
+test("Esc in the command box keeps the form's previous harness or command (#660)", async (t) => {
+  const fake = await fakeDaemon(t, { got: { ...reply(), done: true } });
+  const ran: RouteCommand[] = [];
+  const box = makeBox(fake.d, {
+    rooms: new Map([["r1", followed("r1", "app", [], resolve("/w/room"))]]),
+    view: { roomId: "r1" },
+    run: async (c) => {
+      ran.push(c);
+      return true;
+    },
+  });
+  await box.atStart();
+
+  // Pick a harness, reopen the picker, choose command…, then press Esc.
+  box.addForm();
+  pressKey(box, "\r");
+  type(box, "pi\r");
+  assert.match(shownOf(box), /harness\s+pi/);
+  pressKey(box, "\r");
+  type(box, "command\r");
+  assert.match(shownOf(box), /e\.g\. pi-acp or node mock-agent\.mjs/);
+  pressKey(box, "\x1b");
+  assert.match(shownOf(box), /harness\s+pi/, "the harness stays");
+
+  // Pick a command, reopen its text box, then press Esc.
+  pressKey(box, "\r");
+  type(box, "command\r");
+  type(box, "node mock-agent.mjs\r");
+  assert.match(shownOf(box), /harness\s+command: node mock-agent\.mjs/);
+  pressKey(box, "\r");
+  pressKey(box, "\r");
+  assert.match(shownOf(box), /node mock-agent\.mjs/);
+  pressKey(box, "\x1b");
+  assert.match(
+    shownOf(box),
+    /harness\s+command: node mock-agent\.mjs/,
+    "the command stays",
+  );
+
+  down(box, 7);
+  pressKey(box, "\r");
+  const c = ran.at(-1);
+  assert.ok(c && c.verb === "add");
+  assert.equal(c.agent.agent, "");
+  assert.equal(c.agent.cmd, "node mock-agent.mjs");
+});
+
 test("the loop recipe row follows its folder, and a folder with no recipe of its own lists the package's starter (M9-5d, #458, M10-4)", async (t) => {
   await isolatedRecipeConfig(t);
   const first = await recipeRepo(t, "first", ["one"]);

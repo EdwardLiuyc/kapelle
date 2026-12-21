@@ -1193,10 +1193,11 @@ function panelParts({
               now = hintedField(
                 values[alternate.target] ?? "",
                 (typed) => {
-                  const text = typed ?? "";
+                  // Esc closes the box and keeps the choice as it was.
+                  if (typed === undefined) return finish();
                   values[f.id] = "";
-                  values[alternate.target] = text;
-                  item.currentValue = text ? `command: ${text}` : show("");
+                  values[alternate.target] = typed;
+                  item.currentValue = typed ? `command: ${typed}` : show("");
                   finish();
                 },
                 { hint: alternate.hint, asIs: true },
