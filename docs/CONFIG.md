@@ -12,8 +12,9 @@ M11-4, #478; #652):
   file. Holds `daemonAddress` and `accessKey` for a client that reaches a
   daemon elsewhere. The daemon never reads it.
 - **Screen level** — `$XDG_CONFIG_HOME/kapelle/tui.json`, beside the client
-  file. Holds the chat screen's own choices: today the sidebar's `logo`.
-  Only the full-screen chat reads it, and `/logo` writes it.
+  file. Holds the chat screen's own choices: the sidebar's `logo` and the
+  exit `scrollback` (#670). Only the full-screen chat reads it, and `/logo`
+  writes it.
 - **Project level** — `<repo>/.kapelle/config.json`. Holds the run defaults:
   `stallIdleMs`, `stallRepeatCount`, `ttlMs`, `maxConcurrency` and
   `retentionMs`, plus `orchestratorTurnCap` for new rooms and `linkPaths` for
@@ -211,7 +212,7 @@ It is read once at start. A piped `kapelle chat` is not affected.
 | file absent | `score`, `hint` |
 | a known `logo` | that logo |
 | a known `scrollback` | that scrollback |
-| an unknown name, another key only, a wrong type, invalid JSON | `score`, `hint`; the chat starts as before |
+| an unknown name, another key only, a wrong type, invalid JSON | each key takes its own default (`score` / `hint`); the chat starts as before |
 | not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score`, `hint` |
 | the save fails | the logo stays for this run; the status line says it was not saved |
 
