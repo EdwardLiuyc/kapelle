@@ -1269,9 +1269,22 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
   const first = join(bin, "opencode-first");
   const second = join(bin, "opencode-second");
   const go = join(bin, "opencode-go");
+  // A check (`opencode acp`) never answers ACP, so it fails. The second
+  // one waits to be released, so the reply's spinner stays on opencode's
+  // row long enough to see.
+  const checks = join(bin, "opencode-checks");
+  const checkGo = join(bin, "opencode-check-go");
   await writeFile(
     join(bin, "opencode"),
     `#!${process.execPath}\nconst fs = require("node:fs");\n` +
+      `if (process.argv[2] === "acp") {\n` +
+      `  const seen = fs.existsSync(${JSON.stringify(checks)})\n` +
+      `    ? Number(fs.readFileSync(${JSON.stringify(checks)}, "utf8")) : 0;\n` +
+      `  fs.writeFileSync(${JSON.stringify(checks)}, String(seen + 1));\n` +
+      `  if (seen === 0) process.exit(0);\n` +
+      `  const wait = setInterval(() => {\n` +
+      `    if (!fs.existsSync(${JSON.stringify(checkGo)})) return;\n` +
+      "    clearInterval(wait);\n    process.exit(0);\n  }, 10);\n}\n" +
       `if (!fs.existsSync(${JSON.stringify(first)})) {\n` +
       `  fs.writeFileSync(${JSON.stringify(first)}, "");\n` +
       `  console.log("opencode v2.0.18");\n} else {\n` +
@@ -1307,9 +1320,14 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
   await press(DOWN, "[ ] npm i -g @agentclientprotocol/codex-acp");
   await writeFile(go, "");
   // The reply marks every ready agent as being checked, and the pop-up
-  // shows no version and no warning: a spinner is the reply arriving.
-  await until("the second find's reply", () => /[◐◓◑◒]/.test(out()));
+  // shows no version and no warning. Wait for opencode's own row to spin,
+  // in what was drawn after `go`: the legend's glyph is not the reply.
+  const from = out().length;
+  await until("the reply's spinner on opencode's row", () =>
+    /opencode\s+✓\s+—\s+[◐◓◑◒]/.test(out().slice(from)),
+  );
   await press(" ", "[x] npm i -g @agentclientprotocol/codex-acp");
+  await writeFile(checkGo, "");
   await press("\r", "claude-agent-acp ✓");
   assert.equal(
     await readFile(join(bin, "npm.argv"), "utf8"),
