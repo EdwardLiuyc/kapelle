@@ -64,8 +64,11 @@ jobs:
                   node-version: 24
                   cache: npm
             - run: npm ci --force
-            # test:adaptive has no file arguments, so npm passes the shard
-            # flag through to node --test.
+            # npm forwards everything after `--`; node --test reads
+            # `--test-shard` as an option only because test:adaptive ends
+            # with no file pattern. Do not add a file glob to it.
+            # strategy.job-total counts every matrix job; keep this matrix
+            # one-dimensional so the shard count stays the denominator.
             - run: npm run test:adaptive -- --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
             # Run even when the tests fail, so each PR shows both results.
             # Only shard 1 runs it, so the PR still shows one selftest result.
