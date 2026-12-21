@@ -143,6 +143,7 @@ function questionParts({
           ...diff,
           "",
           ...list.render(w),
+          "",
           dim(`1-${rows.length} ↑↓ pick · enter answer · esc later`),
         ];
       },

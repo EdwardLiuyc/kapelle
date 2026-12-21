@@ -49,25 +49,52 @@ test("the top border keeps its corner and the title's start at any width, and th
   }
 });
 
-test("every popup has one blank interior row under its top border (#660)", () => {
+test("every popup has a blank row under its top border and before its hint or bottom border (#660)", async (t) => {
+  const fake = await fakeDaemon(t, { got: { ...reply(), done: true } });
   const frames: unknown[] = [];
-  const box = makeBox(NO_DAEMON_YET, {
+  const box = makeBox(fake.d, {
     rooms: twoRooms(),
     view: { roomId: "r1" },
     frames,
   });
+  await box.atStart();
+  const blank = (line: string | undefined) => /^┃ +┃$/.test(line ?? "");
   const check = () => {
     const frame = frames.at(-1) as { render(width: number): string[] };
-    const lines = frame.render(40).map(stripTerminalSequences);
+    const lines = frame.render(48).map(stripTerminalSequences);
     assert.match(lines[0] ?? "", /^┏/);
-    assert.match(lines[1] ?? "", /^┃ +┃$/);
+    assert.ok(blank(lines[1]), `top padding: ${lines.join("\n")}`);
     assert.doesNotMatch(lines[2] ?? "", /^┃ *┃$/);
+    assert.match(lines.at(-1) ?? "", /^┗/);
     return lines;
   };
-  box.menu();
-  assert.match(check()[2] ?? "", /┃ .*\S.*┃/);
+
+  // A form: list, blank line, then the key hint.
   box.addForm();
-  assert.match(check()[2] ?? "", /harness/);
+  let lines = check();
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /Enter\/Space to change/);
+
+  // A deeper picker: the same rhythm before its hint.
+  pressKey(box, "\r");
+  lines = check();
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /type to filter/);
+
+  // A text box with a hint: input, blank line, hint.
+  type(box, "command\r");
+  lines = check();
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /e\.g\. pi-acp or node mock-agent\.mjs/);
+
+  // A text box with no hint: the blank line is bottom padding.
+  pressKey(box, "\x1b");
+  down(box, 1);
+  pressKey(box, "\r");
+  lines = check();
+  assert.ok(blank(lines.at(-2)), lines.join("\n"));
+  assert.doesNotMatch(lines.at(-3) ?? "", /^┃ *┃$/);
+  box.hidePanel();
 });
 
 function deferred() {

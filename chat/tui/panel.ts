@@ -25,7 +25,9 @@
  * (`/chat`), with a hint while the open box is empty (#650).
  *
  * The box has a thick border, yellow for a question and cyan for the rest,
- * with the title as a chip. `Screen` in `chat/tui.ts` dims what is behind.
+ * with the title as a chip. Every popup has one blank row under its top
+ * border and one before its gray hint or bottom border. `Screen` in
+ * `chat/tui.ts` dims what is behind.
  */
 
 import {
@@ -430,6 +432,7 @@ function panelParts({
       render: (w) => [
         ...(filter.getValue() ? filter.render(w) : []),
         ...listLines(w),
+        "",
         dim(
           filter.getValue()
             ? "↑↓ Enter · Esc clear"
@@ -480,6 +483,16 @@ function panelParts({
     input.focused = true;
     return input;
   };
+  /** The dim hint line under an empty text box. */
+  const emptyHint = (input: Input, hint: string | undefined, width: number) =>
+    hint && !input.getValue().trim() ? wrapTextWithAnsi(dim(hint), width) : [];
+  /** A text box body: the input, one blank row, then an optional hint while
+   *  empty. With no hint, the blank row is bottom padding. */
+  const inputPanel = (input: Input, hint?: string): Component => ({
+    render: (w) => [...input.render(w), "", ...emptyHint(input, hint, w)],
+    handleInput: (key) => input.handleInput(key),
+    invalidate: () => input.invalidate(),
+  });
 
   /** Where the open view's agent commands go: its room, or its chat. */
   const placeNow = () => {
@@ -511,7 +524,7 @@ function panelParts({
       // Enter on nothing is Esc: an empty id is no model to ask for.
       input.onSubmit = (model) => (model.trim() ? set(model) : back());
       input.onEscape = back;
-      showPanel(title, input);
+      showPanel(title, inputPanel(input));
     };
     const { models, model } = r.p;
     if (!models?.length) return type();
@@ -596,7 +609,7 @@ function panelParts({
   /** The commands, short, in the pop-up. Esc goes back; Enter closes. */
   const showHelp = (back: () => void = hidePanel) =>
     showPanel("commands", {
-      render: (w) => HELP.flatMap((l) => wrapTextWithAnsi(l, w)),
+      render: (w) => [...HELP.flatMap((l) => wrapTextWithAnsi(l, w)), ""],
       handleInput(key) {
         if (matchesKey(key, Key.escape)) back();
         else if (matchesKey(key, Key.enter)) hidePanel();
@@ -933,7 +946,10 @@ function panelParts({
       input.onSubmit = (title) =>
         void run({ verb: "title", title: title.trim() });
       input.onEscape = self;
-      return showPanel(`rename ${r.entry.title ?? r.entry.id}`, input);
+      return showPanel(
+        `rename ${r.entry.title ?? r.entry.id}`,
+        inputPanel(input),
+      );
     }
     if (value === "agent" && r) {
       const ps = roster(r.state);
@@ -1008,7 +1024,7 @@ function panelParts({
       input.onSubmit = (name) =>
         void run({ verb: "patch", ...who, change: { name: name.trim() } });
       input.onEscape = self;
-      showPanel(`rename ${p.name}`, input);
+      showPanel(`rename ${p.name}`, inputPanel(input));
     }
   };
 
@@ -1087,15 +1103,6 @@ function panelParts({
       input.onEscape = () => done();
       return input;
     };
-    /** The dim hint line under an empty text box. */
-    const emptyHint = (
-      input: Input,
-      hint: string | undefined,
-      width: number,
-    ) =>
-      hint && !input.getValue().trim()
-        ? wrapTextWithAnsi(dim(hint), width)
-        : [];
     /** A text box with a hint under it while empty. */
     const hintedField = (
       value: string,
@@ -1105,14 +1112,7 @@ function panelParts({
         asIs = false,
         emptyValue = "",
       }: { hint?: string; asIs?: boolean; emptyValue?: string },
-    ): Component => {
-      const input = field(value, done, asIs, emptyValue);
-      return {
-        render: (w) => [...input.render(w), ...emptyHint(input, hint, w)],
-        handleInput: (key) => input.handleInput(key),
-        invalidate: () => input.invalidate(),
-      };
-    };
+    ): Component => inputPanel(field(value, done, asIs, emptyValue), hint);
     /** A folder field: Tab completes the path, and the folders that still
      *  match are listed below the box. A hint shows while the box is empty. */
     const folderField = (
@@ -1126,13 +1126,13 @@ function panelParts({
         render(w) {
           const hint = emptyHint(input, f.hint, w);
           const lines = input.render(w);
-          if (!options.length) return [...lines, ...hint];
           const shown = options.slice(0, 12).map((o) => `${o}/`);
           if (options.length > 12) shown.push("…");
           return [
             ...lines,
+            ...(shown.length ? wrapTextWithAnsi(dim(shown.join("  ")), w) : []),
+            "",
             ...hint,
-            ...wrapTextWithAnsi(dim(shown.join("  ")), w),
           ];
         },
         handleInput(key) {
@@ -1182,7 +1182,7 @@ function panelParts({
             done(v);
           };
           let now: Component = {
-            render: () => [dim("loading…"), dim("Esc back")],
+            render: () => [dim("loading…"), "", dim("Esc back")],
             handleInput: (key) => {
               if (matchesKey(key, Key.escape)) finish();
             },
@@ -1206,7 +1206,7 @@ function panelParts({
               return;
             }
             if (f.verbatim || !TYPE_IT.has(v)) return finish(v);
-            now = field("", finish);
+            now = hintedField("", finish, {});
             tui.requestRender();
           };
           const loaded = (options: string[] | undefined) => {
@@ -1223,7 +1223,7 @@ function panelParts({
             if (!options.length && f.empty) {
               const empty = f.empty;
               now = {
-                render: () => [dim(empty), dim("Enter/Esc back")],
+                render: () => [dim(empty), "", dim("Enter/Esc back")],
                 handleInput: (key) => {
                   if (
                     matchesKey(key, Key.enter) ||
