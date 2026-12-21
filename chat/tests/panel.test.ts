@@ -139,17 +139,20 @@ test("the question box ends with a blank row before its hint, and fits the pop-u
   // Fix the terminal height so the box's 80% budget is known, without
   // assuming stdout is a TTY (where rows is a getter, not a setter).
   const rows = Object.getOwnPropertyDescriptor(process.stdout, "rows");
-  Object.defineProperty(process.stdout, "rows", {
-    value: 24,
-    configurable: true,
-  });
+  const setRows = (value: number) =>
+    Object.defineProperty(process.stdout, "rows", {
+      value,
+      configurable: true,
+    });
+  setRows(24);
   t.after(() => {
     if (rows) Object.defineProperty(process.stdout, "rows", rows);
     else Reflect.deleteProperty(process.stdout, "rows");
   });
   const r = followed("r1", "app", ["ann"]);
   const blank = (line: string | undefined) => /^┃ +┃$/.test(line ?? "");
-  const open = (q: Question) => {
+  const open = (q: Question, height = 24) => {
+    setRows(height);
     const frames: unknown[] = [];
     const box = makeBox(NO_DAEMON_YET, {
       rooms: new Map([["r1", r]]),
@@ -216,6 +219,50 @@ test("the question box ends with a blank row before its hint, and fits the pop-u
     `the question box is ${long.length} lines, over the ${Math.floor(24 * 0.8)}-row overlay`,
   );
   assert.match(long.at(-1) ?? "", /^┗/);
+
+  // A long action, nonempty input and a diff must fit short terminals too:
+  // the choices, diff control and bottom border stay inside the 80% limit.
+  const withDiff = {
+    text: "diff --git a/A.ts b/A.ts\n--- a/A.ts\n+++ b/A.ts\n+one\n",
+    files: 1,
+    added: 1,
+    removed: 0,
+  };
+  const crowded = (id: string, diff: typeof withDiff | undefined) => ({
+    seq: 1,
+    participantId: "p-ann",
+    at: "now",
+    type: "permission" as const,
+    id,
+    title: `Ship it ${"now ".repeat(200)}`,
+    kind: "execute" as const,
+    input: Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`key${i}`, "x".repeat(200)]),
+    ),
+    ...(diff && { diff }),
+  });
+  for (const height of [18, 12]) {
+    const box = open(crowded(`q-diff-${height}`, withDiff), height);
+    assert.ok(
+      box.length <= Math.floor(height * 0.8),
+      `the question box is ${box.length} lines at ${height} rows`,
+    );
+    assert.ok(blank(box[1]), `top padding at ${height} rows`);
+    assert.match(box.at(-1) ?? "", /^┗/, `bottom border at ${height} rows`);
+    const shown = box.join("\n");
+    assert.match(shown, /1 deny/);
+    assert.match(shown, /2 allow/);
+    assert.match(shown, /3 view diff/);
+    assert.match(shown, /± A\.ts/);
+  }
+  // The sibling without a diff also fits the compact layout at 12 rows.
+  const noDiff = open(crowded("q-no-diff-12", undefined), 12);
+  assert.ok(
+    noDiff.length <= Math.floor(12 * 0.8),
+    `the question box is ${noDiff.length} lines at 12 rows without a diff`,
+  );
+  assert.match(noDiff.at(-1) ?? "", /^┗/);
+  assert.match(noDiff.join("\n"), /1 deny[\s\S]*2 allow/);
 });
 
 function deferred() {
