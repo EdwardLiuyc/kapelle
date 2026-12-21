@@ -323,3 +323,34 @@ test("a find stream cut early answers with what was drawn (#646)", async (t) => 
   assert.ok(r.ok);
   assert.deepEqual(r.body, ready);
 });
+
+test("a daemon before 2.6 ignores the stream flag and answers one JSON reply (#646)", async (t) => {
+  const old = reply(true, true);
+  const server = createServer((req, res) => {
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, "/harnesses?stream");
+    req.resume();
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(old));
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  t.after(
+    () =>
+      new Promise<void>((ok) => {
+        server.close(() => ok());
+        server.closeAllConnections();
+      }),
+  );
+  const drawn: HarnessesReply[] = [];
+  const r = await findAgainStream(
+    {
+      port: (server.address() as AddressInfo).port,
+      token: "test",
+      fromClient: false,
+    },
+    (each) => drawn.push(each),
+  );
+  assert.ok(r.ok);
+  assert.deepEqual(r.body, old);
+  assert.deepEqual(drawn, [old]);
+});

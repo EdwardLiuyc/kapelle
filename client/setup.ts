@@ -13,8 +13,9 @@
  *
  * The daemon does the find (`core/harnesses.ts`). `findAgain` asks it for a
  * new one, `findAgainStream` asks for one whose agents arrive as their
- * checks end (#646), and `markDone` records the person's "done". The list
- * opens with a new find, so it has no "check again".
+ * checks end (#646; a daemon before 2.6 ignores the flag and sends today's
+ * single reply, which it returns as one), and `markDone` records the person's
+ * "done". The list opens with a new find, so it has no "check again".
  *
  * `installAgents` (M9-3b) sends the checked ids, never a command: the
  * daemon builds each command from its registry and streams npm's output.
@@ -160,7 +161,8 @@ export function findAgain(d: DaemonAddress) {
 /** `POST /harnesses?stream` (#646): the find, then each agent's entry as
  *  its own check ends. `on` gets the whole find as it stands after each
  *  line, so a client draws what it has. A stream cut early answers with what
- *  it drew; a broken one throws. */
+ *  it drew; a broken one throws. A daemon before 2.6 ignores the flag and
+ *  sends today's single JSON reply, which calls `on` once and is returned. */
 export async function findAgainStream(
   d: DaemonAddress,
   on: (r: HarnessesReply) => void,
@@ -169,6 +171,12 @@ export async function findAgainStream(
   // says so.
   const res = await request(d, "/harnesses?stream", { method: "POST" });
   if (!res.ok) return replyOf(res, await res.text());
+  // A daemon before 2.6 has the route but no stream: it answers JSON.
+  if (!(res.headers.get("content-type") ?? "").includes("ndjson")) {
+    const single = replyOf<HarnessesReply>(res, await res.text());
+    if (single.ok) on(single.body);
+    return single;
+  }
   let current: HarnessesReply | undefined;
   try {
     let rest = "";

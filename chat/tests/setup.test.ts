@@ -1,7 +1,7 @@
 /**
  * The setup pop-up's table — `chat/tui/setup.ts` (#646): the columns, what
  * a ready agent's login cell shows while its check runs and when it ends,
- * the lines under a row, and what a narrow pop-up drops.
+ * and the header, legend and lines under a row.
  */
 
 import assert from "node:assert/strict";

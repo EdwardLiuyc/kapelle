@@ -335,6 +335,7 @@ async function fakeDaemon(
     holdGet = false,
     holdDone = false,
     holdPost = false,
+    holdFind = false,
     holdInstall = false,
     holdConfig = false,
     got = reply(),
@@ -347,6 +348,7 @@ async function fakeDaemon(
     holdGet?: boolean;
     holdDone?: boolean;
     holdPost?: boolean;
+    holdFind?: boolean;
     holdInstall?: boolean;
     holdConfig?: boolean;
     /** What `GET /harnesses` and `POST /harnesses` (a new find) answer. */
@@ -368,6 +370,7 @@ async function fakeDaemon(
   const doneSeen = deferred();
   const doneRelease = deferred();
   const postRelease = deferred();
+  const findRelease = deferred();
   const installSeen = deferred();
   const installRelease = deferred();
   const configSeen = deferred();
@@ -426,6 +429,7 @@ async function fakeDaemon(
         // The streamed find (#646): the find, then the end.
         res.writeHead(200, { "content-type": "application/x-ndjson" });
         res.write(`${JSON.stringify({ setup: found })}\n`);
+        if (holdFind) await findRelease.promise;
         res.end(`${JSON.stringify({ done: true, setup: found })}\n`);
         return;
       }
@@ -473,6 +477,7 @@ async function fakeDaemon(
     doneSeen,
     doneRelease,
     postRelease,
+    findRelease,
     installSeen,
     installRelease,
     configSeen,
@@ -494,6 +499,7 @@ function makeBox(
     open = () => {},
     run = async () => true,
     frames,
+    onRender,
   }: {
     onSay?: (text: string) => void;
     onStatus?: () => void;
@@ -503,6 +509,7 @@ function makeBox(
     run?: (c: RouteCommand) => Promise<boolean>;
     /** Receives each overlay component when a pop-up first opens. */
     frames?: unknown[];
+    onRender?: () => void;
   } = {},
 ) {
   return panelParts({
@@ -514,7 +521,9 @@ function makeBox(
         return { hide() {} };
       },
       setFocus() {},
-      requestRender() {},
+      requestRender() {
+        onRender?.();
+      },
     },
     editor: {},
     queue: {
@@ -641,6 +650,55 @@ test("the start draws the reply it holds while the daemon finds again", async (t
   fake.postRelease.resolve();
   await starting;
   assert.equal(box.panel?.title, "agents");
+});
+
+test("the setup table keeps its header and legend, and wraps an install command under its start", async (t) => {
+  const fake = await fakeDaemon(t);
+  const box = makeBox(fake.d);
+  await box.showSetup();
+  const lines = (box.panel?.body.render(42) ?? []).map(stripTerminalSequences);
+  const shown = lines.join("\n");
+  // The header and legend wrap rather than go away.
+  for (const text of [
+    "harness",
+    "acp wrapper",
+    "login",
+    "checking",
+    "logged in",
+    "check failed",
+  ]) {
+    assert.ok(shown.includes(text), `${text} is missing:\n${shown}`);
+  }
+  // A wrapped install command continues under the command, not two columns
+  // past it.
+  const start = lines.findIndex((l) => l.includes("[ ] npm i -g"));
+  assert.ok(start >= 0, shown);
+  const column = lines[start]?.indexOf("npm") ?? -1;
+  assert.equal(lines[start]?.slice(0, column), " › [ ] ");
+  const continued = lines
+    .slice(start + 1)
+    .find((l) => l.includes("@agentclientprotocol"));
+  assert.ok(continued, shown);
+  assert.equal(continued.indexOf("@agentclientprotocol"), column, shown);
+});
+
+test("the setup spinner redraw timer stops when its panel closes", async (t) => {
+  const fake = await fakeDaemon(t, { holdFind: true });
+  let renders = 0;
+  const box = makeBox(fake.d, { onRender: () => renders++ });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const opening = box.showSetup();
+  await until("the find line to draw", () =>
+    /[◐◓◑◒]/.test(
+      stripTerminalSequences(box.panel?.body.render(80).join("\n") ?? ""),
+    ),
+  );
+  box.hidePanel();
+  const atClose = renders;
+  t.mock.timers.tick(1000);
+  assert.equal(renders, atClose, "a closed setup panel is not redrawn");
+  fake.findRelease.resolve();
+  await opening;
 });
 
 test("an install that ends after Esc says so on the status line", async (t) => {

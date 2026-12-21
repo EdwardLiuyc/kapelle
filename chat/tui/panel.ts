@@ -127,6 +127,8 @@ const SETUP_PAD = 3;
 /** How far the check box hangs in that padding, so the rows keep one left
  *  edge whatever can be installed. */
 const SETUP_HANG = 2;
+/** The width of the cursor and check box before an install command. */
+const SETUP_BOX = 6;
 /** The non-harness pick entries that open a text box. */
 const TYPE_IT = new Set([OTHER_REF, OTHER_MODEL]);
 
@@ -690,13 +692,16 @@ function panelParts({
             // The box hangs in the padding; a wrapped command goes on under
             // its own start.
             const box = `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `;
+            const indent = SETUP_PAD - SETUP_HANG;
             const [head, ...tail] = wrapTextWithAnsi(
               toned(l),
-              Math.max(1, inner - 6),
+              Math.max(1, inner - (SETUP_BOX - SETUP_HANG)),
             );
             return [
-              `${" ".repeat(SETUP_PAD - SETUP_HANG)}${box}${head ?? ""}`,
-              ...tail.map((piece) => `${" ".repeat(SETUP_PAD + 6)}${piece}`),
+              `${" ".repeat(indent)}${box}${head ?? ""}`,
+              ...tail.map(
+                (piece) => `${" ".repeat(indent + SETUP_BOX)}${piece}`,
+              ),
             ];
           }),
           "",
@@ -736,8 +741,18 @@ function panelParts({
     showPanel(SETUP, setupList(inHand, [], checked, focus), generation);
     await fresh();
     const order = ++harnessAsked;
-    // The spinner moves once a second while an agent is checked.
-    const ticker = setInterval(() => tui.requestRender(), 1000);
+    // The spinner moves once a second while an agent is checked. A closed
+    // or replaced pop-up stops the ticker instead of redrawing behind it.
+    let ticker: ReturnType<typeof setInterval> | undefined;
+    const stopTicker = () => {
+      if (ticker === undefined) return;
+      clearInterval(ticker);
+      ticker = undefined;
+    };
+    ticker = setInterval(() => {
+      if (panel?.setup !== generation) return stopTicker();
+      tui.requestRender();
+    }, 1000);
     let found: HarnessesReply | undefined;
     let error: string | undefined;
     try {
@@ -755,7 +770,7 @@ function panelParts({
       if (err instanceof TypeError) error = NO_DAEMON;
       else error = err instanceof Error ? err.message : String(err);
     }
-    clearInterval(ticker);
+    stopTicker();
     if (found) learn(found, order);
     if (panel?.setup !== generation) return;
     if (found) {

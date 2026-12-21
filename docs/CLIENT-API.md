@@ -7,9 +7,13 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.5** (M13-7b, #618). `GET /version` names the daemon's
-`platform`, so a client splits a folder path as the daemon's disk does. On a Windows
-daemon a [folder path](#rules-for-every-request) can start with `~\`.
+Contract version: **2.6** (#646). A client can stream `POST /harnesses`, so the setup
+pop-up draws the found harnesses before the login checks end, and each check as it
+lands. See [`POST /harnesses`](#post-harnesses).
+
+Before it, 2.5: M13-7b, #618. `GET /version` names the daemon's `platform`, so a client
+splits a folder path as the daemon's disk does. On a Windows daemon a
+[folder path](#rules-for-every-request) can start with `~\`.
 
 Before it, 2.4: M13-6b, #613. The operator can stop the daemon with
 [`POST /daemon/stop`](#post-daemonstop); a person or bridge key gets `403 operator_only`.
