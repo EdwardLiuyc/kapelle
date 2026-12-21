@@ -40,6 +40,7 @@ import {
   scrollback,
   stopProcess,
   tempDir,
+  until,
   withAgent,
 } from "../integration/helpers.ts";
 
@@ -583,6 +584,11 @@ test("with no room or chat the screen is the welcome screen with no sidebar, and
       `${re}: ${shown}`,
     );
 
+  // ctrl+t does nothing while the welcome screen is up, so the sidebar
+  // shows when a room starts, as the person last left it (#664).
+  screen.child.stdin.write("\x14");
+  // A typed letter redraws the composer, so ctrl+t was processed first.
+  await screen.press("q", "q");
   const open = await api<RoomReply>(d, "POST", "/rooms", {
     cwd,
     agents: [{ cmd: REMEMBER, name: "ann" }],
@@ -595,6 +601,42 @@ test("with no room or chat the screen is the welcome screen with no sidebar, and
     !after.some((r) => /for all commands/.test(r)),
     JSON.stringify(after),
   );
+  screen.child.stdin.write(LEAVE);
+  assert.equal(await screen.exited, 0, plainText(screen.out()));
+});
+
+test("a chat started elsewhere ends the welcome screen and shows the sidebar (#664)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const screen = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime },
+    "for all commands.",
+  );
+  const chat = await api(d, "POST", "/chats", { cmd: REMEMBER, name: "bob" });
+  assert.equal(chat.status, 201, JSON.stringify(chat.body));
+  await until("the chat opens from the welcome screen", async () => {
+    const rows = [...screenRows(screen.out()).values()].join("\n");
+    return /○ bob/.test(rows) && !/for all commands/.test(rows);
+  });
+  const rows = [...screenRows(screen.out()).values()];
+  assert.ok(!rows.some((r) => r.startsWith("»")), JSON.stringify(rows));
+
+  // Removing the last chat brings the welcome screen back, with no sidebar.
+  const removed = await api(d, "DELETE", `/chats/${chat.body.id}`);
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  await until(
+    "the welcome screen returns after the chat is removed",
+    async () => {
+      const now = [...screenRows(screen.out()).values()].join("\n");
+      return /for all commands/.test(now) && !/○ bob/.test(now);
+    },
+  );
+  const back = [...screenRows(screen.out()).values()];
+  assert.ok(!back.some((r) => r.startsWith("»")), JSON.stringify(back));
   screen.child.stdin.write(LEAVE);
   assert.equal(await screen.exited, 0, plainText(screen.out()));
 });

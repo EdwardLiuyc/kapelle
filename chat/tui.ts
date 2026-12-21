@@ -451,6 +451,12 @@ function chatTui(
       if (view.roomId === roomId) setStatus();
     },
     polled: () => {
+      // A chat started elsewhere joins with its whole DTO, so no `loaded`
+      // follows. With the welcome screen up, open the first row (#664).
+      if (!view.roomId) {
+        const next = step(rooms, view, true);
+        if (next) open(next);
+      }
       // The same daemon came back: no `restarted` would clear the line.
       if (awayLine && flash === awayLine) {
         flash = "the daemon is back";
@@ -647,7 +653,10 @@ function chatTui(
    *  room that loads with none open opens, so this means none is left. */
   const welcome = () => !view.roomId;
   /** The columns left of the timeline: the sidebar, its strip or none. */
-  const gutter = () => (welcome() ? 0 : shown ? SIDEBAR_WIDTH : 2);
+  const gutter = () => {
+    if (welcome()) return 0;
+    return shown ? SIDEBAR_WIDTH : 2;
+  };
   /** One line about a room that ended, until the next view change. */
   let flash = "";
   /** Takes the ctrl+c tip away once it runs out. */

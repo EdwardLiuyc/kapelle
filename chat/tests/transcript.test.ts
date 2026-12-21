@@ -14,6 +14,7 @@ import {
 import type { RoomEventLine } from "../../client/contract.ts";
 import { applyLine, type Entry, newRoomState } from "../../client/room.ts";
 import type { Followed } from "../../client/roomset.ts";
+import type { Logo } from "../../client/tui.ts";
 import { bgRgb, inverse } from "../common.ts";
 import { settled, transcriptParts, unbar } from "../tui/transcript.ts";
 import { activeMark, messages } from "../view.ts";
@@ -2122,4 +2123,23 @@ test("folding and opening a long run builds only its summary and window", () => 
   assert.ok(model.stats.partsCreated < 100, "the open window stays bounded");
   assert.ok(model.stats.partsRendered < 100, "the open window renders bounded");
   assert.ok(rows.length > 0);
+});
+
+test("the welcome item draws the logo callback at each render, so /logo shows at once", () => {
+  let logo: Logo = "score";
+  const { transcript, redraw } = transcriptParts({
+    tui: { requestRender() {} } as unknown as TuiAltScreen,
+    rooms: new Map(),
+    view: () => ({ roomId: "" }),
+    setStatus() {},
+    viewportRows: () => 30,
+    logo: () => logo,
+  });
+  redraw();
+  const before = transcript.render(100).join("\n");
+  assert.match(before, /♫/, "the score logo draws first");
+  logo = "k";
+  const after = transcript.render(100).join("\n");
+  assert.doesNotMatch(after, /♫/, "the old style goes without a redraw");
+  assert.match(after, /many agents,/, "the new style draws at once");
 });

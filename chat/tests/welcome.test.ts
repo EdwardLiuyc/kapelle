@@ -39,6 +39,33 @@ test("the k logo has its own line beside it, so it is not drawn twice", () => {
   assert.equal(text.match(/one room/g)?.length, 1);
 });
 
+test("the logo fits at its exact width and row count, and hides one short", () => {
+  const score = plain(welcomeLines(30, 12, "score"));
+  assert.match(score[0] ?? "", /[▀▄█]/, "the logo shows at 30x12");
+  assert.ok(score.some((l) => l.includes("many agents, one room")));
+  for (const [width, rows] of [
+    [29, 12],
+    [30, 11],
+  ] as const) {
+    const text = plain(welcomeLines(width, rows, "score")).join("\n");
+    assert.doesNotMatch(
+      text,
+      /many agents, one room|[▀▄█]/,
+      `${width}x${rows}`,
+    );
+    assert.match(text, /1\. \/setup/);
+  }
+  // `k` is narrower and needs one fewer row: its tag line is part of the logo.
+  assert.match(plain(welcomeLines(23, 13, "k")).join("\n"), /many agents,/);
+  for (const [width, rows] of [
+    [22, 13],
+    [23, 12],
+  ] as const) {
+    const text = plain(welcomeLines(width, rows, "k")).join("\n");
+    assert.doesNotMatch(text, /many agents,|╗/, `${width}x${rows}`);
+  }
+});
+
 test("a window too short or too narrow for the logo shows only the steps", () => {
   for (const [width, rows] of [
     [100, 10],

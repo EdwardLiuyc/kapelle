@@ -374,6 +374,8 @@ test("a read that ends after a dismiss does not read the room again", async (t) 
   daemon.releaseRead();
   await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(daemon.reads, ["r1", "r1"], "loadDto and reconcile only");
+  assert.deepEqual(said.loaded, [], "no loaded event for a room that left");
+  assert.deepEqual(said.reloads, [], "no reloaded event for a room that left");
 });
 
 test("a turn ending reads the room again, for a branch or base that moved in it", async (t) => {
