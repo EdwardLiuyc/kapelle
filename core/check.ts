@@ -33,6 +33,11 @@
  * **The file is a cache.** A write that fails is dropped, in one place
  * (`saveCheck`): no check, route or room fails over it, and the next check
  * writes it again.
+ *
+ * **Each result is saved when its own check ends** (#646), not when the
+ * last one does, and `runChecks` tells `onResult` then. A streamed
+ * `POST /harnesses` shows each agent as it lands, and a stream cut halfway
+ * still leaves the finished results here.
  */
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -338,51 +343,53 @@ export function dueForCheck(
     });
 }
 
-/** Checks `ids`, all at the same time, and saves each result whole. */
+/** Checks `ids`, all at the same time, and saves each result whole as its
+ * own check ends. `onResult` hears each id then, so a route can stream it. */
 export async function runChecks(
   ids: string[],
   found: Setup["found"],
   timeoutMs?: number,
+  onResult?: (id: string) => void,
 ): Promise<void> {
   const generation = checkGeneration;
   // A real session can report while a check runs: keep what it said, field
   // by field, so a models-only load does not throw away a fresh login.
   const during = new Map<string, Seen>();
   sessionsDuringChecks.add(during);
-  let results: (readonly [string, Awaited<ReturnType<typeof checkAgent>>?])[];
   try {
-    results = await Promise.all(
+    await Promise.all(
       ids.map(async (id) => {
         const a = AGENTS[id];
-        return [
-          id,
-          a?.setup ? await checkAgent(a.launch, a.setup, timeoutMs) : undefined,
-        ] as const;
+        const r = a?.setup
+          ? await checkAgent(a.launch, a.setup, timeoutMs)
+          : undefined;
+        // A shutdown canceled this check: its unknown answer is not a new
+        // fact. What a session said after it ended is the session's, and
+        // wins.
+        if (r && generation === checkGeneration) {
+          const checkedAt = new Date().toISOString();
+          const version = found[id]?.acpVersion;
+          const { failed, ...result } = r;
+          const said = during.get(id);
+          saveCheck(id, (old) => ({
+            checkedAt,
+            ...(version && { version }),
+            // A failed check disproves no model list: the saved one stays.
+            ...(failed && { models: old?.models, model: old?.model }),
+            ...result,
+            ...said,
+            // The mark explains the `unknown` login. Only a session that
+            // gave a login of its own replaces both; a models-only one
+            // leaves them.
+            ...(failed && !said?.login && { failed }),
+          }));
+        }
+        onResult?.(id);
       }),
     );
   } finally {
     // Here, not after: a throw must not leave a map nobody reads.
     sessionsDuringChecks.delete(during);
-  }
-  // A shutdown canceled these checks: its unknown answers are not new facts.
-  if (generation !== checkGeneration) return;
-  const checkedAt = new Date().toISOString();
-  for (const [id, r] of results) {
-    if (!r) continue;
-    const version = found[id]?.acpVersion;
-    const { failed, ...result } = r;
-    const said = during.get(id);
-    saveCheck(id, (old) => ({
-      checkedAt,
-      ...(version && { version }),
-      // A failed check disproves no model list: the saved one stays.
-      ...(failed && { models: old?.models, model: old?.model }),
-      ...result,
-      ...said,
-      // The mark explains the `unknown` login. Only a session that gave a
-      // login of its own replaces both; a models-only one leaves them.
-      ...(failed && !said?.login && { failed }),
-    }));
   }
 }
 

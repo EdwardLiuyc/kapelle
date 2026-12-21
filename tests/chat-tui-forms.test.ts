@@ -1153,13 +1153,13 @@ test("the chat opens the setup list at start until done, and /setup opens it aga
     // The last row of the list: a frame comes in pieces, top to bottom.
     "Enter done · Esc later",
   );
-  assert.match(out(), /needs claude-agent-acp/);
+  assert.match(out(), /claude-agent-acp ✗/);
   // Enter is "done": the list closes, and the daemon keeps it.
   await press("\r", "setup done");
   const r = await api<HarnessesReply>(d, "GET", "/harnesses");
   assert.equal(r.body.done, true);
   // `/setup` opens it again, with a new find. Esc closes it.
-  await press("/setup\r", "needs claude-agent-acp");
+  await press("/setup\r", "claude-agent-acp ✗");
   child.stdin.write("\x1b");
   await new Promise((ok) => setTimeout(ok, 300));
   await press(LEAVE, "left the chat");
@@ -1240,7 +1240,7 @@ test("the setup list checks a main-only agent, and Enter installs it with the pi
   // npm's first line reaches the list before npm exits.
   await press("\r", "npm http fetch GET 200");
   await writeFile(join(bin, "go"), "");
-  await seen("claude-agent-acp 0.89.1)");
+  await seen("claude-agent-acp ✓");
   assert.equal(
     await readFile(join(bin, "npm.argv"), "utf8"),
     "i -g @agentclientprotocol/claude-agent-acp@0.89.1\n",
@@ -1299,7 +1299,7 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
   await writeFile(go, "");
   await seen("opencode 2.0.19");
   await press(" ", "[x] codex");
-  await press("\r", "claude-agent-acp 0.89.1)");
+  await press("\r", "claude-agent-acp ✓");
   assert.equal(
     await readFile(join(bin, "npm.argv"), "utf8"),
     "i -g @agentclientprotocol/claude-agent-acp@0.89.1\n" +

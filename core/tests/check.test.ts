@@ -564,3 +564,42 @@ test("a models-only session during a failed check keeps the failed mark (M9-4)",
   assert.equal(saved?.failed, "timeout");
   assert.deepEqual(saved?.models, [{ id: "loaded", name: "Loaded" }]);
 });
+
+test("each result is saved when its own check ends, and a timed-out one is still a failed check (#646)", async (t) => {
+  await stateHome(t);
+  const opencode = AGENTS.opencode.launch;
+  const kimi = AGENTS.kimi.launch;
+  AGENTS.opencode.launch = mock("--scenario", "models");
+  // kimi never answers `session/new`, so it runs to its limit.
+  AGENTS.kimi.launch = mock("--scenario", "silent-session");
+  t.after(() => {
+    AGENTS.opencode.launch = opencode;
+    AGENTS.kimi.launch = kimi;
+  });
+
+  const heard: string[] = [];
+  const checking = runChecks(
+    ["opencode", "kimi"],
+    {
+      opencode: { program: true, acp: true, acpVersion: "2.0.18" },
+      kimi: { program: true, acp: true, acpVersion: "2.3.0" },
+    },
+    2000,
+    (id) => heard.push(id),
+  );
+  // opencode's check ends first, and its result is saved while kimi's runs.
+  await until("opencode's result", () => heard.includes("opencode"));
+  assert.equal(readChecks().opencode?.login, "ok");
+  assert.deepEqual(readChecks().opencode?.models, [
+    { id: "mock/fast", name: "Fast" },
+    { id: "mock/smart", name: "Smart" },
+  ]);
+  assert.equal(readChecks().kimi, undefined);
+
+  await checking;
+  assert.deepEqual(heard, ["opencode", "kimi"]);
+  const failed = readChecks().kimi;
+  assert.equal(failed?.login, "unknown");
+  assert.equal(failed?.failed, "timeout");
+  assert.equal(checkFields("kimi", failed).checkFailed, "timeout");
+});

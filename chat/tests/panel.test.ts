@@ -420,11 +420,13 @@ async function fakeDaemon(
         res.end(JSON.stringify(got));
         return;
       }
-      if (req.method === "POST" && req.url === "/harnesses") {
+      if (req.method === "POST" && url.pathname === "/harnesses") {
         posts++;
         if (holdPost) await postRelease.promise;
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify(found));
+        // The streamed find (#646): the find, then the end.
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        res.write(`${JSON.stringify({ setup: found })}\n`);
+        res.end(`${JSON.stringify({ done: true, setup: found })}\n`);
         return;
       }
       if (req.method === "POST" && req.url === "/harnesses/done") {
@@ -632,7 +634,7 @@ test("the start draws the reply it holds while the daemon finds again", async (t
   }
   assert.equal(fake.posts(), 1);
   const lines = box.panel?.body.render(80).join("\n") ?? "";
-  assert.match(lines, /pi +ready \(pi 1\.3\.0, pi-acp 0\.0\.34\)/);
+  assert.match(lines, /pi\s+✓\s+pi-acp ✓/);
   assert.doesNotMatch(lines, /looking for agents/);
   fake.postRelease.resolve();
   await starting;
@@ -1316,7 +1318,9 @@ test("a new find and an install refresh the harness row, with no restart (#367)"
   await box.showSetup();
   box.panel?.body.handleInput?.(" ");
   box.panel?.body.handleInput?.("\r");
-  await until("the install's find", () => /claude +ready/.test(shownOf(box)));
+  await until("the install's find", () =>
+    /claude\s+✓\s+claude-agent-acp ✓/.test(shownOf(box)),
+  );
   // The fake's install find lists claude alone, so pi and kimi go: each
   // reply replaces the row, and is never merged with the one before.
   const rows = picks();
@@ -1369,7 +1373,9 @@ test("a new find and an install refresh the model row too (#367)", async (t) => 
   await box.showSetup();
   box.panel?.body.handleInput?.(" ");
   box.panel?.body.handleInput?.("\r");
-  await until("the install's find", () => /claude +ready/.test(shownOf(box)));
+  await until("the install's find", () =>
+    /claude\s+✓\s+claude-agent-acp ✓/.test(shownOf(box)),
+  );
   assert.match(modelPicks("claude"), /m-installed/);
 });
 

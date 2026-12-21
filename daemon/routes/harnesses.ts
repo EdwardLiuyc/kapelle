@@ -3,10 +3,20 @@
  * (`GET` and `POST /harnesses`, M9-3, M9-4), the person's "done", and the npm
  * install (`POST /harnesses/install`, M9-3b). The find, the check and the
  * install each run one at a time; their state lives here.
+ *
+ * **`POST /harnesses?stream`** (#646) answers NDJSON, as the install does:
+ * the find with the ready agents its check will cover marked `checking`, one
+ * agent's entry as its own check ends, then the end. Without the flag the
+ * reply is today's single JSON, so `kapelle setup` and the piped chat are
+ * unchanged. A client that leaves does not stop the checks.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { HarnessesReply, InstallLine } from "../../client/contract.ts";
+import type {
+  HarnessesLine,
+  HarnessesReply,
+  InstallLine,
+} from "../../client/contract.ts";
 import {
   checkFields,
   dueForCheck,
@@ -69,6 +79,12 @@ export function harnessRoutes(stopping: () => boolean) {
   /** The check in flight (M9-4): one at a time, so two asks never start the
    *  same agents twice. */
   let checking: Promise<void> | undefined;
+  /** Who hears each result of the check in flight: a streamed ask that meets
+   *  it. */
+  const hearers = new Set<(id: string) => void>();
+  const heard = (id: string) => {
+    for (const hear of [...hearers]) hear(id);
+  };
 
   /**
    * Checks the ready agents of find `s` that are due (`dueForCheck`): all of
@@ -82,13 +98,50 @@ export function harnessRoutes(stopping: () => boolean) {
     if (stopping()) return;
     const ids = dueForCheck(s, readChecks(), force);
     if (ids.length === 0) return;
-    checking = runChecks(ids, s.found).finally(() => {
+    checking = runChecks(ids, s.found, undefined, heard).finally(() => {
       checking = undefined;
     });
     await checking;
   }
 
-  function harnessesReply(s: Setup): HarnessesReply {
+  /**
+   * `POST /harnesses?stream` (#646). The find goes first, so the person sees
+   * the agents while they are checked, then each agent's entry as its own
+   * check ends, then the end. An ask that meets a check already in flight
+   * hears that one's results too, then the check it starts itself.
+   */
+  async function postStream(res: ServerResponse) {
+    const s = await setupNow(true);
+    const busy = new Set(dueForCheck(s, readChecks(), true));
+    res.writeHead(200, {
+      "content-type": "application/x-ndjson",
+      "cache-control": "no-cache",
+    });
+    res.flushHeaders();
+    const line = (l: HarnessesLine) => {
+      if (!res.destroyed) res.write(`${JSON.stringify(l)}\n`);
+    };
+    line({ setup: harnessesReply(s, busy) });
+    const hear = (id: string) => {
+      const harness = harnessesReply(s).harnesses.find((h) => h.id === id);
+      if (harness) line({ id, harness });
+    };
+    hearers.add(hear);
+    try {
+      await checkNow(s, true);
+    } finally {
+      hearers.delete(hear);
+    }
+    line({ done: true, setup: harnessesReply(s) });
+    res.end();
+  }
+
+  /** `busy` are the ready agents whose saved check must not be sent: a
+   *  find line marks them `checking` instead. */
+  function harnessesReply(
+    s: Setup,
+    busy?: ReadonlySet<string>,
+  ): HarnessesReply {
     const found = new Map(describe(s).map((a) => [a.id, a]));
     const checks = readChecks();
     return {
@@ -99,7 +152,8 @@ export function harnessRoutes(stopping: () => boolean) {
         measured: a.measured !== undefined,
         ...found.get(id),
         // A check describes a ready agent only.
-        ...(found.get(id)?.state === "ready" && checkFields(id, checks[id])),
+        ...(found.get(id)?.state === "ready" &&
+          (busy?.has(id) ? { checking: true } : checkFields(id, checks[id]))),
       })),
     };
   }
@@ -214,7 +268,8 @@ export function harnessRoutes(stopping: () => boolean) {
     {
       method: "POST",
       pattern: /^\/harnesses$/,
-      handler: async ({ res }) => {
+      handler: async ({ res, query }) => {
+        if (query.has("stream")) return postStream(res);
         const s = await setupNow(true);
         await checkNow(s, true);
         send(res, 200, harnessesReply(s));

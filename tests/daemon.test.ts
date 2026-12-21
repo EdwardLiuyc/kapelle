@@ -44,6 +44,7 @@ import type {
   DaemonStopReply,
   ErrorReply,
   FolderList,
+  HarnessesLine,
   HarnessesReply,
   InstallLine,
   InstallResult,
@@ -2625,4 +2626,103 @@ test("a room does not wait for claude's auth notice, and saves it when it comes 
     const after = await api<HarnessesReply>(d, "GET", "/harnesses");
     return entryOf(after.body, "claude")?.login === "ok";
   });
+});
+
+/** `POST /harnesses?stream`, each NDJSON line kept as it comes. */
+function streamed(d: Daemon) {
+  const lines: HarnessesLine[] = [];
+  const ended = (async () => {
+    const res = await fetch(`${d.url}/harnesses?stream`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${d.token}` },
+    });
+    assert.equal(res.headers.get("content-type"), "application/x-ndjson");
+    let rest = "";
+    for await (const chunk of res.body?.pipeThrough(new TextDecoderStream()) ??
+      []) {
+      const parts = (rest + chunk).split("\n");
+      rest = parts.pop() ?? "";
+      for (const part of parts) {
+        if (part) lines.push(JSON.parse(part) as HarnessesLine);
+      }
+    }
+  })();
+  // Failure is the test's, at the `await ended` below.
+  ended.catch(() => {});
+  return { lines, ended };
+}
+
+test("POST /harnesses?stream sends the find, each agent as its own check ends, then the end (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  const hold = await tempDir(t);
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  // kimi's check waits at `initialize` until a second file is in `hold`.
+  await mockOnPath(
+    bin,
+    "kimi",
+    "2.3.0",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d } = await bootFinding(t, bin);
+
+  const { lines, ended } = streamed(d);
+  await until("the find line", () => lines.length > 0);
+  // The find comes first, with every ready agent marked and no stale answer.
+  const find = lines[0] as { setup: HarnessesReply };
+  const ready = find.setup.harnesses.filter((h) => h.state === "ready");
+  assert.deepEqual(ready.map((h) => h.id).sort(), ["kimi", "opencode", "pi"]);
+  for (const h of ready) {
+    assert.equal(h.checking, true, h.id);
+    assert.equal(h.login, undefined, h.id);
+    assert.equal(h.checkFailed, undefined, h.id);
+  }
+
+  // The fast checks end while kimi's waits: their lines come without it.
+  const perAgent = () =>
+    lines.filter((l): l is Extract<HarnessesLine, { id: string }> => "id" in l);
+  await until("the fast agents' lines", () => perAgent().length >= 2);
+  assert.deepEqual(
+    perAgent()
+      .map((l) => l.id)
+      .sort(),
+    ["opencode", "pi"],
+  );
+  await writeFile(join(hold, "go"), "");
+  await ended;
+
+  // One line per agent as its own check ended, kimi's last, each with the
+  // result that check reached.
+  assert.deepEqual(
+    perAgent()
+      .map((l) => l.id)
+      .sort(),
+    ["kimi", "opencode", "pi"],
+  );
+  assert.equal(perAgent().at(-1)?.id, "kimi");
+  const opencode = perAgent().find((l) => l.id === "opencode")?.harness;
+  assert.equal(opencode?.login, "ok");
+  assert.deepEqual(opencode?.models, [
+    { id: "mock/fast", name: "Fast" },
+    { id: "mock/smart", name: "Smart" },
+  ]);
+  // The fake pi-acp is no ACP agent, so its own line says the check failed.
+  assert.equal(
+    perAgent().find((l) => l.id === "pi")?.harness.checkFailed,
+    "error",
+  );
+
+  // The end is the whole find, with no marks left.
+  const last = lines.at(-1);
+  assert.ok(last && "done" in last);
+  assert.equal(entryOf(last.setup, "kimi")?.login, "ok");
+  assert.ok(last.setup.harnesses.every((h) => h.checking === undefined));
+
+  // Without the flag the reply is today's single JSON, with no marks.
+  const plain = await api<HarnessesReply>(d, "POST", "/harnesses");
+  assert.equal(plain.status, 200);
+  assert.ok(plain.body.harnesses.every((h) => h.checking === undefined));
+  assert.equal(entryOf(plain.body, "kimi")?.login, "ok");
 });

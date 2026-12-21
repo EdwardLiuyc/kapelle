@@ -87,18 +87,18 @@ import {
   placeOf,
 } from "../../client/roomset.ts";
 import {
-  findAgain,
+  findAgainStream,
   installAgents,
   markDone,
   needsSetup,
   readHarnesses,
-  setupLines,
 } from "../../client/setup.ts";
 import { isLogo, LOGOS, type Logo } from "../../client/tui.ts";
 import { bold, cyan, dim, inverse, NO_DAEMON, yellow } from "../common.ts";
 import { rows, same, type View } from "../view.ts";
 import { logoLines } from "./logo.ts";
 import type { Queue } from "./question.ts";
+import { setupRows } from "./setup.ts";
 import { EDITOR_THEME } from "./theme.ts";
 
 /** Let a pick list size its label column to its widest row, so a command
@@ -646,7 +646,7 @@ function panelParts({
         : l.text;
 
   /** The setup list's body: the lines `before` (an install's result), then
-   *  one line per agent. A "main program only" agent has a check box
+   *  the table (`chat/tui/setup.ts`). A "main program only" agent has a check box
    *  (M9-3b): ↑↓ move, Space checks, and Enter installs the checked ones,
    *  or is "done" when none is. Esc closes it, and it opens again at the
    *  next start. `checked` and `focus` outlive one body, so the new find
@@ -657,18 +657,22 @@ function panelParts({
     checked = new Set<string>(),
     focus?: { id?: string },
   ): Component => {
-    const lines = r
-      ? setupLines(r)
-      : [{ text: "looking for agents…", tone: "dim" as const }];
-    const boxes = lines.flatMap((l) => (l.install ? [l.install] : []));
+    const boxes = (r?.harnesses ?? [])
+      .filter((h) => h.state === "main_only" && h.install)
+      .map((h) => h.id);
     for (const id of checked) if (!boxes.includes(id)) checked.delete(id);
     let at = focus?.id === undefined ? 0 : Math.max(0, boxes.indexOf(focus.id));
     if (focus) focus.id = boxes[at];
+    // The table needs the room left of its rows, as a box takes it.
+    const linesFor = (w: number) => {
+      if (!r) return [{ text: "looking for agents…", tone: "dim" as const }];
+      return setupRows(r, w - (boxes.length ? 6 : 0));
+    };
     return {
       render: (w) => [
         ...before.flatMap((l) => wrapTextWithAnsi(toned(l), w)),
         ...(before.length ? [""] : []),
-        ...lines.flatMap((l) => {
+        ...linesFor(w).flatMap((l) => {
           if (!boxes.length) return wrapTextWithAnsi(toned(l), w);
           const box = l.install
             ? `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `
@@ -704,10 +708,11 @@ function panelParts({
     };
   };
 
-  /** The setup list (M9-3): a new find each time it opens, then one line
-   *  per agent. `inHand` shows while the daemon looks, so the start draws
-   *  the reply it already has; the new find then catches an install made
-   *  since that find was saved. */
+  /** The setup list (M9-3): a new find each time it opens, then the table.
+   *  `inHand` shows while the daemon looks, so the start draws the reply it
+   *  already has; the new find then catches an install made since that find
+   *  was saved. The find is streamed (#646): the table comes first and each
+   *  agent's login cell changes when that agent's own check ends. */
   const showSetup = async (inHand?: HarnessesReply) => {
     setupTouched = true;
     const generation = ++setupGeneration;
@@ -716,13 +721,33 @@ function panelParts({
     showPanel(SETUP, setupList(inHand, [], checked, focus), generation);
     await fresh();
     const order = ++harnessAsked;
-    const r = await findAgain(d).catch(() => undefined);
-    if (r?.ok) learn(r.body, order);
-    // Closed, or replaced, while the daemon looked.
+    // The spinner moves once a second while an agent is checked.
+    const ticker = setInterval(() => tui.requestRender(), 1000);
+    let found: HarnessesReply | undefined;
+    let error: string | undefined;
+    try {
+      const r = await findAgainStream(d, (reply) => {
+        // Closed, or replaced, while the daemon looked.
+        if (panel?.setup !== generation) return;
+        showPanel(SETUP, setupList(reply, [], checked, focus), generation);
+        tui.requestRender();
+      });
+      if (r.ok) found = r.body;
+      else error = r.error.message;
+    } catch (err) {
+      // `fetch` throws a TypeError when no daemon answers. A broken reply is
+      // another Error, so it keeps its message.
+      if (err instanceof TypeError) error = NO_DAEMON;
+      else error = err instanceof Error ? err.message : String(err);
+    }
+    clearInterval(ticker);
+    if (found) learn(found, order);
     if (panel?.setup !== generation) return;
-    if (r?.ok)
-      showPanel(SETUP, setupList(r.body, [], checked, focus), generation);
-    else panel.error = r ? r.error.message : NO_DAEMON;
+    if (found) {
+      showPanel(SETUP, setupList(found, [], checked, focus), generation);
+    } else {
+      panel.error = error ?? NO_DAEMON;
+    }
     tui.requestRender();
   };
 
