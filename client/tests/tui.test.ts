@@ -135,9 +135,10 @@ test("a save writes only over a file it read, and keeps every other key (#670 re
     await assert.rejects(saveLogo("k", file), /left as it is/, text);
     assert.equal(await readFile(file, "utf8"), text, text);
   }
-  // Only a missing file counts as absent: any other `lstat` error stops the
-  // save, here because a file is where the folder should be.
-  await assert.rejects(saveLogo("k", join(file, "tui.json")), /ENOTDIR/);
+  // Where a file stands where the folder should be, `lstat` answers ENOTDIR
+  // on Unix and ENOENT on Windows; either way the save writes nothing.
+  await assert.rejects(saveLogo("k", join(file, "tui.json")));
+  assert.equal(await readFile(file, "utf8"), "null");
   // Keys the chat does not know are kept as written.
   await writeFile(file, '{"logo":"k","scrollback":"full","other":1}', {
     mode: 0o600,
