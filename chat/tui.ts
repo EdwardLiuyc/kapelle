@@ -39,7 +39,7 @@
  * **With no room and no chat, the screen is the welcome screen** (#664):
  * the transcript draws it (`chat/tui/welcome.ts`), and the sidebar and its
  * strip hide. `ctrl+t` does nothing then, so the person's choice is kept
- * for when a room or a chat starts. The first one to load opens, even one
+ * for when a room or a chat starts. The first one to join opens, even one
  * started elsewhere, so the welcome never shows beside a sidebar.
  *
  * **An open pop-up is in a spotlight**: the screen behind it loses its
@@ -439,10 +439,7 @@ function chatTui(
         pendingCaps.delete(roomId);
         if (pending.some((line) => line.seq > attached)) ring(true);
       }
-      // The first room or chat ends the welcome screen (#664), even one
-      // started elsewhere.
-      if (!view.roomId) open({ roomId });
-      else if (view.roomId === roomId) redraw();
+      if (view.roomId === roomId) redraw();
     },
     // A turn read the room again for a branch or base that moved. Only the
     // header and status change; rebuilding the transcript would lose the
@@ -451,8 +448,8 @@ function chatTui(
       if (view.roomId === roomId) setStatus();
     },
     polled: () => {
-      // A chat started elsewhere joins with its whole DTO, so no `loaded`
-      // follows. With the welcome screen up, open the first row (#664).
+      // A room or chat started elsewhere joins on a poll. With the welcome
+      // screen up, open the first row (#664).
       if (!view.roomId) {
         const next = step(rooms, view, true);
         if (next) open(next);
@@ -650,7 +647,7 @@ function chatTui(
   else if (first) view = chatView(first);
   let shown = (process.stdout.columns || 80) >= NARROW;
   /** No room or chat open (#664): the welcome screen, with no sidebar. A
-   *  room that loads with none open opens, so this means none is left. */
+   *  room that joins with none open opens, so this means none is left. */
   const welcome = () => !view.roomId;
   /** The columns left of the timeline: the sidebar, its strip or none. */
   const gutter = () => {
