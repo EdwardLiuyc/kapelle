@@ -646,6 +646,53 @@ test("a narrow welcome screen shows no strip, and a room started elsewhere bring
   assert.equal(await screen.exited, 0, plainText(screen.out()));
 });
 
+test("the side view leaves room for the sidebar once a room ends the welcome screen (#664)", {
+  skip: noPty,
+}, async (t) => {
+  // The welcome screen has no sidebar, so the side view's width is set for
+  // the whole window. The first room must set it again: at 100 columns a
+  // shell beside the 32-column sidebar gets 66, as in the /term test above.
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const { child, press, seen, exited, out } = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime, SHELL: "/bin/sh" },
+    "for all commands.",
+  );
+  const open = await api<RoomReply>(d, "POST", "/rooms", {
+    cwd,
+    agents: [{ cmd: REMEMBER, name: "ann" }],
+  });
+  assert.equal(open.status, 201, open.body.error?.message);
+  await seen(`room ${open.body.id}`);
+  await press("/term\r", "ctrl+] keys back");
+  // The shell resizes to the drawn width after a frame: read it until two
+  // reads agree, so a late resize to the full width is caught.
+  let cols = 0;
+  for (let same = 0; same < 2; ) {
+    const from = out().length;
+    child.stdin.write('echo "size=$(stty size)"\r');
+    let m: RegExpMatchArray | null = null;
+    for (const until = Date.now() + 20_000; !m; ) {
+      m = plainText(out().slice(from)).match(/size=\d+ (\d+)/);
+      assert.ok(m || Date.now() < until, `no size: ${out()}`);
+      if (!m) await new Promise((ok) => setTimeout(ok, 50));
+    }
+    const now = Number(m[1]);
+    same = now === cols ? same + 1 : 0;
+    cols = now;
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+  assert.equal(cols, 66, "the shell is beside the sidebar");
+  // A clean exit gives the composer the keys back.
+  await press("exit\r", "ctrl+x view");
+  child.stdin.write("/leave\r");
+  await seen("rejoin with");
+  assert.equal(await exited, 0, plainText(out()));
+});
+
 test("a chat started elsewhere ends the welcome screen and shows the sidebar (#664)", {
   skip: noPty,
 }, async (t) => {

@@ -1165,6 +1165,9 @@ function chatTui(
     const fromKey = draftKey(from);
     const nextKey = draftKey(next);
     view = next;
+    // The welcome screen started or ended, so the sidebar came or went: the
+    // side view takes its width again (#664).
+    if (!from.roomId !== !next.roomId) placeSide();
     flash = "";
     // A thread shows the files its agent changed (M7-3).
     if (next.participantId) void loadChanges(next.roomId, next.participantId);
