@@ -196,8 +196,10 @@ never stop the chat from connecting. On Windows it is
 
 `logo` is the style drawn at the top of the sidebar: `sunset`, `ocean`,
 `code`, `score` or `k`. `/logo` alone opens a pick list with a preview, and
-`/logo <name>` switches at once; either one saves the file and keeps a
-`scrollback` already in it as written. The chat makes the
+`/logo <name>` switches at once; either one saves the file, keeping every
+other key in it as written. A save writes only over a file it has read —
+absent, or checked and parsed — and says the logo was not saved otherwise.
+The chat makes the
 folder when it is missing (mode `0700`), writes a new file with mode `0600`,
 and renames it into place, so a crash never leaves half a file.
 
@@ -212,7 +214,8 @@ It is read once at start. A piped `kapelle chat` is not affected.
 | file absent | `score`, `hint` |
 | a known `logo` | that logo |
 | a known `scrollback` | that scrollback |
-| an unknown name, another key only, a wrong type, invalid JSON | each key takes its own default (`score` / `hint`); the chat starts as before |
+| an unknown name, another key only, a wrong type | each key takes its own default (`score` / `hint`); the chat starts as before |
+| invalid JSON, JSON that holds no object, or a read or a check that fails | the defaults; the chat starts as before. `/logo` leaves the file as it is and says the logo was not saved |
 | not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score`, `hint`. `/logo` leaves the file as it is and says the logo was not saved |
 | the save fails | the logo stays for this run; the status line says it was not saved |
 

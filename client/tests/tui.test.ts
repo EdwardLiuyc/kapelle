@@ -127,6 +127,29 @@ test("a save leaves a file it cannot read as it is, and says why (#670 review)",
   assert.equal(await readFile(file, "utf8"), text);
 });
 
+test("a save writes only over a file it read, and keeps every other key (#670 review)", async (t) => {
+  const file = join(await folder(t), "tui.json");
+  // Broken JSON, or a value that holds no object, has not been read.
+  for (const text of ["{logo", "7", "[]", "null"]) {
+    await writeFile(file, text, { mode: 0o600 });
+    await assert.rejects(saveLogo("k", file), /left as it is/, text);
+    assert.equal(await readFile(file, "utf8"), text, text);
+  }
+  // Only a missing file counts as absent: any other `lstat` error stops the
+  // save, here because a file is where the folder should be.
+  await assert.rejects(saveLogo("k", join(file, "tui.json")), /ENOTDIR/);
+  // Keys the chat does not know are kept as written.
+  await writeFile(file, '{"logo":"k","scrollback":"full","other":1}', {
+    mode: 0o600,
+  });
+  await saveLogo("ocean", file);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    logo: "ocean",
+    scrollback: "full",
+    other: 1,
+  });
+});
+
 test("a file others can read is not read", {
   skip: unixOnly("a file mode"),
 }, async (t) => {
