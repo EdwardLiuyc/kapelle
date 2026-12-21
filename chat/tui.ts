@@ -415,6 +415,23 @@ export function lostRoomEnd(
  * With `setup: false`, the setup list does not open at start: `kapelle
  * demo` (#463) opens its room first. `/setup` still shows it.
  */
+/** The transcript lines the chat leaves on the terminal when it exits. Only
+ *  `full` renders them; `hint` renders nothing at all, so a long room exits
+ *  at once (#670). A render that throws leaves none: `attach` replays the
+ *  conversation. */
+const exitLines = (
+  scrollback: Scrollback,
+  width: number,
+  render: (width: number) => string[],
+): string[] => {
+  if (scrollback !== "full") return [];
+  try {
+    return render(width);
+  } catch {
+    return [];
+  }
+};
+
 function chatTui(
   d: DaemonAddress,
   list: RoomListEntry[],
@@ -1357,15 +1374,11 @@ function chatTui(
       process.off("uncaughtException", crash);
       process.stdout.off("resize", placeSide);
       process.off("unhandledRejection", crash);
-      let lines: string[] = [];
-      if (scrollback === "full") {
-        try {
-          lines = transcript.render(process.stdout.columns || 80, true);
-        } catch {
-          // The transcript is what failed to draw: leave the screen without
-          // it. `attach` replays the conversation.
-        }
-      }
+      const lines = exitLines(
+        scrollback,
+        process.stdout.columns || 80,
+        (width) => transcript.render(width, true),
+      );
       tui.stop({ preserveScreen: true });
       for (const line of lines) console.log(unpad(line));
       for (const line of last) console.log(line);
@@ -1895,4 +1908,4 @@ function chatTui(
   });
 }
 
-export { chatTui };
+export { chatTui, exitLines };
