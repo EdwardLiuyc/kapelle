@@ -344,18 +344,40 @@ export function dueForCheck(
 }
 
 /** Checks `ids`, all at the same time, and saves each result whole as its
- * own check ends. `onResult` hears each id then, so a route can stream it. */
+ * own check ends. `onResult` hears each id then, with the entry that check
+ * concluded: the file may still hold an older one when its write is
+ * dropped, and a route must answer with what was decided, not with that. */
 export async function runChecks(
   ids: string[],
   found: Setup["found"],
   timeoutMs?: number,
-  onResult?: (id: string) => void,
+  onResult?: (id: string, entry: AgentCheck | undefined) => void,
 ): Promise<void> {
   const generation = checkGeneration;
   // A real session can report while a check runs: keep what it said, field
   // by field, so a models-only load does not throw away a fresh login.
   const during = new Map<string, Seen>();
   sessionsDuringChecks.add(during);
+  /** The entry this check concluded, merged with what a session said while
+   *  it ran and with the models a failed check does not disprove. */
+  const settled = (
+    id: string,
+    r: NonNullable<Awaited<ReturnType<typeof checkAgent>>>,
+  ): AgentCheck => {
+    const old = readChecks()[id];
+    const version = found[id]?.acpVersion;
+    const { failed, ...result } = r;
+    return {
+      checkedAt: new Date().toISOString(),
+      ...(version && { version }),
+      ...(failed && { models: old?.models, model: old?.model }),
+      ...result,
+      ...during.get(id),
+      // The mark explains the `unknown` login. Only a session that gave a
+      // login of its own replaces both; a models-only one leaves them.
+      ...(failed && !during.get(id)?.login && { failed }),
+    };
+  };
   try {
     await Promise.all(
       ids.map(async (id) => {
@@ -364,27 +386,11 @@ export async function runChecks(
           ? await checkAgent(a.launch, a.setup, timeoutMs)
           : undefined;
         // A shutdown canceled this check: its unknown answer is not a new
-        // fact. What a session said after it ended is the session's, and
-        // wins.
-        if (r && generation === checkGeneration) {
-          const checkedAt = new Date().toISOString();
-          const version = found[id]?.acpVersion;
-          const { failed, ...result } = r;
-          const said = during.get(id);
-          saveCheck(id, (old) => ({
-            checkedAt,
-            ...(version && { version }),
-            // A failed check disproves no model list: the saved one stays.
-            ...(failed && { models: old?.models, model: old?.model }),
-            ...result,
-            ...said,
-            // The mark explains the `unknown` login. Only a session that
-            // gave a login of its own replaces both; a models-only one
-            // leaves them.
-            ...(failed && !said?.login && { failed }),
-          }));
-        }
-        onResult?.(id);
+        // fact, and nothing is saved or told.
+        const entry =
+          r && generation === checkGeneration ? settled(id, r) : undefined;
+        if (entry) saveCheck(id, () => entry);
+        onResult?.(id, entry);
       }),
     );
   } finally {

@@ -2874,3 +2874,88 @@ test("a streamed ask that meets a check in flight hears it, then its own (#646)"
   const last = lines.at(-1);
   assert.ok(last && "done" in last);
 });
+
+test("a stream answers with what its check concluded, not with a file that was not written (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
+  const { d, runtime } = await bootFinding(t, bin);
+  const dir = join(runtime, "kapelle");
+  // Every write of the check file is dropped, and the file holds an older
+  // answer for opencode than the check will reach.
+  await mkdir(join(dir, "checks.json.tmp"));
+  await writeFile(
+    join(dir, "checks.json"),
+    JSON.stringify({
+      opencode: { checkedAt: "old", version: "2.0.18", login: "logged_out" },
+    }),
+  );
+
+  const { lines, ended } = streamed(d);
+  await ended;
+  const perAgent = lines.filter(
+    (l): l is Extract<HarnessesLine, { id: string }> => "id" in l,
+  );
+  assert.equal(perAgent.find((l) => l.id === "opencode")?.harness.login, "ok");
+  const last = lines.at(-1);
+  assert.ok(last && "done" in last);
+  assert.equal(entryOf(last.setup, "opencode")?.login, "ok");
+  // The write really was dropped: the file still says what it said.
+  const saved = JSON.parse(
+    await readFile(join(dir, "checks.json"), "utf8"),
+  ) as {
+    opencode?: { login?: string };
+  };
+  assert.equal(saved.opencode?.login, "logged_out");
+});
+
+test("a streamed ask hears the batch it met and its own, not one another ask starts (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // Both ready agents wait in `initialize` for a third file in `hold`.
+  for (const [name, version] of [
+    ["opencode", "2.0.18"],
+    ["kimi", "2.3.0"],
+  ] as const) {
+    await mockOnPath(
+      bin,
+      name,
+      version,
+      "models",
+      `--barrier ${hold} --barrier-count 3`,
+    );
+  }
+  const { d } = await bootFinding(t, bin);
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  await until("the first check's agents", async () => {
+    try {
+      return (await readdir(hold)).length >= 2;
+    } catch {
+      return false;
+    }
+  });
+
+  // Two streamed asks meet that one batch.
+  const b = streamed(d);
+  const c = streamed(d);
+  await until(
+    "both find lines",
+    () => b.lines.length > 0 && c.lines.length > 0,
+  );
+  await writeFile(join(hold, "go"), "");
+  await Promise.all([b.ended, c.ended]);
+  assert.equal((await first).status, 200);
+  const ids = (s: { lines: HarnessesLine[] }) =>
+    s.lines.flatMap((l) => ("id" in l ? [l.id] : []));
+  // Each stream carries the met batch (2) and the one it starts itself (2).
+  // With one listener set, the second stream would also get the first
+  // stream's batch, and six lines.
+  assert.deepEqual(ids(b).sort(), ["kimi", "kimi", "opencode", "opencode"]);
+  assert.deepEqual(ids(c).sort(), ["kimi", "kimi", "opencode", "opencode"]);
+});

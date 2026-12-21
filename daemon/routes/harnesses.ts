@@ -6,9 +6,11 @@
  *
  * **`POST /harnesses?stream`** (#646) answers NDJSON, as the install does:
  * the find with the ready agents its check will cover marked `checking`, one
- * agent's entry as its own check ends, then the end. Without the flag the
- * reply is today's single JSON, so `kapelle setup` and the piped chat are
- * unchanged. A client that leaves does not stop the checks.
+ * agent's entry as its own check ends, then the end. A stream hears only the
+ * batch it met and the batch it starts, and each line carries the result its
+ * check concluded, never a file that holds an older one. Without the flag
+ * the reply is today's single JSON, so `kapelle setup` and the piped chat
+ * are unchanged. A client that leaves does not stop the checks.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -18,6 +20,7 @@ import type {
   InstallLine,
 } from "../../client/contract.ts";
 import {
+  type AgentCheck,
   checkFields,
   dueForCheck,
   readChecks,
@@ -76,39 +79,63 @@ export function harnessRoutes(stopping: () => boolean) {
     return finding;
   }
 
+  /** Who hears a check batch's results: a streamed ask that met it, with the
+   *  entry each check concluded. */
+  type Hearer = (id: string, entry: AgentCheck | undefined) => void;
+  /** One check batch: its promise, and the streams that met it. */
+  interface Batch {
+    done: Promise<void>;
+    hearers: Set<Hearer>;
+  }
+
   /** The check in flight (M9-4): one at a time, so two asks never start the
    *  same agents twice. */
-  let checking: Promise<void> | undefined;
-  /** Who hears each result of the check in flight: a streamed ask that meets
-   *  it. */
-  const hearers = new Set<(id: string) => void>();
-  const heard = (id: string) => {
-    for (const hear of [...hearers]) hear(id);
-  };
+  let checking: Batch | undefined;
 
   /**
    * Checks the ready agents of find `s` that are due (`dueForCheck`): all of
    * them when `force`. The reply waits for it (decided 2026-10-28): about 5 s,
    * and the chat does not block on it. An ask that meets a check waits for it,
-   * then checks only what is still due.
+   * then checks only what is still due. `hear` gets the results of the batch
+   * this ask met and of the batch it starts itself: an ask that only waits
+   * for the slot behind another batch hears nothing of that one (#646).
    */
-  async function checkNow(s: Setup, force: boolean): Promise<void> {
+  async function checkNow(
+    s: Setup,
+    force: boolean,
+    hear?: Hearer,
+  ): Promise<void> {
     if (stopping()) return;
-    while (checking) await checking.catch(() => {});
+    const met = checking;
+    if (hear && met) met.hearers.add(hear);
+    while (checking) await checking.done.catch(() => {});
+    if (hear && met) met.hearers.delete(hear);
     if (stopping()) return;
     const ids = dueForCheck(s, readChecks(), force);
     if (ids.length === 0) return;
-    checking = runChecks(ids, s.found, undefined, heard).finally(() => {
-      checking = undefined;
-    });
-    await checking;
+    const hearers = new Set<Hearer>();
+    if (hear) hearers.add(hear);
+    const hearing = (id: string, entry: AgentCheck | undefined) => {
+      for (const h of [...hearers]) h(id, entry);
+    };
+    const running = runChecks(ids, s.found, undefined, hearing);
+    const batch: Batch = {
+      hearers,
+      done: running.finally(() => {
+        if (checking === batch) checking = undefined;
+      }),
+    };
+    checking = batch;
+    await batch.done;
   }
 
   /**
    * `POST /harnesses?stream` (#646). The find goes first, so the person sees
    * the agents while they are checked, then each agent's entry as its own
    * check ends, then the end. An ask that meets a check already in flight
-   * hears that one's results too, then the check it starts itself.
+   * hears that one's results too, then the check it starts itself. A result
+   * that checked another version of the wrapper than this find saw is not
+   * sent: the row waits for the check that runs against this find.
    */
   async function postStream(res: ServerResponse) {
     const s = await setupNow(true);
@@ -122,25 +149,28 @@ export function harnessRoutes(stopping: () => boolean) {
       if (!res.destroyed) res.write(`${JSON.stringify(l)}\n`);
     };
     line({ setup: harnessesReply(s, busy) });
-    const hear = (id: string) => {
-      const harness = harnessesReply(s).harnesses.find((h) => h.id === id);
+    // What this stream's batches concluded, for the versions it found.
+    const heard = new Map<string, AgentCheck>();
+    const hear: Hearer = (id, entry) => {
+      if (!entry || entry.version !== s.found[id]?.acpVersion) return;
+      heard.set(id, entry);
+      const harness = harnessesReply(s, undefined, heard).harnesses.find(
+        (h) => h.id === id,
+      );
       if (harness) line({ id, harness });
     };
-    hearers.add(hear);
-    try {
-      await checkNow(s, true);
-    } finally {
-      hearers.delete(hear);
-    }
-    line({ done: true, setup: harnessesReply(s) });
+    await checkNow(s, true, hear);
+    line({ done: true, setup: harnessesReply(s, undefined, heard) });
     res.end();
   }
 
   /** `busy` are the ready agents whose saved check must not be sent: a
-   *  find line marks them `checking` instead. */
+   *  find line marks them `checking` instead. `fresh` is what a stream's
+   *  own batches concluded, which must not be read back from the file. */
   function harnessesReply(
     s: Setup,
     busy?: ReadonlySet<string>,
+    fresh?: ReadonlyMap<string, AgentCheck>,
   ): HarnessesReply {
     const found = new Map(describe(s).map((a) => [a.id, a]));
     const checks = readChecks();
@@ -153,7 +183,9 @@ export function harnessRoutes(stopping: () => boolean) {
         ...found.get(id),
         // A check describes a ready agent only.
         ...(found.get(id)?.state === "ready" &&
-          (busy?.has(id) ? { checking: true } : checkFields(id, checks[id]))),
+          (busy?.has(id)
+            ? { checking: true }
+            : checkFields(id, fresh?.get(id) ?? checks[id]))),
       })),
     };
   }
