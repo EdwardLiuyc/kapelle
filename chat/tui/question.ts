@@ -42,6 +42,73 @@ type Queue = QuestionQueue<{ r: Followed; q: Question }>;
 const whereAsked = (r: Followed, name: string, turn: string) =>
   isChat(r) ? `chat   ${name}${turn}` : `room   ${labelOf(r)}${turn}`;
 
+/** Fit `lines` to `room`; the cut end is one ellipsis line. */
+function fitLines(lines: string[], room: number, ellipsis = "…"): string[] {
+  if (room <= 0) return [];
+  if (lines.length <= room) return lines;
+  return [...lines.slice(0, room - 1), ellipsis];
+}
+
+/** One question box body, fitted to the overlay's 80% height. Choices,
+ *  the diff line and one input ellipsis stay. The normal layout keeps the
+ *  context row, both gaps and the hint; a short terminal falls back to the
+ *  compact layout, which drops those before it clips a choice. */
+function questionBody(
+  q: Question,
+  who: string,
+  options: string[],
+  width: number,
+): string[] {
+  // The overlay caps the frame at 80% of the terminal; three rows are the
+  // top border, the top padding and the bottom border.
+  const maxHeight = Math.floor((process.stdout.rows || 24) * 0.8);
+  const bodyMax = Math.max(0, maxHeight - 3);
+  const actionAll = wrapTextWithAnsi(`${q.kind} · ${q.title}`, width);
+  const inputAll = Object.entries(q.input ?? {})
+    .slice(0, 8)
+    .flatMap(([k, v]) => wrapTextWithAnsi(`${k}: ${v}`, width))
+    .map(dim);
+  const diff = q.diff ? [truncateToWidth(diffLine(q.diff), width, "…")] : [];
+  const inputMin = inputAll.length ? 1 : 0;
+  const hint = `1-${options.length} ↑↓ pick · enter answer · esc later`;
+  // The normal layout has the context row, two gaps and the hint around
+  // the choices and diff. Reserve one action line and the input line first.
+  const normalFixed = 4 + options.length + diff.length;
+  if (bodyMax >= normalFixed + 1 + inputMin) {
+    const content = bodyMax - normalFixed;
+    const actionRoom = Math.max(
+      1,
+      Math.min(actionAll.length, Math.ceil(content / 2), content - inputMin),
+    );
+    const action = fitLines(actionAll, actionRoom);
+    const input = fitLines(inputAll, content - action.length, dim("…"));
+    return [who, ...action, ...input, ...diff, "", ...options, "", dim(hint)];
+  }
+  // Compact layout: choices, diff and one input line are kept before the
+  // action is sized. Spare room grows the action, then the input, then
+  // restores the hint pair, context row or gap before the options.
+  const required = options.length + diff.length + 1 + inputMin;
+  let spare = Math.max(0, bodyMax - required);
+  const extraAction = Math.min(actionAll.length - 1, spare);
+  const action = fitLines(actionAll, 1 + extraAction);
+  spare -= extraAction;
+  const extraInput = Math.min(Math.max(0, inputAll.length - inputMin), spare);
+  const input = fitLines(inputAll, inputMin + extraInput, dim("…"));
+  spare -= extraInput;
+  const hasHint = spare >= 2;
+  if (hasHint) spare -= 2;
+  const hasWho = spare >= 1;
+  if (hasWho) spare -= 1;
+  const hasGap = spare >= 1;
+  const lines: string[] = [];
+  if (hasWho) lines.push(who);
+  lines.push(...action, ...input, ...diff);
+  if (hasGap) lines.push("");
+  lines.push(...options);
+  if (hasHint) lines.push("", dim(hint));
+  return lines.slice(0, bodyMax);
+}
+
 /** The question box, in the pop-up `box`, and its diff in the pane `side`
  *  (M4-6). `say` sets the status line's message; `done` and `prefill` are
  *  read when a question may open. */
@@ -106,46 +173,14 @@ function questionParts({
     list.onCancel = hidePanel;
     const turn = q.turn === undefined ? "" : ` · turn ${q.turn}`;
     const name = nameOf(r.state, q.participantId);
-    const who = [whereAsked(r, name, turn)];
     const { kind } = q;
     const title =
       kind === "other"
         ? `${name} asks`
         : `${name} wants to ${kind.replaceAll("_", " ")}`;
     showPanel(title, {
-      render: (w) => {
-        // Wrapped, not cut: the end of a command or a path is what the
-        // person judges. Both share what the screen holds, so the answer
-        // rows stay in the box (80% of the rows, less 8 for the box's
-        // own). The action takes up to half, and always one line and its
-        // `…`: a harness's title has no cap. The input gets the rest.
-        const room = Math.floor((process.stdout.rows || 24) * 0.8) - 8;
-        const action = wrapTextWithAnsi(`${q.kind} · ${q.title}`, w);
-        const most = Math.max(2, Math.ceil(room / 2));
-        if (action.length > most) {
-          action.splice(most - 1, Infinity, "…");
-        }
-        const input = Object.entries(q.input ?? {})
-          .slice(0, 8)
-          .flatMap(([k, v]) => wrapTextWithAnsi(`${k}: ${v}`, w))
-          .map(dim);
-        // One line for the diff, never cut, and one more row to pick it;
-        // the pane shows the rest (M4-6).
-        const diff = q.diff ? [truncateToWidth(diffLine(q.diff), w, "…")] : [];
-        const fits = room - action.length - 2 * diff.length;
-        if (input.length > 0 && input.length > fits) {
-          input.splice(Math.max(0, fits - 1), Infinity, dim("…"));
-        }
-        return [
-          ...who,
-          ...action,
-          ...input,
-          ...diff,
-          "",
-          ...list.render(w),
-          dim(`1-${rows.length} ↑↓ pick · enter answer · esc later`),
-        ];
-      },
+      render: (w) =>
+        questionBody(q, whereAsked(r, name, turn), list.render(w), w),
       handleInput: (key) => {
         const row = pickRow(decodePrintableKey(key) ?? key, rows.length);
         if (row === undefined) list.handleInput(key);

@@ -583,7 +583,8 @@ test("/chat in a room's view starts a chat and opens it; the menu has new chat, 
   );
   // The menu form starts another chat, and opens it.
   await press("new chat\r", "start");
-  await press(`${DOWN}\r`, "> ");
+  await press("\r", "command…");
+  await press("command\r", "> ");
   await press(`${REMEMBER}\r`, "Enter/Space");
   await press(`${DOWN}\rcarol\r`, "carol");
   // Mode, model and folder (M11-2), then `start`.
@@ -674,7 +675,8 @@ test("/add alone opens its form; a refusal stays in the form, and a fix adds the
   await seen("○ mock-agent");
   await press("/add\r", "add agent");
   // command, then name: each Enter opens a text box, and Enter keeps it.
-  await press(`${DOWN}\r`, "> ");
+  await press("\r", "command…");
+  await press("command\r", "> ");
   await press(`${REMEMBER}\r`, "Enter/Space");
   await press(`${DOWN}\rmock-agent\r`, "mock-agent");
   // Down to the last row, `add`, past the folder (M11-2): the name is taken.
@@ -812,7 +814,7 @@ test("a held add shows the working note, then its refusal, success and NO_DAEMON
   await press("/add\r", "add agent");
   await press("\r", "> ");
   await press("lab-bare\r", "lab-bare");
-  await press(`${DOWN}${DOWN}\r`, "> ");
+  await press(`${DOWN}\r`, "> ");
   await press("ann\r", "ann");
   await press(`${DOWN.repeat(6)}\r`, "adding ann: starting its harness…");
   await until("the held add request", () => held.length === 1);
@@ -921,7 +923,7 @@ test("a double Enter on the new-room form opens one room", {
   await press("\r", "folder");
   await press(`\r\x15${cwd}\r`, cwd);
   // Down to `open`, and Enter twice before the first answer.
-  await press(`${DOWN.repeat(6)}\r\r`, "opened room");
+  await press(`${DOWN.repeat(5)}\r\r`, "opened room");
   // No event says a second request was not sent: give it time to land.
   await new Promise((ok) => setTimeout(ok, 1500));
   const rooms = await listRooms<RoomReply>(d);
@@ -1025,8 +1027,9 @@ test("the ctrl+o loop form posts po's model, and a model refusal keeps its value
   await screen.press("\r", "task");
   await screen.press(`${DOWN}\r`, "> ");
   await screen.press("form refusal\r", "form refusal");
-  // From task: note, harness, command. A command leaves the model as text.
-  await screen.press(`${DOWN.repeat(3)}\r`, "> ");
+  // From task: note, harness. The picker's command entry leaves the model as text.
+  await screen.press(`${DOWN.repeat(2)}\r`, "command…");
+  await screen.press("command\r", "> ");
   await screen.press(`node ${MOCK_AGENT} --scenario models\r`, "model");
   await screen.press(`${DOWN}\r`, "> ");
   await screen.press("mock/bogus\r", "mock/bogus");
@@ -1387,7 +1390,7 @@ test("the new-room form completes a folder with Tab, lists the measured harnesse
   assert.deepEqual(pickList(out()), [
     "–",
     ...Object.keys(AGENTS).sort((a, b) => a.localeCompare(b)),
-    "other…",
+    "command…",
   ]);
   child.stdin.write("\x1b");
   await new Promise((ok) => setTimeout(ok, 300));
@@ -1395,7 +1398,9 @@ test("the new-room form completes a folder with Tab, lists the measured harnesse
   // Only the rows that change are drawn again, so wait for the value. The
   // row cuts a long one, so wait for its start: a checkout with a long path
   // never shows `mock-agent.mjs`.
-  await press(`${DOWN}\r${REMEMBER}\r`, REMEMBER.slice(0, 40));
+  await press("\r", "command…");
+  await press("command\r", "> ");
+  await press(`${REMEMBER}\r`, REMEMBER.slice(0, 40));
   await press(
     `${DOWN.repeat(3)}\r`,
     "is not added to the daemon. Add its repository?",
@@ -1465,10 +1470,10 @@ test("an open form row names itself in the title, and closing it puts the form's
     const now = out();
     return screenRows(now).get(rowOf(now, /┏ /)) ?? "";
   };
-  // name is the fifth row.
+  // name is the fourth row.
   await press("/new\r", "folder");
-  await press(`${DOWN.repeat(4)}\r`, "new room › name");
-  await press("\x1b", "command");
+  await press(`${DOWN.repeat(3)}\r`, "new room › name");
+  await press("\x1b", "Enter/Space to change");
   assert.match(title(), /┏ new room ━/, out());
   await press("\x1b", "enter to send");
   // The config title drops the root while a row is open.
@@ -1584,8 +1589,8 @@ test("the new-room form lists only the measured harnesses the daemon found ready
   await press("\x0f", "new room …");
   await press("\r", "folder");
   // folder, title, harness: the harness row's pick list.
-  await press(`${DOWN}${DOWN}\r`, "other…");
-  assert.deepEqual(pickList(out()), ["–", "lab-ok", "other…"]);
+  await press(`${DOWN}${DOWN}\r`, "command…");
+  assert.deepEqual(pickList(out()), ["–", "lab-ok", "command…"]);
   await press(`\x1b\x1b${LEAVE}`, "left the chat");
   assert.equal(await exited, 0, out());
 });
@@ -1656,16 +1661,16 @@ test("the new-room form's model row lists the harness's saved models, or is a te
   await press("\r", "folder");
   // No harness yet: the model row is a text box, and open refuses it, as
   // `/new --model` alone is refused. Nothing is posted.
-  await press(`${DOWN.repeat(5)}\r`, "> ");
+  await press(`${DOWN.repeat(4)}\r`, "> ");
   await press("x/y\r", "x/y");
   await press(`${DOWN}\r`, "a model needs a harness or a command");
   assert.equal(posted.length, 0);
-  await press(UP.repeat(6), "folder");
-  // harness: –, lab-bare, lab-ok, other…; down twice is lab-ok.
-  await press(`${DOWN}${DOWN}\r`, "other…");
+  await press(UP.repeat(5), "folder");
+  // harness: –, lab-bare, lab-ok, command…; down twice is lab-ok.
+  await press(`${DOWN}${DOWN}\r`, "command…");
   await press(`${DOWN}${DOWN}\r`, "lab-ok");
-  // command, name, model: lab-ok's saved models.
-  await press(`${DOWN}${DOWN}${DOWN}\r`, "other model…");
+  // name, model: lab-ok's saved models.
+  await press(`${DOWN.repeat(2)}\r`, "other model…");
   assert.deepEqual(pickList(out()), ["–", "m-1", "m-2"]);
   await press(`${DOWN}${DOWN}\r`, "m-2");
   // A model picked from the saved list reaches the request, not only the row.
@@ -1676,10 +1681,10 @@ test("the new-room form's model row lists the harness's saved models, or is a te
     role: "developer",
   });
   // Harness again: up from the send row is lab-ok, then lab-bare has no models.
-  await press(`${UP.repeat(4)}\r`, "other…");
+  await press(`${UP.repeat(3)}\r`, "command…");
   await press(`${UP}\r`, "lab-bare");
   // The model row is a text box now: type one.
-  await press(`${DOWN}${DOWN}${DOWN}\r`, "> ");
+  await press(`${DOWN.repeat(2)}\r`, "> ");
   await press("\x15typed/x\r", "typed/x");
   await press(`${DOWN}\r`, "no 2");
   assert.deepEqual(
@@ -1844,10 +1849,10 @@ test("the add-agent form lists the harness's models, or uses a text box when it 
   await seen("○ alice");
   const UP = "\x1b[A";
   await press("/add\r", "add agent");
-  // Harness: –, lab-bare, lab-ok, other…; lab-ok has a saved model list.
-  await press("\r", "other…");
+  // Harness: –, lab-bare, lab-ok, command…; lab-ok has a saved model list.
+  await press("\r", "command…");
   await press(`${DOWN}${DOWN}\r`, "lab-ok");
-  await press(`${DOWN.repeat(5)}\r`, "other model…");
+  await press(`${DOWN.repeat(4)}\r`, "other model…");
   assert.deepEqual(pickList(out()), ["–", "m-1", "m-2"]);
   await press(`${DOWN}${DOWN}\r`, "m-2");
   // Base, then the agent's own folder (M11-2), then `add`.
@@ -1861,9 +1866,9 @@ test("the add-agent form lists the harness's models, or uses a text box when it 
     cwd: ownRepo,
   });
   // Back to the harness row; lab-bare has no models, so its model row is text.
-  await press(`${UP.repeat(8)}\r`, "other…");
+  await press(`${UP.repeat(7)}\r`, "command…");
   await press(`${UP}\r`, "lab-bare");
-  await press(`${DOWN.repeat(5)}\r`, "> ");
+  await press(`${DOWN.repeat(4)}\r`, "> ");
   await press("\x15typed/x\r", "typed/x");
   await press(`${DOWN.repeat(3)}\r`, "no 2");
   assert.deepEqual(posted[1], {
@@ -2177,7 +2182,7 @@ test("chat in a removed folder: bare stops, attach opens and its /new form survi
   child.stdin.write("/new\r");
   await seen("new room");
   // A relative folder in a removed cwd is refused in the form, not a crash.
-  child.stdin.write(`\rsub\r${DOWN.repeat(6)}\r`);
+  child.stdin.write(`\rsub\r${DOWN.repeat(5)}\r`);
   await seen("the current folder was removed");
   // Esc closes the form, so /leave still reaches the composer.
   child.stdin.write("\x1b");
@@ -2215,8 +2220,9 @@ test("the row keys do nothing while a pop-up is open, so a form keeps what was t
   const { child, press, seen, exited, out } = await chatOnPty(t);
   await seen("○ mock-agent");
   await press("/add\r", "add agent");
-  // The command row's text box: type, press both row-key sets, type on.
-  await press(`${DOWN}\r`, "> ");
+  // The command text box: type, press both row-key sets, type on.
+  await press("\r", "command…");
+  await press("command\r", "> ");
   await press("abc", "abc");
   // Nothing changes, so nothing is drawn: wait, then prove the box is there.
   child.stdin.write("\x0e\x10\x1b[1;3B\x1b[1;3A");
@@ -2302,7 +2308,7 @@ test("Esc in the folder-not-added prompt goes back to the new-room form", {
   await press("\r", "Enter/Space");
   // Open on an unadded folder: the daemon asks to add the repo.
   await press(
-    `${DOWN.repeat(6)}\r`,
+    `${DOWN.repeat(5)}\r`,
     "is not added to the daemon. Add its repository?",
   );
   // Esc returns to the form, with the folder still there.
