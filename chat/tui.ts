@@ -118,7 +118,13 @@ import {
   roomSet,
 } from "../client/roomset.ts";
 import { parseChatLine, parseLine } from "../client/submit.ts";
-import { DEFAULT_LOGO, type Logo, saveLogo } from "../client/tui.ts";
+import {
+  DEFAULT_LOGO,
+  DEFAULT_SCROLLBACK,
+  type Logo,
+  type Scrollback,
+  saveLogo,
+} from "../client/tui.ts";
 import {
   address,
   bold,
@@ -409,6 +415,23 @@ export function lostRoomEnd(
  * With `setup: false`, the setup list does not open at start: `kapelle
  * demo` (#463) opens its room first. `/setup` still shows it.
  */
+/** The transcript lines the chat leaves on the terminal when it exits. Only
+ *  `full` renders them; `hint` renders nothing at all, so a long room exits
+ *  at once (#670). A render that throws leaves none: `attach` replays the
+ *  conversation. */
+const exitLines = (
+  scrollback: Scrollback,
+  width: number,
+  render: (width: number) => string[],
+): string[] => {
+  if (scrollback !== "full") return [];
+  try {
+    return render(width);
+  } catch {
+    return [];
+  }
+};
+
 function chatTui(
   d: DaemonAddress,
   list: RoomListEntry[],
@@ -416,6 +439,7 @@ function chatTui(
   selected?: string,
   setup = true,
   logo: Logo = DEFAULT_LOGO,
+  scrollback: Scrollback = DEFAULT_SCROLLBACK,
 ): Promise<number> {
   /** The screen's end, set where the screen's own end lives. */
   let quit = (_why: End) => {};
@@ -1328,12 +1352,14 @@ function chatTui(
   };
 
   return new Promise((finish) => {
-    // The transcript is printed to the normal screen on exit, so the
-    // conversation stays in scrollback. Not by `tui.stop()`'s own reprint:
-    // that pads every line to the full width, and a terminal that wraps at
-    // the last column at once (Windows ConPTY, some multiplexers) then shows
-    // an empty line after each one. It would also copy the status line and
-    // the editor. So only the transcript is printed, with the padding cut.
+    // With `scrollback: "full"` the transcript is printed to the normal
+    // screen on exit, so the conversation stays in scrollback. Not by
+    // `tui.stop()`'s own reprint: that pads every line to the full width, and
+    // a terminal that wraps at the last column at once (Windows ConPTY, some
+    // multiplexers) then shows an empty line after each one. It would also
+    // copy the status line and the editor. So only the transcript is
+    // printed, with the padding cut. The default, `"hint"` (#670), prints
+    // only `last`: the exit line and any error. `attach` replays the rest.
     end = (code: number, ...last: string[]) => {
       if (done) return;
       done = true;
@@ -1348,13 +1374,11 @@ function chatTui(
       process.off("uncaughtException", crash);
       process.stdout.off("resize", placeSide);
       process.off("unhandledRejection", crash);
-      let lines: string[] = [];
-      try {
-        lines = transcript.render(process.stdout.columns || 80, true);
-      } catch {
-        // The transcript is what failed to draw: leave the screen without
-        // it. `attach` replays the conversation.
-      }
+      const lines = exitLines(
+        scrollback,
+        process.stdout.columns || 80,
+        (width) => transcript.render(width, true),
+      );
       tui.stop({ preserveScreen: true });
       for (const line of lines) console.log(unpad(line));
       for (const line of last) console.log(line);
@@ -1884,4 +1908,4 @@ function chatTui(
   });
 }
 
-export { chatTui };
+export { chatTui, exitLines };

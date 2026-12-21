@@ -40,6 +40,7 @@ import {
   scrollback,
   stopProcess,
   tempDir,
+  tuiConfig,
   until,
   withAgent,
 } from "../integration/helpers.ts";
@@ -163,10 +164,17 @@ test("two kapelle at once leave one daemon, and either key ends only the chat", 
   assert.equal(answer.status, 200);
 });
 
-test("chat.ts on a real terminal is the full-screen chat, and leaves the conversation in scrollback", {
+test("chat.ts on a real terminal is the full-screen chat, and with scrollback full it leaves the conversation on the terminal (#670)", {
   skip: noPty,
 }, async (t) => {
-  const { child, seen, exited, out: screen } = await chatOnPty(t);
+  const {
+    child,
+    seen,
+    exited,
+    out: screen,
+  } = await chatOnPty(t, undefined, {
+    XDG_CONFIG_HOME: await tuiConfig(t, '{"scrollback":"full"}'),
+  });
   child.stdin.write("alpha\r");
   await seen("previous: (none)");
   child.stdin.write("/leave\r");
@@ -205,6 +213,32 @@ for (const [how, keys] of [
     await seen("rejoin with");
     assert.equal(await exited, 0, out());
     assert.match(out(), /left room \S+; rejoin with/);
+  });
+}
+
+// The default, `hint`: leaving prints the exit line and nothing else, so a
+// long room does not dump its transcript (#670).
+for (const [what, text] of [
+  ["no", undefined],
+  ["a malformed", '{"scrollback":7}'],
+] as const) {
+  test(`chat.ts on a real terminal leaves only the hint with ${what} scrollback (#670)`, {
+    skip: noPty,
+  }, async (t) => {
+    const { child, seen, exited, out } = await chatOnPty(
+      t,
+      undefined,
+      text ? { XDG_CONFIG_HOME: await tuiConfig(t, text) } : {},
+    );
+    child.stdin.write("alpha\r");
+    await seen("previous: (none)");
+    child.stdin.write("/leave\r");
+    await seen("rejoin with");
+    assert.equal(await exited, 0, out());
+    const left = scrollback(out());
+    assert.match(left, /left room \S+; rejoin with/);
+    assert.doesNotMatch(left, /you → mock-agent/);
+    assert.doesNotMatch(left, /previous: \(none\)/);
   });
 }
 
@@ -436,7 +470,9 @@ test("chat.ts on a real terminal draws an agent's tool calls under its name, and
   skip: noPty,
 }, async (t) => {
   // The default mock turn: text, a tool call, text, a tool call, text.
-  const { child, exited, out } = await chatOnPty(t, `node ${MOCK_AGENT}`);
+  const { child, exited, out } = await chatOnPty(t, `node ${MOCK_AGENT}`, {
+    XDG_CONFIG_HOME: await tuiConfig(t, '{"scrollback":"full"}'),
+  });
   child.stdin.write("go\r");
   // The turn's last text; colour codes can split it in the raw output.
   for (const until = Date.now() + 20_000; ; ) {

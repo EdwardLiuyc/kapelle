@@ -1320,12 +1320,24 @@ export async function ptyScreen(
  *  chunk into two keys, as it does for a terminal that sends them at once. */
 export const LEAVE = "\x03\x03";
 
-export async function chatOnPty(t: TestContext, agent = REMEMBER) {
+/** A config home whose `tui.json` holds `text`, private as its reader wants. */
+export async function tuiConfig(t: TestContext, text: string) {
+  const home = join(await tempDir(t), "config-home");
+  await mkdir(join(home, "kapelle"), { recursive: true, mode: 0o700 });
+  await writeFile(join(home, "kapelle", "tui.json"), text, { mode: 0o600 });
+  return home;
+}
+
+export async function chatOnPty(
+  t: TestContext,
+  agent = REMEMBER,
+  env: Record<string, string> = {},
+) {
   const runtime = await tempDir(t);
   const d = await bootDaemon(t, runtime);
   const cwd = await addRepo(d, await gitRepo(t));
   const cmd = `stty cols 100 rows 30; node chat.ts new --cmd '${agent}' --cwd '${cwd}'`;
-  const screen = await ptyScreen(t, cmd, { XDG_RUNTIME_DIR: runtime });
+  const screen = await ptyScreen(t, cmd, { XDG_RUNTIME_DIR: runtime, ...env });
   return { ...screen, d, cwd };
 }
 
