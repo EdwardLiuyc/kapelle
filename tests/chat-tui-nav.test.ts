@@ -34,6 +34,7 @@ import {
   screenRows,
   scrollback,
   tempDir,
+  tuiConfig,
   until,
   withAgent,
 } from "../integration/helpers.ts";
@@ -831,7 +832,9 @@ test("chat.ts on a terminal under 8 columns shows the sidebar without failing", 
 test("chat.ts on a real terminal drops a removed participant's notices from the timeline", {
   skip: noPty,
 }, async (t) => {
-  const { child, press, seen, exited, out, d } = await chatOnPty(t);
+  const { child, press, seen, exited, out, d } = await chatOnPty(t, undefined, {
+    XDG_CONFIG_HOME: await tuiConfig(t, '{"scrollback":"full"}'),
+  });
   await seen("○ mock-agent");
   const [room] = await listRooms<RoomReply>(d).then((r) => r.body);
   const bob = await api<ParticipantDto>(

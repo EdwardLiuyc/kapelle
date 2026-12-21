@@ -118,7 +118,13 @@ import {
   roomSet,
 } from "../client/roomset.ts";
 import { parseChatLine, parseLine } from "../client/submit.ts";
-import { DEFAULT_LOGO, type Logo, saveLogo } from "../client/tui.ts";
+import {
+  DEFAULT_LOGO,
+  DEFAULT_SCROLLBACK,
+  type Logo,
+  type Scrollback,
+  saveLogo,
+} from "../client/tui.ts";
 import {
   address,
   bold,
@@ -416,6 +422,7 @@ function chatTui(
   selected?: string,
   setup = true,
   logo: Logo = DEFAULT_LOGO,
+  scrollback: Scrollback = DEFAULT_SCROLLBACK,
 ): Promise<number> {
   /** The screen's end, set where the screen's own end lives. */
   let quit = (_why: End) => {};
@@ -1328,12 +1335,14 @@ function chatTui(
   };
 
   return new Promise((finish) => {
-    // The transcript is printed to the normal screen on exit, so the
-    // conversation stays in scrollback. Not by `tui.stop()`'s own reprint:
-    // that pads every line to the full width, and a terminal that wraps at
-    // the last column at once (Windows ConPTY, some multiplexers) then shows
-    // an empty line after each one. It would also copy the status line and
-    // the editor. So only the transcript is printed, with the padding cut.
+    // With `scrollback: "full"` the transcript is printed to the normal
+    // screen on exit, so the conversation stays in scrollback. Not by
+    // `tui.stop()`'s own reprint: that pads every line to the full width, and
+    // a terminal that wraps at the last column at once (Windows ConPTY, some
+    // multiplexers) then shows an empty line after each one. It would also
+    // copy the status line and the editor. So only the transcript is
+    // printed, with the padding cut. The default, `"hint"` (#670), prints
+    // only `last`: the exit line and any error. `attach` replays the rest.
     end = (code: number, ...last: string[]) => {
       if (done) return;
       done = true;
@@ -1349,11 +1358,13 @@ function chatTui(
       process.stdout.off("resize", placeSide);
       process.off("unhandledRejection", crash);
       let lines: string[] = [];
-      try {
-        lines = transcript.render(process.stdout.columns || 80, true);
-      } catch {
-        // The transcript is what failed to draw: leave the screen without
-        // it. `attach` replays the conversation.
+      if (scrollback === "full") {
+        try {
+          lines = transcript.render(process.stdout.columns || 80, true);
+        } catch {
+          // The transcript is what failed to draw: leave the screen without
+          // it. `attach` replays the conversation.
+        }
       }
       tui.stop({ preserveScreen: true });
       for (const line of lines) console.log(unpad(line));

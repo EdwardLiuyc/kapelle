@@ -190,21 +190,29 @@ never stop the chat from connecting. On Windows it is
 `%USERPROFILE%\.config\kapelle\tui.json`.
 
 ```json
-{ "logo": "score" }
+{ "logo": "score", "scrollback": "hint" }
 ```
 
 `logo` is the style drawn at the top of the sidebar: `sunset`, `ocean`,
 `code`, `score` or `k`. `/logo` alone opens a pick list with a preview, and
-`/logo <name>` switches at once; either one saves the file. The chat makes the
+`/logo <name>` switches at once; either one saves the file and keeps a
+`scrollback` already in it as written. The chat makes the
 folder when it is missing (mode `0700`), writes a new file with mode `0600`,
 and renames it into place, so a crash never leaves half a file.
 
+`scrollback` (#670) is what the full-screen chat leaves on the terminal when
+it exits: `hint` prints the exit line and any error only, `full` prints the
+whole transcript first, as it did before #670. `full` costs a long room about
+half a second at 50k entries (`docs/FINDINGS.md`); `hint` skips that render.
+It is read once at start. A piped `kapelle chat` is not affected.
+
 | Case | Result |
 | --- | --- |
-| file absent | `score` |
+| file absent | `score`, `hint` |
 | a known `logo` | that logo |
-| an unknown name, another key only, a wrong type, invalid JSON | `score`; the chat starts as before |
-| not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score` |
+| a known `scrollback` | that scrollback |
+| an unknown name, another key only, a wrong type, invalid JSON | `score`, `hint`; the chat starts as before |
+| not a plain file owned by you with mode `0600`; on Windows, a link | not read; `score`, `hint` |
 | the save fails | the logo stays for this run; the status line says it was not saved |
 
 ## Project file — `<repo>/.kapelle/config.json`

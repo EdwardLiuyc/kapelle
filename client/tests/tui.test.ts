@@ -19,7 +19,14 @@ import { join } from "node:path";
 import test from "node:test";
 import { unixOnly } from "../../integration/helpers.ts";
 import { clientConfigPath } from "../daemon.ts";
-import { DEFAULT_LOGO, readLogo, saveLogo, tuiConfigPath } from "../tui.ts";
+import {
+  DEFAULT_LOGO,
+  DEFAULT_SCROLLBACK,
+  readLogo,
+  readScrollback,
+  saveLogo,
+  tuiConfigPath,
+} from "../tui.ts";
 
 const folder = async (t: test.TestContext) => {
   const dir = await mkdtemp(join(tmpdir(), "kapelle-tui-"));
@@ -69,6 +76,42 @@ test("a broken file or an unknown name gives the default", async (t) => {
   }
 });
 
+test("the saved scrollback reads back, and a wrong one is the hint (#670)", async (t) => {
+  const file = join(await folder(t), "tui.json");
+  assert.equal(DEFAULT_SCROLLBACK, "hint");
+  assert.equal(await readScrollback(file), "hint");
+  await writeFile(file, '{"scrollback":"full"}', { mode: 0o600 });
+  assert.equal(await readScrollback(file), "full");
+  for (const text of [
+    '{"scrollback":"all"}',
+    '{"scrollback":7}',
+    '{"logo":"k"}',
+    "{scrollback",
+    "null",
+    "[]",
+  ]) {
+    await writeFile(file, text, { mode: 0o600 });
+    assert.equal(await readScrollback(file), DEFAULT_SCROLLBACK, text);
+  }
+});
+
+test("a logo save keeps the scrollback already in the file (#670)", async (t) => {
+  const file = join(await folder(t), "tui.json");
+  await writeFile(file, '{"scrollback":"full","logo":"k"}', { mode: 0o600 });
+  await saveLogo("ocean", file);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    logo: "ocean",
+    scrollback: "full",
+  });
+  // A value the chat cannot read is kept as written; `/logo` edits the logo.
+  await writeFile(file, '{"scrollback":7}', { mode: 0o600 });
+  await saveLogo("k", file);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    logo: "k",
+    scrollback: 7,
+  });
+});
+
 test("a file others can read is not read", {
   skip: unixOnly("a file mode"),
 }, async (t) => {
@@ -76,6 +119,7 @@ test("a file others can read is not read", {
   await writeFile(file, '{"logo":"ocean"}', { mode: 0o600 });
   await chmod(file, 0o644);
   assert.equal(await readLogo(file), DEFAULT_LOGO);
+  assert.equal(await readScrollback(file), DEFAULT_SCROLLBACK);
 });
 
 test("a link to a private file is not read", {
@@ -87,4 +131,5 @@ test("a link to a private file is not read", {
   await writeFile(real, '{"logo":"ocean"}', { mode: 0o600 });
   await symlink(real, file);
   assert.equal(await readLogo(file), DEFAULT_LOGO);
+  assert.equal(await readScrollback(file), DEFAULT_SCROLLBACK);
 });

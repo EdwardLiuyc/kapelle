@@ -1,12 +1,13 @@
 /**
  * The chat screen's own choices (#652): `$XDG_CONFIG_HOME/kapelle/tui.json`,
- * beside `client.json`. Today it holds one key, the sidebar's `logo`.
+ * beside `client.json`. It holds the sidebar's `logo` and, since #670, the
+ * `scrollback` the chat leaves on exit.
  *
  * **It is not `client.json`.** That file holds the daemon's address and the
  * access key, and every command reads it, so it stays strict. A screen
  * choice must never stop a connection. So this file is lenient: a missing,
- * unsafe or broken file, or a name the chat does not know, gives the default
- * logo, and the chat starts as before.
+ * unsafe or broken file, or a name the chat does not know, gives the default,
+ * and the chat starts as before.
  *
  * It has the same file check as `client.json` (`shared/folders.ts`): on
  * Linux and macOS a plain file owned by you with mode 0600, on Windows a
@@ -32,13 +33,23 @@ export const DEFAULT_LOGO: Logo = "score";
 export const isLogo = (name: unknown): name is Logo =>
   LOGOS.includes(name as Logo);
 
+/** What leaving the chat leaves on the terminal (#670). */
+export type Scrollback = "hint" | "full";
+/** The hint alone: a long room would dump thousands of lines. */
+export const DEFAULT_SCROLLBACK: Scrollback = "hint";
+const isScrollback = (name: unknown): name is Scrollback =>
+  name === "hint" || name === "full";
+
 /** The screen file: `$XDG_CONFIG_HOME/kapelle/tui.json`. */
 export function tuiConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(dirname(clientConfigPath(env)), "tui.json");
 }
 
-/** The saved logo, or the default. It never throws. */
-export async function readLogo(file?: string): Promise<Logo> {
+/** The screen file's keys, as written; any value. */
+type Screen = { logo?: unknown; scrollback?: unknown };
+
+/** The screen file, or none. It never throws. */
+const readScreen = async (file?: string): Promise<Screen> => {
   try {
     const path = file ?? tuiConfigPath();
     const st = await lstat(path);
@@ -46,22 +57,38 @@ export async function readLogo(file?: string): Promise<Logo> {
       kind: "file",
       unix: { mode: (m) => m === 0o600, refusal: "unsafe" },
     });
-    if (unsafe) return DEFAULT_LOGO;
-    const { logo } = JSON.parse(await readFile(path, "utf8")) ?? {};
-    return isLogo(logo) ? logo : DEFAULT_LOGO;
+    if (unsafe) return {};
+    return (JSON.parse(await readFile(path, "utf8")) ?? {}) as Screen;
   } catch {
-    return DEFAULT_LOGO;
+    return {};
   }
+};
+
+/** The saved logo, or the default. It never throws. */
+export async function readLogo(file?: string): Promise<Logo> {
+  const { logo } = await readScreen(file);
+  return isLogo(logo) ? logo : DEFAULT_LOGO;
 }
 
-/** Saves `logo`, making the folder when it is missing. It throws when the
+/** What leaving the chat prints: the hint alone, or the transcript too
+ *  (#670). It never throws. */
+export async function readScrollback(file?: string): Promise<Scrollback> {
+  const { scrollback } = await readScreen(file);
+  return isScrollback(scrollback) ? scrollback : DEFAULT_SCROLLBACK;
+}
+
+/** Saves `logo`, making the folder when it is missing, and keeps a
+ *  `scrollback` already in the file as it is written. It throws when the
  *  write fails; the screen says so and keeps the logo for this run. */
 export async function saveLogo(logo: Logo, file?: string): Promise<void> {
   const path = file ?? tuiConfigPath();
+  const { scrollback } = await readScreen(path);
+  const next: Screen =
+    scrollback === undefined ? { logo } : { logo, scrollback };
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    await writeFile(tmp, `${JSON.stringify({ logo }, null, 2)}\n`, {
+    await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, {
       flag: "wx",
       mode: 0o600,
     });

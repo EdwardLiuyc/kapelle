@@ -60,6 +60,7 @@ import {
   screenRows,
   scrollback,
   tempDir,
+  tuiConfig,
   until,
   withAgent,
 } from "../integration/helpers.ts";
@@ -611,7 +612,9 @@ const DOWN = "\x1b[B";
 test("ctrl+o in a thread opens that agent's menu over the timeline, and a mode pick reaches its route", {
   skip: noPty,
 }, async (t) => {
-  const { child, press, seen, exited, out, d } = await chatOnPty(t);
+  const { child, press, seen, exited, out, d } = await chatOnPty(t, undefined, {
+    XDG_CONFIG_HOME: await tuiConfig(t, '{"scrollback":"full"}'),
+  });
   await seen("○ mock-agent");
   await press("\x1b[1;3B", "@mock-agent");
   await press("\x0f", "cancel turn");
@@ -1929,7 +1932,9 @@ test("a refused model change draws the room's notice (M9-6)", {
   skip: noPty,
 }, async (t) => {
   const MODELS = `node ${MOCK_AGENT} --scenario models`;
-  const { press, seen, exited, out } = await chatOnPty(t, MODELS);
+  const { press, seen, exited, out } = await chatOnPty(t, MODELS, {
+    XDG_CONFIG_HOME: await tuiConfig(t, '{"scrollback":"full"}'),
+  });
   await seen("auto · mock/fast");
   await press(
     "@mock-agent /model mock/bogus\r",
@@ -2347,11 +2352,12 @@ test("adding a folder's repository while the daemon is away says so, and the scr
   assert.equal(r, "open", plainText(screen.out()));
 });
 
-test("chat.ts on a real terminal switches the sidebar logo by /logo <name> and saves it in tui.json (#652)", {
+test("chat.ts on a real terminal switches the sidebar logo by /logo <name> and saves it in tui.json (#652, #670)", {
   skip: noPty,
 }, async (t) => {
   const runtime = await tempDir(t);
-  const config = join(runtime, "config-home");
+  // A `scrollback` already in the file must survive a `/logo` save.
+  const config = await tuiConfig(t, '{"scrollback":"full"}');
   const d = await boot(t, runtime);
   const cwd = await added(d, await gitRepo(t));
   const screen = await ptyScreen(
@@ -2379,7 +2385,10 @@ test("chat.ts on a real terminal switches the sidebar logo by /logo <name> and s
   await screen.press("/logo\r", "sunset");
   await screen.press("\x1b[A", "→ score");
   await screen.press("\x1b", "enter to send");
-  assert.equal(JSON.parse(await readFile(file, "utf8")).logo, "k");
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    logo: "k",
+    scrollback: "full",
+  });
   // A save that cannot land keeps the new logo for this run and says so.
   await rm(join(config, "kapelle"), { recursive: true, force: true });
   await writeFile(join(config, "kapelle"), "not a folder");

@@ -66,7 +66,7 @@ import {
 import { FOLDER_GONE, folderToSend } from "./client/folder.ts";
 import { fold } from "./client/mention.ts";
 import { printable } from "./client/room.ts";
-import { readLogo } from "./client/tui.ts";
+import { readLogo, readScrollback } from "./client/tui.ts";
 
 const USAGE = `usage:
   node chat.ts                                              every room and chat, on a terminal
@@ -132,7 +132,8 @@ async function chat(
     (x) => x.status !== "dismissed" || x.id === selected,
   );
   // With no room, the screen still opens: ctrl+o or /new opens one (M4-5).
-  return chatTui(d, list, chats.body, selected, setup, await readLogo());
+  const [logo, scrollback] = await Promise.all([readLogo(), readScrollback()]);
+  return chatTui(d, list, chats.body, selected, setup, logo, scrollback);
 }
 
 /** The room `attach` asks for, or the chat its `@name` names (M11-15). */
