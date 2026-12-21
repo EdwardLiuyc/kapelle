@@ -49,6 +49,27 @@ test("the top border keeps its corner and the title's start at any width, and th
   }
 });
 
+test("every popup has one blank interior row under its top border (#660)", () => {
+  const frames: unknown[] = [];
+  const box = makeBox(NO_DAEMON_YET, {
+    rooms: twoRooms(),
+    view: { roomId: "r1" },
+    frames,
+  });
+  const check = () => {
+    const frame = frames.at(-1) as { render(width: number): string[] };
+    const lines = frame.render(40).map(stripTerminalSequences);
+    assert.match(lines[0] ?? "", /^┏/);
+    assert.match(lines[1] ?? "", /^┃ +┃$/);
+    assert.doesNotMatch(lines[2] ?? "", /^┃ *┃$/);
+    return lines;
+  };
+  box.menu();
+  assert.match(check()[2] ?? "", /┃ .*\S.*┃/);
+  box.addForm();
+  assert.match(check()[2] ?? "", /harness/);
+});
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((ok) => {
@@ -275,6 +296,7 @@ function makeBox(
     view = { roomId: "r" },
     open = () => {},
     run = async () => true,
+    frames,
   }: {
     onSay?: (text: string) => void;
     onStatus?: () => void;
@@ -282,13 +304,18 @@ function makeBox(
     view?: { roomId: string; participantId?: string };
     open?: (next: { roomId: string; participantId?: string }) => void;
     run?: (c: RouteCommand) => Promise<boolean>;
+    /** Receives each overlay component when a pop-up first opens. */
+    frames?: unknown[];
   } = {},
 ) {
   return panelParts({
     d,
     fresh: async () => {},
     tui: {
-      showOverlay: () => ({ hide() {} }),
+      showOverlay: (component: unknown) => {
+        frames?.push(component);
+        return { hide() {} };
+      },
       setFocus() {},
       requestRender() {},
     },
@@ -689,7 +716,7 @@ test("every pick list in a form filters: the role list narrows (M7-5)", () => {
   box.addForm();
   const form = box.panel?.body;
   assert.ok(form, "the add form is open");
-  for (let i = 0; i < 3; i++) form.handleInput?.("\x1b[B");
+  for (let i = 0; i < 2; i++) form.handleInput?.("\x1b[B");
   form.handleInput?.("\r");
   assert.match(shownOf(box), /none/);
   assert.match(shownOf(box), /reviewer/);
@@ -708,7 +735,7 @@ test("/chat keeps the folder row as – and hints at a scratch folder while empt
   });
   box.chatForm();
   assert.match(shownOf(box), /folder\s+–/);
-  down(box, 5);
+  down(box, 4);
   pressKey(box, "\r");
   assert.equal(box.panel?.title, "new chat › folder");
   assert.match(shownOf(box), /Leave empty for a scratch folder/);
@@ -726,7 +753,7 @@ test("/add shows the room's folder, hints when cleared, and restores it (#650)",
 
   box.addForm();
   assert.ok(folderRow(box)?.includes(roomCwd));
-  down(box, 7);
+  down(box, 6);
   pressKey(box, "\r");
   assert.equal(box.panel?.title, "add agent › folder");
   assert.ok(shownOf(box).includes(roomCwd));
@@ -746,7 +773,7 @@ test("/add omits cwd when the folder is untouched (#650)", () => {
   const ran: RouteCommand[] = [];
   const box = addBox(resolve("/w/room"), ran);
   box.addForm();
-  down(box, 8);
+  down(box, 7);
   pressKey(box, "\r");
   assert.equal(lastAdd(ran).cwd, undefined);
 });
@@ -755,7 +782,7 @@ test("/add omits cwd when the cleared folder is left with Enter (#650)", () => {
   const ran: RouteCommand[] = [];
   const box = addBox(resolve("/w/room"), ran);
   box.addForm();
-  down(box, 7);
+  down(box, 6);
   pressKey(box, "\r");
   type(box, "\x15\r");
   down(box, 1);
@@ -769,7 +796,7 @@ test("/add omits cwd when the folder is changed back to the room's (#650)", () =
   const ran: RouteCommand[] = [];
   const box = addBox(roomCwd, ran);
   box.addForm();
-  down(box, 7);
+  down(box, 6);
   pressKey(box, "\r");
   type(box, `\x15${otherCwd}\r`);
   pressKey(box, "\r");
@@ -785,7 +812,7 @@ test("/add sends a different folder as cwd (#650)", () => {
   const ran: RouteCommand[] = [];
   const box = addBox(resolve("/w/room"), ran);
   box.addForm();
-  down(box, 7);
+  down(box, 6);
   pressKey(box, "\r");
   type(box, `\x15${otherCwd}\r`);
   assert.ok(folderRow(box)?.includes(otherCwd));
@@ -1022,7 +1049,7 @@ const harnessPicks = (
   return rows;
 };
 
-test("both forms offer only the measured agents found ready, then other… (#367)", async (t) => {
+test("both forms offer only the measured agents found ready, then command… (#367)", async (t) => {
   const fake = await fakeDaemon(t, {
     got: {
       checkedAt: "now",
@@ -1042,12 +1069,12 @@ test("both forms offer only the measured agents found ready, then other… (#367
     harnessPicks(box, () => box.addForm(), 0),
     harnessPicks(box, () => box.newForm(), 2),
   ]) {
-    assert.match(rows, /–[\s\S]*pi[\s\S]*other…/);
+    assert.match(rows, /–[\s\S]*pi[\s\S]*command…/);
     assert.doesNotMatch(rows, /claude|codex|kimi|lab/);
   }
 });
 
-test("both forms still offer other… when no harness is ready (#367)", async (t) => {
+test("both forms still offer command… when no harness is ready (#367)", async (t) => {
   const noneReady: HarnessesReply = {
     checkedAt: "now",
     done: true,
@@ -1064,7 +1091,7 @@ test("both forms still offer other… when no harness is ready (#367)", async (t
     harnessPicks(box, () => box.addForm(), 0),
     harnessPicks(box, () => box.newForm(), 2),
   ]) {
-    assert.match(rows, /–[\s\S]*other…/);
+    assert.match(rows, /–[\s\S]*command…/);
     assert.doesNotMatch(rows, /claude|codex|old/);
   }
 });
@@ -1128,7 +1155,7 @@ test("a new find and an install refresh the model row too (#367)", async (t) => 
     box.addForm();
     box.panel?.body.handleInput?.("\r");
     type(box, `${agent}\r`);
-    for (let i = 0; i < 5; i++) box.panel?.body.handleInput?.("\x1b[B");
+    for (let i = 0; i < 4; i++) box.panel?.body.handleInput?.("\x1b[B");
     box.panel?.body.handleInput?.("\r");
     const rows = shownOf(box);
     box.hidePanel();
@@ -1195,25 +1222,69 @@ test("a form opened before the harness reply shows its pick list when it lands (
 
   box.addForm();
   box.panel?.body.handleInput?.("\r");
-  assert.doesNotMatch(
+  assert.match(
     shownOf(box),
-    /other…/,
-    "a text box while the reply is pending",
+    /e\.g\. pi, claude, opencode/,
+    "a typed-agent text box with examples while the reply is pending",
   );
+  assert.doesNotMatch(shownOf(box), /command…/);
   fake.getRelease.resolve();
   await starting;
 
   // Back from the text box to the form, then open the harness row again.
   box.panel?.body.handleInput?.("\x1b");
   box.panel?.body.handleInput?.("\r");
-  assert.match(shownOf(box), /pi[\s\S]*other…/);
-  // other… turns the row into a text box, and the title still names it (#641).
-  type(box, "other\r");
-  assert.doesNotMatch(shownOf(box), /other…/);
+  assert.match(shownOf(box), /–[\s\S]*pi[\s\S]*command…/);
+  // command… opens one text box, and the title still names the row (#641).
+  type(box, "command\r");
+  assert.doesNotMatch(shownOf(box), /command…/);
+  assert.match(shownOf(box), /e\.g\. pi-acp or node mock-agent\.mjs/);
   assert.equal(box.panel?.title, "add agent › harness");
+  type(box, "x");
+  assert.doesNotMatch(shownOf(box), /e\.g\. pi-acp or node mock-agent\.mjs/);
   pressKey(box, "\x1b");
   assert.equal(box.panel?.title, "add agent");
   box.hidePanel();
+});
+
+test("the four agent forms share one harness picker and no command row (#660)", async (t) => {
+  const fake = await fakeDaemon(t, { got: { ...reply(), done: true } });
+  const box = makeBox(fake.d, { rooms: twoRooms(), view: { roomId: "r1" } });
+  await box.atStart();
+  const check = (open: () => void, downToHarness: number) => {
+    box.hidePanel();
+    open();
+    assert.doesNotMatch(shownOf(box), /^\s*command\b/m);
+    down(box, downToHarness);
+    pressKey(box, "\r");
+    const rows = shownOf(box);
+    assert.match(rows, /→ –/);
+    assert.match(rows, /pi/);
+    assert.match(rows, /command…/);
+    assert.doesNotMatch(rows, /other…/);
+  };
+  check(() => box.addForm(), 0);
+  check(() => box.chatForm(), 0);
+  check(() => box.newForm(), 2);
+  check(() => box.loopForm(), 4);
+  box.hidePanel();
+});
+
+test("an old daemon's bare harness list keeps the typed-agent fallback with hints (#660)", async (t) => {
+  const bare: HarnessesReply = {
+    checkedAt: "now",
+    done: true,
+    harnesses: [{ id: "claude", measured: true }],
+  };
+  const fake = await fakeDaemon(t, { got: bare });
+  const box = makeBox(fake.d, { rooms: twoRooms(), view: { roomId: "r1" } });
+  await box.atStart();
+  box.addForm();
+  pressKey(box, "\r");
+  assert.match(shownOf(box), /e\.g\. pi, claude, opencode/);
+  assert.doesNotMatch(shownOf(box), /command…/);
+  type(box, "claude\r");
+  assert.match(shownOf(box), /harness\s+claude/);
 });
 
 /** Keep a developer's own recipes out of a panel test. Top-level tests in
@@ -1291,8 +1362,9 @@ test("the loop form has the decided rows, refuses a blank task, and matches type
   box.loopForm();
   assert.match(
     shownOf(box),
-    /folder[\s\S]*recipe[\s\S]*task[\s\S]*note[\s\S]*harness[\s\S]*command[\s\S]*model[\s\S]*start/,
+    /folder[\s\S]*recipe[\s\S]*task[\s\S]*note[\s\S]*harness[\s\S]*model[\s\S]*start/,
   );
+  assert.doesNotMatch(shownOf(box), /^\s*command\b/m);
 
   // Up from folder wraps to start. The blank task is refused before `run`.
   pressKey(box, "\x1b[A");
@@ -1317,7 +1389,7 @@ test("the loop form has the decided rows, refuses a blank task, and matches type
   pressKey(box, "\r");
   type(box, "pi\r");
   // Leave command blank; model is a text box until a harness list arrives.
-  down(box, 2);
+  down(box, 1);
   pressKey(box, "\r");
   type(box, "mock/smart\r");
   down(box, 1);
@@ -1331,11 +1403,11 @@ test("the loop form has the decided rows, refuses a blank task, and matches type
   assert.deepEqual(ran, [typed]);
 
   // Clearing a verbatim note stores empty and restores the display marker.
-  for (let i = 0; i < 4; i++) pressKey(box, "\x1b[A");
+  for (let i = 0; i < 3; i++) pressKey(box, "\x1b[A");
   pressKey(box, "\r");
   type(box, "\x15\r");
   assert.match(shownOf(box), /note\s+–/);
-  down(box, 4);
+  down(box, 3);
   pressKey(box, "\r");
   const cleared = ran[1] as Extract<RouteCommand, { verb: "loop" }> | undefined;
   assert.ok(cleared);
@@ -1425,11 +1497,11 @@ test("the loop form's harness and model rows use the ready agents' saved lists (
   // The harness row is the ready-agent picker, not a text box.
   down(box, 2);
   pressKey(box, "\r");
-  assert.match(shownOf(box), /–[\s\S]*pi[\s\S]*other…/);
+  assert.match(shownOf(box), /–[\s\S]*pi[\s\S]*command…/);
   type(box, "pi\r");
 
   // With no command, the model row is pi's saved-model picker.
-  down(box, 2);
+  down(box, 1);
   pressKey(box, "\r");
   assert.match(shownOf(box), /–[\s\S]*m-start[\s\S]*other model…/);
   type(box, "m-start\r");
@@ -1446,6 +1518,141 @@ test("the loop form's harness and model rows use the ready agents' saved lists (
     role: "orchestrator",
     mode: "auto",
   });
+});
+
+test("the four agent forms set only agent or only cmd through the picker (#660)", async (t) => {
+  await isolatedRecipeConfig(t);
+  const cwd = await recipeRepo(t, "exclusive", ["fix"]);
+  const fake = await fakeDaemon(t, {
+    got: { ...reply(), done: true },
+    loops: loopList,
+  });
+  const ran: RouteCommand[] = [];
+  const box = makeBox(fake.d, {
+    rooms: new Map([["r1", followed("r1", "app", [], resolve("/w/room"))]]),
+    view: { roomId: "r1" },
+    run: async (c) => {
+      ran.push(c);
+      return true;
+    },
+  });
+  await box.atStart();
+  const choose = (downToHarness: number, option: "agent" | "cmd") => {
+    down(box, downToHarness);
+    pressKey(box, "\r");
+    if (option === "agent") {
+      type(box, "pi\r");
+    } else {
+      type(box, "command\r");
+      assert.match(shownOf(box), /e\.g\. pi-acp or node mock-agent\.mjs/);
+      type(box, "node mock-agent.mjs\r");
+    }
+  };
+  const last = () => {
+    const c = ran.at(-1);
+    assert.ok(c);
+    return c;
+  };
+  const checkAgent = (
+    agent: { agent?: string; cmd?: string } | undefined,
+    option: "agent" | "cmd",
+  ) => {
+    assert.ok(agent);
+    assert.equal(agent.agent ?? "", option === "agent" ? "pi" : "");
+    assert.equal(
+      agent.cmd ?? "",
+      option === "cmd" ? "node mock-agent.mjs" : "",
+    );
+  };
+
+  for (const option of ["agent", "cmd"] as const) {
+    box.addForm();
+    choose(0, option);
+    down(box, 7);
+    pressKey(box, "\r");
+    const c = last();
+    assert.equal(c.verb, "add");
+    if (c.verb === "add") checkAgent(c.agent, option);
+  }
+
+  for (const option of ["agent", "cmd"] as const) {
+    box.chatForm();
+    choose(0, option);
+    down(box, 5);
+    pressKey(box, "\r");
+    const c = last();
+    assert.equal(c.verb, "chat");
+    if (c.verb === "chat") checkAgent(c.agent, option);
+  }
+
+  for (const option of ["agent", "cmd"] as const) {
+    box.newForm();
+    choose(2, option);
+    down(box, 3);
+    pressKey(box, "\r");
+    const c = last();
+    assert.equal(c.verb, "new");
+    if (c.verb === "new") checkAgent(c.body.agents?.[0], option);
+  }
+
+  for (const option of ["agent", "cmd"] as const) {
+    box.loopForm();
+    pressKey(box, "\r");
+    type(box, `\x15${cwd}\r`);
+    down(box, 1);
+    pressKey(box, "\r");
+    await until("the loop recipe", () => /fix/.test(shownOf(box)));
+    pressKey(box, "\r");
+    down(box, 1);
+    pressKey(box, "\r");
+    type(box, "task\r");
+    choose(2, option);
+    down(box, 2);
+    pressKey(box, "\r");
+    const c = last();
+    assert.equal(c.verb, "loop");
+    if (c.verb === "loop") checkAgent(c.body.agents?.[0], option);
+  }
+});
+
+test("switching between harness and command in one form keeps only the latest choice (#660)", async (t) => {
+  const fake = await fakeDaemon(t, { got: { ...reply(), done: true } });
+  const ran: RouteCommand[] = [];
+  const box = makeBox(fake.d, {
+    rooms: new Map([["r1", followed("r1", "app", [], resolve("/w/room"))]]),
+    view: { roomId: "r1" },
+    run: async (c) => {
+      ran.push(c);
+      return true;
+    },
+  });
+  await box.atStart();
+
+  box.addForm();
+  pressKey(box, "\r");
+  type(box, "pi\r");
+  pressKey(box, "\r");
+  type(box, "command\r");
+  type(box, "node mock-agent.mjs\r");
+  down(box, 7);
+  pressKey(box, "\r");
+  let c = ran.at(-1);
+  assert.ok(c && c.verb === "add");
+  assert.equal(c.agent.agent, "");
+  assert.equal(c.agent.cmd, "node mock-agent.mjs");
+
+  box.addForm();
+  pressKey(box, "\r");
+  type(box, "command\r");
+  type(box, "node mock-agent.mjs\r");
+  pressKey(box, "\r");
+  type(box, "pi\r");
+  down(box, 7);
+  pressKey(box, "\r");
+  c = ran.at(-1);
+  assert.ok(c && c.verb === "add");
+  assert.equal(c.agent.agent, "pi");
+  assert.equal(c.agent.cmd, "");
 });
 
 test("the loop recipe row follows its folder, and a folder with no recipe of its own lists the package's starter (M9-5d, #458, M10-4)", async (t) => {
@@ -1491,7 +1698,7 @@ test("the loop recipe row follows its folder, and a folder with no recipe of its
   down(box, 1);
   pressKey(box, "\r");
   type(box, "a task\r");
-  down(box, 5);
+  down(box, 4);
   pressKey(box, "\r");
 
   assert.equal(ran.length, 1, box.panel?.error);
@@ -1689,13 +1896,17 @@ test("the loop form keeps recipe, task, note and command values that look like f
       recipe,
     ]);
     const ran: RouteCommand[] = [];
-    const fake = await fakeDaemon(t, { loops: loopList });
+    const fake = await fakeDaemon(t, {
+      got: { ...reply(), done: true },
+      loops: loopList,
+    });
     const box = makeBox(fake.d, {
       run: async (c) => {
         ran.push(c);
         return true;
       },
     });
+    await box.atStart();
     box.loopForm();
 
     pressKey(box, "\r");
@@ -1710,18 +1921,22 @@ test("the loop form keeps recipe, task, note and command values that look like f
 
     down(box, 1);
     pressKey(box, "\r");
-    type(box, "\x15–\r");
+    type(box, `\x15${recipe}\r`);
     down(box, 1);
     pressKey(box, "\r");
-    type(box, "\x15–\r");
-    down(box, 2);
+    type(box, `\x15${recipe}\r`);
+    down(box, 1);
     pressKey(box, "\r");
-    type(box, "\x15–\r");
+    // The picker's command entry opens one text box; the literal reaches
+    // --cmd unchanged instead of falling back to an agent id.
+    type(box, "command\r");
+    assert.match(shownOf(box), /e\.g\. pi-acp or node mock-agent\.mjs/);
+    type(box, `\x15${recipe}\r`);
     down(box, 2);
     pressKey(box, "\r");
 
     const typed = parseCommand(
-      `/loop "${recipe}" "–" "–" --cmd "–" --cwd ${cwd}`,
+      `/loop "${recipe}" "${recipe}" "${recipe}" --cmd "${recipe}" --cwd ${cwd}`,
       [],
     );
     assert.ok(typed && "verb" in typed);

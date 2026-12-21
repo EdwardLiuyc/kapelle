@@ -13,10 +13,11 @@
  * command on the right, and the menu has an `open` row for each room and
  * agent, because the sidebar can be hidden.
  *
- * The forms' harness row lists only the measured agents the daemon found
- * ready (#367), and their model rows the saved models. Each harnesses reply
- * replaces both: the one at start, each `/setup` find and each install. A
- * reply older than the last one used is dropped.
+ * The forms' harness row lists `–`, the measured agents the daemon found
+ * ready (#367), and `command…`; with no harness states it falls back to a
+ * typed agent id. Their model rows follow the chosen harness or command.
+ * Each harnesses reply replaces both: the one at start, each `/setup` find
+ * and each install. A reply older than the last one used is dropped.
  *
  * Enter on a form's row shows only that row's text box or pick list, so the
  * title names the row while it is open: `new room › name` (#641). An agent's
@@ -111,14 +112,16 @@ const PICK_LAYOUT: SelectListLayoutOptions = {
  *  them; an unknown one it adds later is typed as `@name /role x`. */
 const ROLES = ["orchestrator", "developer", "tester", "architect", "reviewer"];
 const MODES = ["auto", "ask", "safe"];
-/** The last entry of the base and harness lists: it turns the list into a
- *  text box, for a git ref or a harness the daemon did not list. */
+/** The last entry of the base and model lists: it turns the list into a
+ *  text box, for a git ref or a model the daemon did not list. */
 const OTHER_REF = "other ref…";
-const OTHER_HARNESS = "other…";
 const OTHER_MODEL = "other model…";
+/** The harness picker's command entry: it sets `cmd`, not `agent`. */
+const COMMAND = "command…";
 /** The setup list's title (M9-3). */
 const SETUP = "agents";
-const TYPE_IT = new Set([OTHER_REF, OTHER_HARNESS, OTHER_MODEL]);
+/** The non-harness pick entries that open a text box. */
+const TYPE_IT = new Set([OTHER_REF, OTHER_MODEL]);
 
 /**
  * The pop-up (M4-5): the ctrl+o menu, a pick list, a text box or a form, in
@@ -238,9 +241,9 @@ function panelParts({
   /** How many rows a list in the pop-up may show. */
   const panelRoom = () =>
     Math.max(3, Math.min(12, (process.stdout.rows || 24) - 12));
-  /** The pop-up's box: the title in its top border, then the body, a key
-   *  hint for a list, and the refusal. The border is yellow for a question
-   *  and cyan for the rest. */
+  /** The pop-up's box: the title in its top border, a blank row, then the
+   *  body, a key hint for a list, and the refusal. The border is yellow for
+   *  a question and cyan for the rest. */
   const frame: Component = {
     render(width) {
       if (!panel) return [];
@@ -248,7 +251,7 @@ function panelParts({
       const inner = Math.max(1, width - 4);
       const side = (l: string) =>
         `${edge("┃")} ${truncateToWidth(l, inner, "…", true)} ${edge("┃")}`;
-      const lines = [border(panel.title, panel.right, width, edge)];
+      const lines = [border(panel.title, panel.right, width, edge), side("")];
       if (panel.notice) {
         for (const l of wrapTextWithAnsi(yellow(`! ${panel.notice}`), inner)) {
           lines.push(side(l));
@@ -286,6 +289,9 @@ function panelParts({
    *  when this daemon has no such route or the ask failed: then the harness
    *  row is a text box. */
   let ready: string[] | undefined;
+  /** Whether that reply supplied harness states. An old daemon's bare list
+   *  does not, so the row keeps the typed-agent text box. */
+  let harnessStatesKnown = false;
   /** Each harness's saved model ids (M9-4), from the same reply. */
   const models = new Map<string, string[]>();
   /** Replies can take seconds while the daemon checks agents, so one asked
@@ -312,6 +318,7 @@ function panelParts({
         );
     }
     ready = ids.sort((a, b) => a.localeCompare(b));
+    harnessStatesKnown = r.harnesses.some((h) => h.state !== undefined);
   };
   /** Asks `GET /harnesses` once, when the screen is up, and does not wait.
    *  Its answer fills `ready`, and opens the setup list when the person
@@ -1034,8 +1041,11 @@ function panelParts({
       empty?: string;
       /** Tab completes a folder path. */
       folder?: true;
-      /** A hint under the open folder box while it is empty; folder fields only (#650). */
+      /** A hint under an open text box while it is empty. */
       hint?: string;
+      /** A picker that can also choose a command: `sentinel` opens a text
+       *  box for `target` with `hint`, and any other pick clears it. */
+      command?: { sentinel: string; target: string; hint: string };
       /** What Enter on an empty box leaves in the form (#650). */
       emptyValue?: string;
       /** Every value is literal: `–` and the `other…` names are not sentinels. */
@@ -1053,6 +1063,11 @@ function panelParts({
     const values: Record<string, string> = Object.fromEntries(
       fields.map((f) => [f.id, f.value]),
     );
+    for (const f of fields) {
+      if (f.command && !(f.command.target in values)) {
+        values[f.command.target] = "";
+      }
+    }
     const verbatim = new Set(fields.flatMap((f) => (f.verbatim ? [f.id] : [])));
     const show = (v: string) => v || "–";
     // A long root would push the field off the right of the border.
@@ -1072,6 +1087,32 @@ function panelParts({
       input.onEscape = () => done();
       return input;
     };
+    /** The dim hint line under an empty text box. */
+    const emptyHint = (
+      input: Input,
+      hint: string | undefined,
+      width: number,
+    ) =>
+      hint && !input.getValue().trim()
+        ? wrapTextWithAnsi(dim(hint), width)
+        : [];
+    /** A text box with a hint under it while empty. */
+    const hintedField = (
+      value: string,
+      done: (v?: string) => void,
+      {
+        hint,
+        asIs = false,
+        emptyValue = "",
+      }: { hint?: string; asIs?: boolean; emptyValue?: string },
+    ): Component => {
+      const input = field(value, done, asIs, emptyValue);
+      return {
+        render: (w) => [...input.render(w), ...emptyHint(input, hint, w)],
+        handleInput: (key) => input.handleInput(key),
+        invalidate: () => input.invalidate(),
+      };
+    };
     /** A folder field: Tab completes the path, and the folders that still
      *  match are listed below the box. A hint shows while the box is empty. */
     const folderField = (
@@ -1083,10 +1124,7 @@ function panelParts({
       let options: string[] = [];
       return {
         render(w) {
-          const hint =
-            f.hint && !input.getValue().trim()
-              ? wrapTextWithAnsi(dim(f.hint), w)
-              : [];
+          const hint = emptyHint(input, f.hint, w);
           const lines = input.render(w);
           if (!options.length) return [...lines, ...hint];
           const shown = options.slice(0, 12).map((o) => `${o}/`);
@@ -1120,92 +1158,122 @@ function panelParts({
       };
     };
     const shown = new Map(fields.map((f) => [f.id, f.shown ?? show]));
-    const items: SettingItem[] = fields.map((f) => ({
-      id: f.id,
-      label: f.label,
-      currentValue: (f.shown ?? show)(f.value),
-      ...(f.description && { description: f.description }),
-      // One submenu owns the loading, picking, typing and closing states.
-      // pi-lens-ignore: high-complexity
-      submenu: (_, done) => {
-        const value = values[f.id] ?? "";
-        const pick = typeof f.pick === "function" ? f.pick(values) : f.pick;
-        // askToAdd can put the same form body back under a new Panel, so
-        // identify the owner by the body rather than the Panel object.
-        const owner = panel?.body;
-        if (panel) panel.title = `${crumb} › ${f.label}`;
-        let open = true;
-        const finish = (v?: string) => {
-          open = false;
-          // A pop-up that replaced the form keeps its own title.
-          if (panel && panel.body === owner) panel.title = title;
-          done(v);
-        };
-        let now: Component = {
-          render: () => [dim("loading…"), dim("Esc back")],
-          handleInput: (key) => {
-            if (matchesKey(key, Key.escape)) finish();
-          },
-          invalidate() {},
-        };
-        const loaded = (options: string[] | undefined) => {
-          if (!options) {
-            now = f.folder
-              ? folderField(value, finish, f)
-              : field(value, finish, f.verbatim, f.emptyValue);
-            return;
-          }
-          if (!options.length && f.empty) {
-            const empty = f.empty;
-            now = {
-              render: () => [dim(empty), dim("Enter/Esc back")],
-              handleInput: (key) => {
-                if (matchesKey(key, Key.enter) || matchesKey(key, Key.escape)) {
+    const items: SettingItem[] = fields.map((f) => {
+      const item: SettingItem = {
+        id: f.id,
+        label: f.label,
+        currentValue: (f.shown ?? show)(f.value),
+        ...(f.description && { description: f.description }),
+        // One submenu owns the loading, picking, typing and closing states.
+        // pi-lens-ignore: high-complexity
+        submenu: (_, done) => {
+          const value = values[f.id] ?? "";
+          const alternate = f.command;
+          const pick = typeof f.pick === "function" ? f.pick(values) : f.pick;
+          // askToAdd can put the same form body back under a new Panel, so
+          // identify the owner by the body rather than the Panel object.
+          const owner = panel?.body;
+          if (panel) panel.title = `${crumb} › ${f.label}`;
+          let open = true;
+          const finish = (v?: string) => {
+            open = false;
+            // A pop-up that replaced the form keeps its own title.
+            if (panel && panel.body === owner) panel.title = title;
+            done(v);
+          };
+          let now: Component = {
+            render: () => [dim("loading…"), dim("Esc back")],
+            handleInput: (key) => {
+              if (matchesKey(key, Key.escape)) finish();
+            },
+            invalidate() {},
+          };
+          const choose = (v: string) => {
+            if (alternate && v === alternate.sentinel) {
+              now = hintedField(
+                values[alternate.target] ?? "",
+                (typed) => {
+                  const text = typed ?? "";
+                  values[f.id] = "";
+                  values[alternate.target] = text;
+                  item.currentValue = text ? `command: ${text}` : show("");
                   finish();
-                }
+                },
+                { hint: alternate.hint, asIs: true },
+              );
+              tui.requestRender();
+              return;
+            }
+            if (f.verbatim || !TYPE_IT.has(v)) return finish(v);
+            now = field("", finish);
+            tui.requestRender();
+          };
+          const loaded = (options: string[] | undefined) => {
+            if (!options) {
+              now = f.folder
+                ? folderField(value, finish, f)
+                : hintedField(value, finish, {
+                    hint: f.hint,
+                    asIs: f.verbatim,
+                    emptyValue: f.emptyValue,
+                  });
+              return;
+            }
+            if (!options.length && f.empty) {
+              const empty = f.empty;
+              now = {
+                render: () => [dim(empty), dim("Enter/Esc back")],
+                handleInput: (key) => {
+                  if (
+                    matchesKey(key, Key.enter) ||
+                    matchesKey(key, Key.escape)
+                  ) {
+                    finish();
+                  }
+                },
+                invalidate() {},
+              };
+              return;
+            }
+            // The last pick can turn the list into a text box: a git ref,
+            // a model, or this row's command.
+            now = picker(
+              words(options),
+              alternate && values[alternate.target]
+                ? alternate.sentinel
+                : value,
+              choose,
+              () => finish(),
+            );
+          };
+          if (pick instanceof Promise) {
+            void pick.then(
+              (options) => {
+                if (!open || !owner || panel?.body !== owner) return;
+                loaded(options);
+                tui.requestRender();
               },
-              invalidate() {},
-            };
-            return;
+              (err) => {
+                if (!open || !owner || panel?.body !== owner) return;
+                if (panel) {
+                  panel.error = `cannot load ${f.label}: ${printable((err as Error).message)}`;
+                }
+                finish();
+                tui.requestRender();
+              },
+            );
+          } else {
+            loaded(pick);
           }
-          // The last pick can turn the list into a text box: a git ref.
-          now = picker(
-            words(options),
-            value,
-            (v) => {
-              if (f.verbatim || !TYPE_IT.has(v)) return finish(v);
-              now = field("", finish);
-              tui.requestRender();
-            },
-            () => finish(),
-          );
-        };
-        if (pick instanceof Promise) {
-          void pick.then(
-            (options) => {
-              if (!open || !owner || panel?.body !== owner) return;
-              loaded(options);
-              tui.requestRender();
-            },
-            (err) => {
-              if (!open || !owner || panel?.body !== owner) return;
-              if (panel) {
-                panel.error = `cannot load ${f.label}: ${printable((err as Error).message)}`;
-              }
-              finish();
-              tui.requestRender();
-            },
-          );
-        } else {
-          loaded(pick);
-        }
-        return {
-          render: (w) => now.render(w),
-          handleInput: (k) => now.handleInput?.(k),
-          invalidate: () => now.invalidate(),
-        };
-      },
-    }));
+          return {
+            render: (w) => now.render(w),
+            handleInput: (k) => now.handleInput?.(k),
+            invalidate: () => now.invalidate(),
+          };
+        },
+      };
+      return item;
+    });
     items.push({
       id: "",
       label: go,
@@ -1221,6 +1289,8 @@ function panelParts({
         if (id) {
           const next = verbatim.has(id) || v !== "–" ? v : "";
           values[id] = next;
+          const alternate = fields.find((f) => f.id === id)?.command;
+          if (alternate) values[alternate.target] = "";
           const item = items.find((i) => i.id === id);
           if (item) item.currentValue = (shown.get(id) ?? show)(next);
         } else {
@@ -1237,17 +1307,27 @@ function panelParts({
     showPanel(title, list);
   };
 
-  /** The harness row: a pick list of the ready harnesses (#367), then
-   *  `other…` to type a name. A text box while `ready` is unset: the daemon
-   *  has no `GET /harnesses`, or it has not answered. `–` is no harness for
-   *  an empty room or a command; a loop's empty harness is its default, claude. */
+  /** The harness row: `–`, the ready harnesses (#367), then `command…` to
+   *  type a command. A typed-agent text box while harness states are
+   *  unavailable: the daemon has no `GET /harnesses`, it has not answered
+   *  or failed, or an old daemon sent no states. `–` is no harness for an
+   *  empty room or a command; a loop's empty harness is its default, claude. */
   const harnessField = () => ({
     id: "agent",
     label: "harness",
     value: "",
+    hint: "e.g. pi, claude, opencode",
+    command: {
+      sentinel: COMMAND,
+      target: "cmd",
+      hint: "e.g. pi-acp or node mock-agent.mjs",
+    },
     // Read when the row opens, not when the form opens: a find or install
     // can land while the form is already on screen (#367).
-    pick: () => ready && ["–", ...ready, OTHER_HARNESS],
+    pick: () =>
+      ready !== undefined && harnessStatesKnown
+        ? ["–", ...ready, COMMAND]
+        : undefined,
   });
 
   /** The model row (M9-5): the chosen harness's saved models, then
@@ -1326,7 +1406,6 @@ function panelParts({
       "add agent",
       [
         harnessField(),
-        { id: "cmd", label: "command", value: "" },
         { id: "name", label: "name", value: "" },
         {
           id: "role",
@@ -1390,7 +1469,6 @@ function panelParts({
       "new chat",
       [
         harnessField(),
-        { id: "cmd", label: "command", value: "" },
         { id: "name", label: "name", value: "" },
         { id: "mode", label: "mode", value: "auto", pick: MODES },
         modelField(),
@@ -1427,7 +1505,6 @@ function panelParts({
         },
         { id: "title", label: "title", value: "" },
         harnessField(),
-        { id: "cmd", label: "command", value: "" },
         { id: "name", label: "name", value: "" },
         modelField(),
       ],
@@ -1506,7 +1583,6 @@ function panelParts({
         { id: "task", label: "task", value: "", verbatim: true },
         { id: "note", label: "note", value: "", verbatim: true },
         harnessField(),
-        { id: "cmd", label: "command", value: "", verbatim: true },
         modelField(),
       ],
       "start",
