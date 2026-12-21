@@ -46,6 +46,10 @@
  * with it. The model also keeps the ordered message items, so the M7-7 rail
  * reads their tops without walking the timeline. On exit `render(..., true)`
  * walks every item once for scrollback.
+ *
+ * **With no room or chat, the view is the welcome screen** (#664): one item
+ * that draws `chat/tui/welcome.ts` at each render, so a new size or `/logo`
+ * shows at once. A `warn` line still goes under it.
  */
 
 import {
@@ -70,6 +74,7 @@ import {
   thread,
 } from "../../client/room.ts";
 import { agentsOf, cwdOf, type Followed } from "../../client/roomset.ts";
+import { DEFAULT_LOGO, type Logo } from "../../client/tui.ts";
 import {
   bg,
   bgRgb,
@@ -98,6 +103,7 @@ import {
   spin,
   type View,
 } from "../view.ts";
+import { welcomeLines } from "./welcome.ts";
 
 const MARKDOWN_THEME: MarkdownTheme = {
   heading: (s) => bold(cyan(s)),
@@ -749,6 +755,7 @@ function transcriptParts({
   setStatus,
   viewportRows,
   me = () => undefined,
+  logo = () => DEFAULT_LOGO,
 }: {
   tui: TuiAltScreen;
   rooms: ReadonlyMap<string, Followed>;
@@ -758,6 +765,8 @@ function transcriptParts({
   viewportRows: () => number;
   /** Whose key this screen uses (M11-9): `senderOf`'s `me`. */
   me?: () => string | undefined;
+  /** The `/logo` style the welcome screen draws (#664). */
+  logo?: () => Logo;
 }) {
   let scroll: ScrollView;
   const transcript = new Transcript(viewportRows, () => tui.requestRender());
@@ -1179,11 +1188,13 @@ function transcriptParts({
       if (r.lost) addExtra(endedLineOf(r.lost, r));
       const entries = id ? thread(r.state, id) : r.state.timeline;
       for (const e of entries) addEntry(r.state, e, false);
-    } else {
-      addExtra(
-        "no rooms or chats. ctrl+o → new room or new chat, or type /new or /chat <harness>.",
-      );
-      addExtra("ctrl+c twice leaves.");
+    } else if (!view().roomId) {
+      const lines = (width: number) =>
+        welcomeLines(width, viewportRows(), logo());
+      model.addExtra({
+        make: () => ({ parts: [{ render: lines, invalidate() {} }] }),
+        estimate: (width) => lines(width).length,
+      });
     }
     setStatus();
   };

@@ -40,6 +40,7 @@ import {
   scrollback,
   stopProcess,
   tempDir,
+  until,
   withAgent,
 } from "../integration/helpers.ts";
 
@@ -539,15 +540,193 @@ test("with no room open, the screen exits when the daemon is gone, and says how 
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
-  assert.match(plainText(screen.out()), /no rooms or chats/);
+  assert.match(plainText(screen.out()), /many agents, one room/);
   process.kill(d.pid, "SIGKILL");
   // The room list is read every 5 s; one that fails 30 s after the first
   // failure ends it (M6-7d). `seen` gives up after 20 s, so wait for the exit.
   assert.equal(await screen.exited, 1, screen.out());
   assert.match(plainText(screen.out()), /the daemon stopped/);
   assert.match(plainText(screen.out()), /kapelle daemon start/);
+});
+
+test("with no room or chat the screen is the welcome screen with no sidebar, and a room started elsewhere opens with the sidebar (#664)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const screen = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime },
+    "for all commands.",
+  );
+  const rows = [...screenRows(screen.out()).values()];
+  const shown = JSON.stringify(rows);
+  // The default `score` logo, centred: no sidebar or `»` strip beside it.
+  const logo = rows.filter((r) => r.includes("♫"));
+  assert.ok(logo.length > 0, shown);
+  assert.ok(
+    logo.every((r) => /^ {30,}\S/.test(r)),
+    shown,
+  );
+  assert.ok(!rows.some((r) => r.startsWith("»")), shown);
+  for (const re of [
+    /many agents, one room/,
+    /1\. \/setup: pick and install an agent\./,
+    /3\. kapelle demo: try a room, with no login and no cost\./,
+    /ctrl\+c twice leaves\./,
+  ])
+    assert.ok(
+      rows.some((r) => re.test(r)),
+      `${re}: ${shown}`,
+    );
+
+  // ctrl+t does nothing while the welcome screen is up, so the sidebar
+  // shows when a room starts, as the person last left it (#664).
+  screen.child.stdin.write("\x14");
+  // A typed letter redraws the composer, so ctrl+t was processed first.
+  await screen.press("q", "q");
+  const open = await api<RoomReply>(d, "POST", "/rooms", {
+    cwd,
+    agents: [{ cmd: REMEMBER, name: "ann" }],
+  });
+  assert.equal(open.status, 201, open.body.error?.message);
+  await screen.seen(`room ${open.body.id}`);
+  await screen.seen("○ ann");
+  const after = [...screenRows(screen.out()).values()];
+  assert.ok(
+    !after.some((r) => /for all commands/.test(r)),
+    JSON.stringify(after),
+  );
+  screen.child.stdin.write(LEAVE);
+  assert.equal(await screen.exited, 0, plainText(screen.out()));
+});
+
+test("a narrow welcome screen shows no strip, and a room started elsewhere brings it back (#664)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const screen = await ptyScreen(
+    t,
+    "stty cols 60 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime },
+    "for all commands.",
+  );
+  // Below 76 columns the sidebar starts hidden. With no room, the strip
+  // that stands in for it is hidden too.
+  const before = [...screenRows(screen.out()).values()];
+  assert.ok(
+    before.some((r) => /many agents, one room/.test(r)),
+    JSON.stringify(before),
+  );
+  assert.ok(!before.some((r) => r.startsWith("»")), JSON.stringify(before));
+  // A room started elsewhere opens it, and the strip comes back because
+  // the person's sidebar choice was the hidden one.
+  const open = await api<RoomReply>(d, "POST", "/rooms", {
+    cwd,
+    agents: [{ cmd: REMEMBER, name: "ann" }],
+  });
+  assert.equal(open.status, 201, open.body.error?.message);
+  await screen.seen(`room ${open.body.id}`);
+  await until("the strip replaces the welcome screen", () => {
+    const now = [...screenRows(screen.out()).values()];
+    return (
+      now.some((r) => r.startsWith("»")) &&
+      !now.some((r) => /for all commands/.test(r))
+    );
+  });
+  const after = [...screenRows(screen.out()).values()];
+  assert.ok(!after.some((r) => r.includes("«")), JSON.stringify(after));
+  screen.child.stdin.write(LEAVE);
+  assert.equal(await screen.exited, 0, plainText(screen.out()));
+});
+
+test("the side view leaves room for the sidebar once a room ends the welcome screen (#664)", {
+  skip: noPty,
+}, async (t) => {
+  // The welcome screen has no sidebar, so the side view's width is set for
+  // the whole window. The first room must set it again: at 100 columns a
+  // shell beside the 32-column sidebar gets 66, as in the /term test above.
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const { child, press, seen, exited, out } = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime, SHELL: "/bin/sh" },
+    "for all commands.",
+  );
+  const open = await api<RoomReply>(d, "POST", "/rooms", {
+    cwd,
+    agents: [{ cmd: REMEMBER, name: "ann" }],
+  });
+  assert.equal(open.status, 201, open.body.error?.message);
+  await seen(`room ${open.body.id}`);
+  await press("/term\r", "ctrl+] keys back");
+  // The shell resizes to the drawn width after a frame: read it until two
+  // reads agree, so a late resize to the full width is caught.
+  let cols = 0;
+  for (let same = 0; same < 2; ) {
+    const from = out().length;
+    child.stdin.write('echo "size=$(stty size)"\r');
+    let m: RegExpMatchArray | null = null;
+    for (const until = Date.now() + 20_000; !m; ) {
+      m = plainText(out().slice(from)).match(/size=\d+ (\d+)/);
+      assert.ok(m || Date.now() < until, `no size: ${out()}`);
+      if (!m) await new Promise((ok) => setTimeout(ok, 50));
+    }
+    const now = Number(m[1]);
+    same = now === cols ? same + 1 : 0;
+    cols = now;
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+  assert.equal(cols, 66, "the shell is beside the sidebar");
+  // A clean exit gives the composer the keys back.
+  await press("exit\r", "ctrl+x view");
+  child.stdin.write("/leave\r");
+  await seen("rejoin with");
+  assert.equal(await exited, 0, plainText(out()));
+});
+
+test("a chat started elsewhere ends the welcome screen and shows the sidebar (#664)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const screen = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime },
+    "for all commands.",
+  );
+  const chat = await api(d, "POST", "/chats", { cmd: REMEMBER, name: "bob" });
+  assert.equal(chat.status, 201, JSON.stringify(chat.body));
+  await until("the chat opens from the welcome screen", async () => {
+    const rows = [...screenRows(screen.out()).values()].join("\n");
+    return /○ bob/.test(rows) && !/for all commands/.test(rows);
+  });
+  const rows = [...screenRows(screen.out()).values()];
+  assert.ok(!rows.some((r) => r.startsWith("»")), JSON.stringify(rows));
+
+  // Removing the last chat brings the welcome screen back, with no sidebar.
+  const removed = await api(d, "DELETE", `/chats/${chat.body.id}`);
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  await until(
+    "the welcome screen returns after the chat is removed",
+    async () => {
+      const now = [...screenRows(screen.out()).values()].join("\n");
+      return /for all commands/.test(now) && !/○ bob/.test(now);
+    },
+  );
+  const back = [...screenRows(screen.out()).values()];
+  assert.ok(!back.some((r) => r.startsWith("»")), JSON.stringify(back));
+  screen.child.stdin.write(LEAVE);
+  assert.equal(await screen.exited, 0, plainText(screen.out()));
 });
 
 // --- a room across a restart (M6-7a, #151) ----------------------------------

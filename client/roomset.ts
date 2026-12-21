@@ -568,12 +568,12 @@ export function roomSet(
     };
     const read = isChat(r)
       ? call<ChatDto>(d, `/chats/${id}`).then((res) => {
-          if (!res.ok) return;
+          if (!res.ok || rooms.get(id) !== r) return;
           r.chat = res.body;
           took(applyStatus(r.state, chatStatus(res.body)));
         })
       : call<RoomDto>(d, `/rooms/${id}`).then((res) => {
-          if (!res.ok) return;
+          if (!res.ok || rooms.get(id) !== r) return;
           r.dto = res.body;
           took(applyStatus(r.state, res.body));
         });

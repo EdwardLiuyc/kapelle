@@ -29,9 +29,10 @@
  * and `tui.json` keeps it (`client/tui.ts`). Its rows and both empty rows
  * join the two-row sum above, and it gives way first: when the sum with
  * the logo would reach 2/3 of the height, the logo hides, and the agents
- * keep their two rows while they still fit. A hidden sidebar hides it too,
- * and no other place shows it. The row above was the person's choice on
- * 2026-12-19, after the first review.
+ * keep their two rows while they still fit. A hidden sidebar hides it too.
+ * The row above was the person's choice on 2026-12-19, after the first
+ * review. With no room and no chat there is no sidebar: the welcome screen
+ * shows the logo instead (`chat/tui/welcome.ts`, #664).
  */
 
 import { basename } from "node:path";

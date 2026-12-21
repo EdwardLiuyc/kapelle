@@ -149,7 +149,7 @@ test("the ctrl+o menu previews /delete and Enter confirms it", {
   await press(`${DOWN.repeat(7)}\r`, "delete · 1 branch");
   await seen("dev.txt");
   await press("\r", "deleted room-");
-  await seen("ctrl+o → new room");
+  await seen("for all commands.");
   assert.equal((await api(d, "GET", `/rooms/${room.id}`)).status, 410);
   child.stdin.write(LEAVE);
   assert.equal(await exited, 0, out());
@@ -215,7 +215,7 @@ test("a dismissed room deleted elsewhere drops when /delete finds room_not_found
 
   await screen.press("/delete\r", "the room was deleted");
   const rows = [...screenRows(screen.out()).values()].join("\n");
-  assert.match(rows, /no rooms/);
+  assert.match(rows, /for all commands/);
   assert.doesNotMatch(rows, /\/delete/);
   screen.child.stdin.write(LEAVE);
   assert.equal(await screen.exited, 0, screen.out());
@@ -247,7 +247,7 @@ test("a room deleted after the delete preview drops when the confirm finds room_
 
   await screen.press("\r", "the room was deleted");
   const rows = [...screenRows(screen.out()).values()].join("\n");
-  assert.match(rows, /no rooms/);
+  assert.match(rows, /for all commands/);
   screen.child.stdin.write(LEAVE);
   assert.equal(await screen.exited, 0, screen.out());
 });
@@ -313,7 +313,7 @@ test("a delete on one screen does not leave the room lost on another (#511)", {
     /doomed was (?:deleted|dismissed)/.test(plainText(second.out())),
   );
   const rows = [...screenRows(second.out()).values()].join("\n");
-  assert.match(rows, /no rooms/);
+  assert.match(rows, /for all commands/);
   assert.doesNotMatch(rows, / lost/);
 
   first.child.stdin.write(LEAVE);
@@ -455,7 +455,7 @@ test("kapelle chat with no rooms opens the screen, and says how to open one", {
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   screen.child.stdin.write(LEAVE);
   await screen.seen("left the chat");
@@ -471,7 +471,7 @@ test("kapelle chat with no rooms refuses /add on the status line, and leave in t
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await screen.press("/add\r", "no room: open one first");
   // The menu's last row is leave; up from the first one wraps to it. The
@@ -915,7 +915,7 @@ test("a double Enter on the new-room form opens one room", {
     t,
     "stty cols 120 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await press("\x0f", "new room …");
   await press("\r", "folder");
@@ -940,7 +940,7 @@ test("kapelle chat with no rooms opens one with /new, and shows its timeline", {
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await screen.press(
     `/new --cmd "${REMEMBER}" --title fix --cwd ${cwd}\r`,
@@ -964,7 +964,7 @@ test("/loop on the full screen opens <recipe>-<task>, and kapelle loop on a term
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await screen.press(
     `/loop fix 9 --cmd "${REMEMBER}" --cwd ${cwd}\r`,
@@ -1015,7 +1015,7 @@ test("the ctrl+o loop form posts po's model, and a model refusal keeps its value
       XDG_RUNTIME_DIR: runtime,
       XDG_CONFIG_HOME: join(runtime, "config-home"),
     },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await screen.press("\x0f", "loop …");
   await screen.press("loop\r", "folder");
@@ -1374,7 +1374,7 @@ test("the new-room form completes a folder with Tab, lists the measured harnesse
     t,
     "stty cols 120 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await press("\x0f", "new room …");
   await press("\r", "folder");
@@ -1424,7 +1424,7 @@ test("/config asks to add the start folder, then edits, resets and saves only th
     t,
     `stty cols 120 rows 40; cd ${repo} && node ${join(REPO, "cli.ts")} chat`,
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   // D2: no room is open and the folder is not added, so the chat asks first.
   await press("/config\r", "is not added to the daemon. Add its repository?");
@@ -1458,7 +1458,7 @@ test("an open form row names itself in the title, and closing it puts the form's
     t,
     `stty cols 120 rows 40; cd ${repo} && node ${join(REPO, "cli.ts")} chat`,
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   /** The pop-up's top border as it is drawn now, from one snapshot. */
   const title = () => {
@@ -1496,7 +1496,7 @@ test("/config opens an invalid file with its error above the rows, then replaces
     t,
     `stty cols 120 rows 40; cd ${repo} && node ${join(REPO, "cli.ts")} chat`,
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
 
   await press("/config\r", '"ttlMs"');
@@ -1510,7 +1510,7 @@ test("/config opens an invalid file with its error above the rows, then replaces
   assert.equal(await readFile(path, "utf8"), '{"ttlMs": "soon"}');
 
   // A still-invalid save keeps the form and the file.
-  await press("\x1b", "ctrl+o → new room");
+  await press("\x1b", "for all commands.");
   await press("/config\r", '"ttlMs"');
   await press(`${DOWN.repeat(3)}\r0\r`, "0 (unsaved)");
   await press(DOWN.repeat(4), "any key you do not enter is removed");
@@ -1518,7 +1518,7 @@ test("/config opens an invalid file with its error above the rows, then replaces
   assert.equal(await readFile(path, "utf8"), '{"ttlMs": "soon"}');
 
   // Reopen and save a valid replacement.
-  await press("\x1b", "ctrl+o → new room");
+  await press("\x1b", "for all commands.");
   await press("/config\r", '"ttlMs"');
   await press(`${DOWN.repeat(3)}\r2\r`, "2 (unsaved)");
   await press(DOWN.repeat(4), "any key you do not enter is removed");
@@ -1579,7 +1579,7 @@ test("the new-room form lists only the measured harnesses the daemon found ready
     t,
     "stty cols 120 rows 40; node chat.ts",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await press("\x0f", "new room …");
   await press("\r", "folder");
@@ -1649,7 +1649,7 @@ test("the new-room form's model row lists the harness's saved models, or is a te
     t,
     "stty cols 120 rows 40; node chat.ts",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   const UP = "\x1b[A";
   await press("\x0f", "new room …");
@@ -2252,7 +2252,7 @@ test("the menu's help row shows the commands", {
     t,
     "stty cols 120 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   // With no room, the menu is: new room …, new chat …, loop …, help, leave.
   await press("\x0f", "new room …");
@@ -2273,7 +2273,7 @@ test("Esc in a form opened from the menu goes back to the menu", {
     t,
     "stty cols 120 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await press("\x0f", "new room …");
   await press("\r", "folder");
@@ -2294,7 +2294,7 @@ test("Esc in the folder-not-added prompt goes back to the new-room form", {
     t,
     "stty cols 120 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   await press("\x0f", "new room …");
   await press("\r", "folder");
@@ -2329,7 +2329,7 @@ test("adding a folder's repository while the daemon is away says so, and the scr
     t,
     "stty cols 130 rows 30; node chat.ts",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
   // The add fails before any harness starts, so the command is never run.
   await screen.press(

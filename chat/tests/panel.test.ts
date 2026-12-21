@@ -301,7 +301,7 @@ function makeBox(
     },
     rooms,
     view: () => view,
-    shown: () => true,
+    gutter: () => 32,
     say: onSay ?? (() => {}),
     setStatus: onStatus ?? (() => {}),
     offer() {},

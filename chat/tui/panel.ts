@@ -96,7 +96,6 @@ import { bold, cyan, dim, inverse, NO_DAEMON, yellow } from "../common.ts";
 import { rows, same, type View } from "../view.ts";
 import { logoLines } from "./logo.ts";
 import type { Queue } from "./question.ts";
-import { SIDEBAR_WIDTH } from "./sidebar.ts";
 import { EDITOR_THEME } from "./theme.ts";
 
 /** Let a pick list size its label column to its widest row, so a command
@@ -181,7 +180,7 @@ function panelParts({
   queue,
   rooms,
   view,
-  shown,
+  gutter,
   say,
   setStatus,
   offer,
@@ -203,7 +202,8 @@ function panelParts({
   queue: Queue;
   rooms: ReadonlyMap<string, Followed>;
   view: () => View;
-  shown: () => boolean;
+  /** The columns left of the timeline: the sidebar, its strip or none. */
+  gutter: () => number;
   say: (text: string) => void;
   setStatus: () => void;
   offer: () => void;
@@ -351,11 +351,11 @@ function panelParts({
       // ponytail: placed once; a resize or ctrl+t while it is open
       // leaves it where it was, until it closes.
       const cols = process.stdout.columns || 80;
-      const gutter = shown() ? SIDEBAR_WIDTH : 2;
+      const cut = gutter();
       overlay = tui.showOverlay(frame, {
         anchor: "center",
-        offsetX: Math.floor(gutter / 2),
-        width: Math.max(10, Math.min(80, cols - gutter - 4)),
+        offsetX: Math.floor(cut / 2),
+        width: Math.max(10, Math.min(80, cols - cut - 4)),
         maxHeight: "80%",
       });
     }

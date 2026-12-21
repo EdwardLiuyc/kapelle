@@ -79,6 +79,7 @@ test("no HStack in the chat screen holds another, and each of its parts has a se
     editor,
     whereBar: new Text(""),
     sidebarShown: () => true,
+    stripShown: () => false,
     timelineShown: () => true,
     railShown: () => true,
     paneShown: () => true,

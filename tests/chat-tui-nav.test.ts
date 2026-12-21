@@ -740,7 +740,7 @@ test("chat.ts on a real terminal takes /dismiss after a thread's @name", {
   await seen("○ mock-agent");
   await press("\x1b[1;3B", "@mock-agent");
   // The last room gone, the screen stays, empty, until ^C (M4-5).
-  await press("/dismiss\r", "ctrl+o → new room");
+  await press("/dismiss\r", "for all commands.");
   await press(LEAVE, "left the chat");
   assert.equal(await exited, 0, out());
   assert.doesNotMatch(plainText(out()), /you → mock-agent/);
