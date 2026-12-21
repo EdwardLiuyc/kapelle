@@ -799,18 +799,22 @@ of every `ready` one (M9-4), and replies as `GET /harnesses` does. It keeps `don
 With the query flag `?stream` (2.6, #646) the reply is NDJSON, as
 `POST /harnesses/install` sends: one JSON object per line, in this order.
 
-1. The find, as `GET /harnesses` sends it, with every `ready` harness its check
-   covers marked `"checking": true`.
+1. The find in its envelope: `{"setup": {…}}`, a `GET /harnesses` reply with
+   every `ready` harness its check covers marked `"checking": true`.
 2. One line per harness, as soon as that harness's own check ends:
    `{"id": "pi", "harness": {…}}`, the entry as `GET /harnesses` shows it.
 3. The end: `{"done": true, "setup": {…}}`, the whole find with no marks.
 
 Each result is saved when its own check ends, so a stream cut halfway — the
 pop-up closed, the chat gone — still leaves the finished checks in
-`checks.json`; the checks themselves go on. An ask that meets a check already
-in flight sends that check's results too, then those of the check it starts
-itself. Without the flag the reply is today's single JSON object, and
-`kapelle setup` and the piped chat are unchanged.
+`checks.json`; the checks themselves go on. A line carries what its check
+concluded, not what the file holds when that write was dropped, and only when
+the check ran against the wrapper version this find saw: a result for another
+version is not sent, and the row waits for the check that runs against this
+find. An ask that meets a check already in flight sends that check's results
+too, then those of the check it starts itself; a check it only waits behind
+sends nothing to it. Without the flag the reply is today's single JSON
+object, and `kapelle setup` and the piped chat are unchanged.
 
 ### `POST /harnesses/done`
 
