@@ -13,9 +13,11 @@
  * it. An agent whose own program is missing has a blank wrapper cell: the
  * find does not say whether its wrapper is there.
  *
- * The install command, the warning and the login hint are no cells: each is
- * a line under its agent, and the command is alone on its line so it stays
- * copyable. A pop-up too narrow for the whole table drops its header first,
+ * The install command, the login hint and the check-failed note are no
+ * cells: each is a line under its agent, and the install command carries the
+ * check box, so the rows keep one left edge. The version warnings are one
+ * block under the whole table, below the legend, so a row is not broken by a
+ * long sentence. A pop-up too narrow for the table drops its header first,
  * then its legend; the rows wrap.
  */
 
@@ -27,7 +29,7 @@ import { spin } from "../view.ts";
 interface SetupLine {
   text: string;
   tone?: "dim" | "warn";
-  /** The agent the person may install from this line (M9-3b). */
+  /** The agent the person may install from this line (M9-3b): its command. */
   install?: string;
 }
 
@@ -59,10 +61,7 @@ const wrapperCell = (h: HarnessEntry): string => {
 /** The lines under an agent: what a cell cannot hold. */
 const under = (h: HarnessEntry): SetupLine[] => {
   const lines: SetupLine[] = [];
-  if (h.install) lines.push({ text: printable(h.install) });
-  if (h.warning) {
-    lines.push({ text: `! ${printable(h.warning)}`, tone: "warn" });
-  }
+  if (h.install) lines.push({ text: printable(h.install), install: h.id });
   if (h.state !== "ready" || h.checking) return lines;
   // No hint, no command: a `?` would read as one.
   const hint = h.loginHint && printable(h.loginHint);
@@ -122,10 +121,14 @@ export function setupRows(r: HarnessesReply, width: number): SetupLine[] {
     body.push({
       text: row(cells[at] ?? []),
       ...(h.state === "not_installed" && { tone: "dim" as const }),
-      ...(h.state === "main_only" && h.install && { install: h.id }),
     });
     body.push(...under(h));
   });
+  // A version warning names both versions, and is long: it goes under the
+  // whole table, after the legend, not inside it.
+  const warnings: SetupLine[] = known
+    .filter((h) => h.warning)
+    .map((h) => ({ text: `! ${printable(h.warning ?? "")}`, tone: "warn" }));
   if (!known.some((h) => h.state === "ready")) {
     body.push({ text: "No agent is ready: install one.", tone: "warn" });
   }
@@ -135,12 +138,17 @@ export function setupRows(r: HarnessesReply, width: number): SetupLine[] {
       tone: "dim",
     });
   }
-  const lines: SetupLine[] = [
-    { text: row(HEAD), tone: "dim" },
+  const head: SetupLine = { text: row(HEAD), tone: "dim" };
+  const legend: SetupLine = { text: LEGEND, tone: "dim" };
+  const lines = [
+    head,
     ...body,
-    { text: LEGEND, tone: "dim" },
+    legend,
+    ...(warnings.length ? [{ text: "" }, ...warnings] : []),
   ];
+  // The header goes first, then the legend. The warnings stay: they say
+  // what a row could not.
   if (!fits(lines, width)) lines.shift();
-  if (!fits(lines, width)) lines.pop();
+  if (!fits(lines, width)) lines.splice(lines.indexOf(legend), 1);
   return lines;
 }

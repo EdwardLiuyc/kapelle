@@ -1232,11 +1232,15 @@ test("the setup list checks a main-only agent, and Enter installs it with the pi
     "Space check · Enter done · Esc later",
   );
   // claude is the one main-only agent: the cursor is on its box.
-  assert.match(plainText(out()), /› \[ \] claude/);
+  // The cursor and the box are on the command that installs it.
+  assert.match(
+    plainText(out()),
+    /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
+  );
   // Space checks it, checks it off, and checks it again.
-  await press(" ", "[x] claude");
-  await press(" ", "[ ] claude");
-  await press(" ", "[x] claude");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
+  await press(" ", "[ ] npm i -g @agentclientprotocol/claude-agent-acp");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
   // npm's first line reaches the list before npm exits.
   await press("\r", "npm http fetch GET 200");
   await writeFile(join(bin, "go"), "");
@@ -1293,12 +1297,17 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
       return false;
     }
   });
-  assert.match(plainText(out()), /› \[ \] claude/);
-  await press(" ", "[x] claude");
-  await press(DOWN, "[ ] codex");
+  assert.match(
+    plainText(out()),
+    /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
+  );
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
+  // The cursor itself is coloured, so the raw stream has an escape in it:
+  // wait for the box and the command.
+  await press(DOWN, "[ ] npm i -g @agentclientprotocol/codex-acp");
   await writeFile(go, "");
   await seen("opencode 2.0.19");
-  await press(" ", "[x] codex");
+  await press(" ", "[x] npm i -g @agentclientprotocol/codex-acp");
   await press("\r", "claude-agent-acp ✓");
   assert.equal(
     await readFile(join(bin, "npm.argv"), "utf8"),
@@ -1324,13 +1333,15 @@ test("an install npm put off the daemon's PATH says so, with no command to run b
     { XDG_RUNTIME_DIR: runtime },
     "Space check · Enter done · Esc later",
   );
-  await press(" ", "[x] claude");
-  await press("\r", "restart the daemon");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
+  // The error is one wrapped sentence now that the pop-up has padding, so
+  // wait for its start.
+  await press("\r", "npm finished, but");
   const from = plainText(out()).lastIndexOf("npm finished");
   assert.ok(from >= 0, out());
   // The command's own line, indented under the error; npm's output tail
   // shows the command too, but as "$ npm …".
-  assert.doesNotMatch(plainText(out()).slice(from), /┃ {3}npm i -g /);
+  assert.doesNotMatch(plainText(out()).slice(from), /┃ {6}npm i -g /);
   await press("\x1b", "enter to send");
   await press(LEAVE, "left the chat");
   assert.equal(await exited, 0, out());
@@ -1348,14 +1359,14 @@ test("a failed install shows npm's error and the command to run by hand (M9-3b)"
     { XDG_RUNTIME_DIR: runtime },
     "Space check · Enter done · Esc later",
   );
-  await press(" ", "[x] claude");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
   await press("\r", "Run it yourself");
   const shown = plainText(out());
   assert.match(shown, /! claude: npm exited with code 243\. Run it yourself:/);
   // The command has a line of its own: whole, so it can be copied.
   assert.match(
     shown,
-    /┃ {3}npm i -g @agentclientprotocol\/claude-agent-acp@0\.89\.1 +┃/,
+    /┃ {6}npm i -g @agentclientprotocol\/claude-agent-acp@0\.89\.1 +┃/,
   );
   assert.match(shown, /npm error code EACCES/);
   // Esc hides the output. The normal key hint is back on screen.

@@ -122,6 +122,11 @@ const OTHER_MODEL = "other model…";
 const COMMAND = "command…";
 /** The setup list's title (M9-3). */
 const SETUP = "agents";
+/** Blank columns on each side of the setup pop-up's lines. */
+const SETUP_PAD = 3;
+/** How far the check box hangs in that padding, so the rows keep one left
+ *  edge whatever can be installed. */
+const SETUP_HANG = 2;
 /** The non-harness pick entries that open a text box. */
 const TYPE_IT = new Set([OTHER_REF, OTHER_MODEL]);
 
@@ -646,11 +651,12 @@ function panelParts({
         : l.text;
 
   /** The setup list's body: the lines `before` (an install's result), then
-   *  the table (`chat/tui/setup.ts`). A "main program only" agent has a check box
-   *  (M9-3b): ↑↓ move, Space checks, and Enter installs the checked ones,
-   *  or is "done" when none is. Esc closes it, and it opens again at the
-   *  next start. `checked` and `focus` outlive one body, so the new find
-   *  keeps a checked box and the cursor on the agent the person chose. */
+   *  the table (`chat/tui/setup.ts`), each line in three columns of padding.
+   *  A "main program only" agent has a check box (M9-3b) on its command
+   *  line: ↑↓ move, Space checks, and Enter installs the checked ones, or
+   *  is "done" when none is. Esc closes it, and it opens again at the next
+   *  start. `checked` and `focus` outlive one body, so the new find keeps a
+   *  checked box and the cursor on the agent the person chose. */
   const setupList = (
     r: HarnessesReply | undefined,
     before: { text: string; tone?: "dim" | "warn" }[] = [],
@@ -663,31 +669,40 @@ function panelParts({
     for (const id of checked) if (!boxes.includes(id)) checked.delete(id);
     let at = focus?.id === undefined ? 0 : Math.max(0, boxes.indexOf(focus.id));
     if (focus) focus.id = boxes[at];
-    // The table needs the room left of its rows, as a box takes it.
     const linesFor = (w: number) => {
       if (!r) return [{ text: "looking for agents…", tone: "dim" as const }];
-      return setupRows(r, w - (boxes.length ? 6 : 0));
+      return setupRows(r, w);
+    };
+    const pad = (s: string) => `${" ".repeat(SETUP_PAD)}${s}`;
+    const hint = () => {
+      if (checked.size) return "Enter setup · Space check · Esc later";
+      if (boxes.length) return "Space check · Enter done · Esc later";
+      return "Enter done · Esc later";
     };
     return {
-      render: (w) => [
-        ...before.flatMap((l) => wrapTextWithAnsi(toned(l), w)),
-        ...(before.length ? [""] : []),
-        ...linesFor(w).flatMap((l) => {
-          if (!boxes.length) return wrapTextWithAnsi(toned(l), w);
-          const box = l.install
-            ? `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `
-            : "      ";
-          return wrapTextWithAnsi(`${box}${toned(l)}`, w);
-        }),
-        "",
-        dim(
-          checked.size
-            ? "Enter setup · Space check · Esc later"
-            : boxes.length
-              ? "Space check · Enter done · Esc later"
-              : "Enter done · Esc later",
-        ),
-      ],
+      render: (w) => {
+        const inner = Math.max(1, w - 2 * SETUP_PAD);
+        return [
+          ...before.flatMap((l) => wrapTextWithAnsi(toned(l), inner).map(pad)),
+          ...(before.length ? [""] : []),
+          ...linesFor(inner).flatMap((l) => {
+            if (!l.install) return wrapTextWithAnsi(toned(l), inner).map(pad);
+            // The box hangs in the padding; a wrapped command goes on under
+            // its own start.
+            const box = `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `;
+            const [head, ...tail] = wrapTextWithAnsi(
+              toned(l),
+              Math.max(1, inner - 6),
+            );
+            return [
+              `${" ".repeat(SETUP_PAD - SETUP_HANG)}${box}${head ?? ""}`,
+              ...tail.map((piece) => `${" ".repeat(SETUP_PAD + 6)}${piece}`),
+            ];
+          }),
+          "",
+          ...wrapTextWithAnsi(dim(hint()), inner).map(pad),
+        ];
+      },
       handleInput(key) {
         if (matchesKey(key, Key.escape)) hidePanel();
         else if (matchesKey(key, Key.up)) {

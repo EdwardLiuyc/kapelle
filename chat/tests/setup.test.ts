@@ -53,13 +53,17 @@ test("the table shows who is installed, the wrapper's name and the login, with n
   const pi = lines.find((l) => l.text.startsWith("pi "));
   assert.match(pi?.text ?? "", /^pi\s+✓\s+pi-acp ✓\s+✓$/);
   assert.doesNotMatch(texts.join("\n"), /1\.3\.0|2\.1\.307|0\.0\.34/);
-  // The one main-only agent has the box, its command alone on the next line.
-  const claude = lines.find((l) => l.install === "claude");
+  // The main-only agent keeps its row clean; the command under it carries
+  // the check box.
+  const claude = lines.find((l) => l.text.startsWith("claude "));
   assert.match(claude?.text ?? "", /^claude\s+✓\s+claude-agent-acp ✗$/);
+  assert.equal(claude?.install, undefined);
+  const command = lines[lines.indexOf(claude as (typeof lines)[number]) + 1];
   assert.equal(
-    texts[lines.indexOf(claude as (typeof lines)[number]) + 1],
+    command?.text,
     "npm i -g @agentclientprotocol/claude-agent-acp@0.89.1",
   );
+  assert.equal(command?.install, "claude");
   // Nothing is known about a wrapper when the agent's own program is missing.
   const kimi = lines.find((l) => l.text.startsWith("kimi "));
   assert.equal(kimi?.text, "kimi     ✗");
@@ -179,6 +183,13 @@ test("an agent with no state and no agent that is ready keep their own lines", (
       "After an install, run /setup in the chat, or kapelle setup.",
     ),
   );
+  // The warnings are one block under the whole table: after the legend, with
+  // a blank row above them.
+  const at = texts.indexOf(
+    "! pi-acp 0.0.35 is not the build kapelle measured: 0.0.34.",
+  );
+  assert.ok(texts.findIndex((t) => t.startsWith("◐ checking")) < at);
+  assert.equal(texts[at - 1], "");
   assert.equal(
     setupRows(
       find({ id: "kimi", measured: true, state: "not_installed" }),

@@ -635,6 +635,8 @@ test("the start draws the reply it holds while the daemon finds again", async (t
   assert.equal(fake.posts(), 1);
   const lines = box.panel?.body.render(80).join("\n") ?? "";
   assert.match(lines, /pi\s+✓\s+pi-acp ✓/);
+  // Three blank columns on each side.
+  assert.match(stripTerminalSequences(lines), /^ {3}harness\b/m);
   assert.doesNotMatch(lines, /looking for agents/);
   fake.postRelease.resolve();
   await starting;
@@ -654,9 +656,11 @@ test("an install that ends after Esc says so on the status line", async (t) => {
   await box.showSetup();
   const list = box.panel?.body;
   assert.ok(list, "the setup list is open");
-  assert.match(list.render(80).join("\n"), /\[ \] claude/);
+  // The box is on the install command, hung in the padding.
+  const shown = () => stripTerminalSequences(list.render(80).join("\n"));
+  assert.match(shown(), /^ › \[ \] npm i -g/m);
   list.handleInput?.(" ");
-  assert.match(box.panel?.body.render(80).join("\n") ?? "", /\[x\] claude/);
+  assert.match(shown(), /^ › \[x\] npm i -g/m);
   list.handleInput?.("\r");
   await fake.installSeen.promise;
   assert.deepEqual(fake.installBody(), { ids: ["claude"] });
