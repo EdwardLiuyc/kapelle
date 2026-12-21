@@ -1,3 +1,5 @@
+# Pinned action SHAs and the release-PR condition stay on one line (#661).
+# yamllint disable rule:line-length
 name: Code Checks
 
 on:
@@ -40,12 +42,16 @@ jobs:
             - run: npm run knip
 
     windows:
-        # M13-1 (docs/stories/M13.md, D7, D10, D15). Not a required check
-        # until M13-11, and red until the M13 stories fix what fails. Pinned
-        # to GitHub's runner, not RUNNER: a self-hosted runner runs only its
-        # own system. Format, types and knip match on every system, so only
+        # M13-1 (docs/stories/M13.md, D7, D10, D15), sharded by #661. Not a
+        # required check until M13-11, which must require all four shards.
+        # Pinned to GitHub's runner, not RUNNER: a self-hosted runner runs only
+        # its own system. Format, types and knip match on every system, so only
         # the Linux job runs them. `--force` until M13-11 adds "win32" to
         # package.json's "os".
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3, 4]
         runs-on: windows-latest
         timeout-minutes: 30
         steps:
@@ -60,9 +66,10 @@ jobs:
                   node-version: 24
                   cache: npm
             - run: npm ci --force
-            - run: npm run test:adaptive
+            - run: npm run test:adaptive -- --test-shard=${{ matrix.shard }}/4
             # Run even when the tests fail, so each PR shows both results.
-            - if: ${{ !cancelled() }}
+            # Only shard 1 runs it, so the PR still shows one selftest result.
+            - if: ${{ !cancelled() && matrix.shard == 1 }}
               run: npm run selftest
 
     package-macos:
