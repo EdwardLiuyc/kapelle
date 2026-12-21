@@ -488,7 +488,7 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 5 },
+  "apiVersion": { "major": 2, "minor": 6 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"],
   "person": "operator",
   "platform": "linux"
