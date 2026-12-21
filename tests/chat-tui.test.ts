@@ -539,15 +539,64 @@ test("with no room open, the screen exits when the daemon is gone, and says how 
     t,
     "stty cols 100 rows 30; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
-    "ctrl+o → new room",
+    "for all commands.",
   );
-  assert.match(plainText(screen.out()), /no rooms or chats/);
+  assert.match(plainText(screen.out()), /many agents, one room/);
   process.kill(d.pid, "SIGKILL");
   // The room list is read every 5 s; one that fails 30 s after the first
   // failure ends it (M6-7d). `seen` gives up after 20 s, so wait for the exit.
   assert.equal(await screen.exited, 1, screen.out());
   assert.match(plainText(screen.out()), /the daemon stopped/);
   assert.match(plainText(screen.out()), /kapelle daemon start/);
+});
+
+test("with no room or chat the screen is the welcome screen with no sidebar, and a room started elsewhere opens with the sidebar (#664)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const screen = await ptyScreen(
+    t,
+    "stty cols 100 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime },
+    "for all commands.",
+  );
+  const rows = [...screenRows(screen.out()).values()];
+  const shown = JSON.stringify(rows);
+  // The default `score` logo, centred: no sidebar or `»` strip beside it.
+  const logo = rows.filter((r) => r.includes("♫"));
+  assert.ok(logo.length > 0, shown);
+  assert.ok(
+    logo.every((r) => /^ {30,}\S/.test(r)),
+    shown,
+  );
+  assert.ok(!rows.some((r) => r.startsWith("»")), shown);
+  for (const re of [
+    /many agents, one room/,
+    /1\. \/setup: pick and install an agent\./,
+    /3\. kapelle demo: try a room, with no login and no cost\./,
+    /ctrl\+c twice leaves\./,
+  ])
+    assert.ok(
+      rows.some((r) => re.test(r)),
+      `${re}: ${shown}`,
+    );
+
+  const open = await api<RoomReply>(d, "POST", "/rooms", {
+    cwd,
+    agents: [{ cmd: REMEMBER, name: "ann" }],
+  });
+  assert.equal(open.status, 201, open.body.error?.message);
+  await screen.seen(`room ${open.body.id}`);
+  await screen.seen("○ ann");
+  const after = [...screenRows(screen.out()).values()];
+  assert.ok(
+    !after.some((r) => /for all commands/.test(r)),
+    JSON.stringify(after),
+  );
+  screen.child.stdin.write(LEAVE);
+  assert.equal(await screen.exited, 0, plainText(screen.out()));
 });
 
 // --- a room across a restart (M6-7a, #151) ----------------------------------

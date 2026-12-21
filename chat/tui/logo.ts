@@ -1,6 +1,7 @@
 /**
  * `chat/tui/logo.ts` — the five sidebar logos (#652), drawn as lines of at
  * most 30 columns: the sidebar's 32 less its `│` border and that space.
+ * The welcome screen draws the same lines (`chat/tui/welcome.ts`, #664).
  *
  * Four styles share one word, `KAPELLE`, in three rows of half blocks. Each
  * cell is two pixels: `▀` paints the top pixel as the text colour and the

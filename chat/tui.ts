@@ -36,6 +36,12 @@
  * **The layout is flat** (#242): no `HStack` below another. Read
  * `screenLayout` before you move a part.
  *
+ * **With no room and no chat, the screen is the welcome screen** (#664):
+ * the transcript draws it (`chat/tui/welcome.ts`), and the sidebar and its
+ * strip hide. `ctrl+t` does nothing then, so the person's choice is kept
+ * for when a room or a chat starts. The first one to load opens, even one
+ * started elsewhere, so the welcome never shows beside a sidebar.
+ *
  * **An open pop-up is in a spotlight**: the screen behind it loses its
  * colours and is drawn dim, but keeps its backgrounds in one gray
  * (`chat/tui/backdrop.ts`, #407). The box has a thick border in an accent
@@ -225,6 +231,7 @@ export function screenLayout(p: {
   editor: Component;
   whereBar: Component;
   sidebarShown: () => boolean;
+  stripShown: () => boolean;
   timelineShown: () => boolean;
   railShown: () => boolean;
   paneShown: () => boolean;
@@ -241,7 +248,7 @@ export function screenLayout(p: {
       component: p.strip,
       basis: 2,
       shrink: 0,
-      visible: () => !p.sidebarShown(),
+      visible: p.stripShown,
     },
     {
       component: p.timeline,
@@ -432,7 +439,10 @@ function chatTui(
         pendingCaps.delete(roomId);
         if (pending.some((line) => line.seq > attached)) ring(true);
       }
-      if (view.roomId === roomId) redraw();
+      // The first room or chat ends the welcome screen (#664), even one
+      // started elsewhere.
+      if (!view.roomId) open({ roomId });
+      else if (view.roomId === roomId) redraw();
     },
     // A turn read the room again for a branch or base that moved. Only the
     // header and status change; rebuilding the transcript would lose the
@@ -633,6 +643,11 @@ function chatTui(
   if (land) view = { roomId: land.id };
   else if (first) view = chatView(first);
   let shown = (process.stdout.columns || 80) >= NARROW;
+  /** No room or chat open (#664): the welcome screen, with no sidebar. A
+   *  room that loads with none open opens, so this means none is left. */
+  const welcome = () => !view.roomId;
+  /** The columns left of the timeline: the sidebar, its strip or none. */
+  const gutter = () => (welcome() ? 0 : shown ? SIDEBAR_WIDTH : 2);
   /** One line about a room that ended, until the next view change. */
   let flash = "";
   /** Takes the ctrl+c tip away once it runs out. */
@@ -738,12 +753,13 @@ function chatTui(
     setStatus: () => setStatus(),
     viewportRows: () => sidebarRows(),
     me: () => d.person,
+    logo: () => logo,
   });
   const side = paneParts({
     tui,
     editor,
     setStatus: () => setStatus(),
-    gutter: () => (shown ? SIDEBAR_WIDTH : 2),
+    gutter,
     height: () => sidebarRows(),
     released: () => offer(),
     changed: () => closeRail(),
@@ -787,7 +803,7 @@ function chatTui(
     queue,
     rooms,
     view: () => view,
-    shown: () => shown,
+    gutter,
     say,
     setStatus: () => setStatus(),
     offer: () => offer(),
@@ -882,7 +898,8 @@ function chatTui(
     status,
     editor,
     whereBar,
-    sidebarShown: () => shown,
+    sidebarShown: () => shown && !welcome(),
+    stripShown: () => !shown && !welcome(),
     timelineShown: () => !side.shown || side.wide(),
     railShown: () => (!side.shown || side.wide()) && rail.shown(),
     paneShown: () => side.shown,
@@ -1386,7 +1403,7 @@ function chatTui(
         return { consume: true };
       }
       if (matchesKey(data, Key.ctrl("t"))) {
-        toggle();
+        if (!welcome()) toggle();
         return { consume: true };
       }
       // A pop-up keeps every key: switching rows would close it and drop

@@ -159,7 +159,9 @@ Each carries its trigger, so none of these is waiting to become a blocker by acc
   over `chat/common.ts` and the `chat/tui/` parts. *Trigger:* M7 landed, so all its new
   colours can move into one theme together.
 - **A welcome screen with recent rooms.** gemini-cli and Crush open on one. Named by M7
-  (2026-10-09). *Trigger:* a request; the person sees it once per start.
+  (2026-10-09). #664 added a welcome screen for a chat with no rooms and no chats; a
+  list of recent rooms on it is still open. *Trigger:* a request; the person sees it
+  once per start.
 - **`NO_COLOR` for a `cli.ts` run.** Named by the #245 review (2026-10-10). `render.ts`
   reads `NO_COLOR` only to skip its Markdown repaint; its `dim`, `green`, `red` and `cyan`
   still colour. After M7-1 the chat TUI obeys it and a run does not. *Trigger:* someone
