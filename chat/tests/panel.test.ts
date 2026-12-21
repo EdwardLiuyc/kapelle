@@ -1388,7 +1388,7 @@ test("the loop form has the decided rows, refuses a blank task, and matches type
   down(box, 1);
   pressKey(box, "\r");
   type(box, "pi\r");
-  // Leave command blank; model is a text box until a harness list arrives.
+  // Without a harness list, the model row is a text box.
   down(box, 1);
   pressKey(box, "\r");
   type(box, "mock/smart\r");
@@ -1700,6 +1700,32 @@ test("Esc in the command box keeps the form's previous harness or command (#660)
   assert.ok(c && c.verb === "add");
   assert.equal(c.agent.agent, "");
   assert.equal(c.agent.cmd, "node mock-agent.mjs");
+});
+
+test("an empty command box leaves cmd empty, not the – marker (#660)", async (t) => {
+  const fake = await fakeDaemon(t, { got: { ...reply(), done: true } });
+  const ran: RouteCommand[] = [];
+  const box = makeBox(fake.d, {
+    rooms: new Map([["r1", followed("r1", "app", [], resolve("/w/room"))]]),
+    view: { roomId: "r1" },
+    run: async (c) => {
+      ran.push(c);
+      return true;
+    },
+  });
+  await box.atStart();
+  box.addForm();
+  pressKey(box, "\r");
+  type(box, "command\r");
+  // An empty command box is not the `–` display sentinel.
+  pressKey(box, "\r");
+  assert.match(shownOf(box), /harness\s+–/);
+  down(box, 7);
+  pressKey(box, "\r");
+  const c = ran.at(-1);
+  assert.ok(c && c.verb === "add");
+  assert.equal(c.agent.agent, "");
+  assert.equal(c.agent.cmd, "");
 });
 
 test("the loop recipe row follows its folder, and a folder with no recipe of its own lists the package's starter (M9-5d, #458, M10-4)", async (t) => {
