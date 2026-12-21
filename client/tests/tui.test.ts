@@ -93,6 +93,10 @@ test("the saved scrollback reads back, and a wrong one is the hint (#670)", asyn
     await writeFile(file, text, { mode: 0o600 });
     assert.equal(await readScrollback(file), DEFAULT_SCROLLBACK, text);
   }
+  // Each key takes its own default, as `docs/CONFIG.md` says.
+  await writeFile(file, '{"logo":"ocean","scrollback":"all"}', { mode: 0o600 });
+  assert.equal(await readLogo(file), "ocean");
+  assert.equal(await readScrollback(file), DEFAULT_SCROLLBACK);
 });
 
 test("a logo save keeps the scrollback already in the file (#670)", async (t) => {
