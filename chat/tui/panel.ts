@@ -669,9 +669,9 @@ function panelParts({
     for (const id of checked) if (!boxes.includes(id)) checked.delete(id);
     let at = focus?.id === undefined ? 0 : Math.max(0, boxes.indexOf(focus.id));
     if (focus) focus.id = boxes[at];
-    const linesFor = (w: number) => {
+    const linesFor = () => {
       if (!r) return [{ text: "looking for agents…", tone: "dim" as const }];
-      return setupRows(r, w);
+      return setupRows(r);
     };
     const pad = (s: string) => `${" ".repeat(SETUP_PAD)}${s}`;
     const hint = () => {
@@ -685,7 +685,7 @@ function panelParts({
         return [
           ...before.flatMap((l) => wrapTextWithAnsi(toned(l), inner).map(pad)),
           ...(before.length ? [""] : []),
-          ...linesFor(inner).flatMap((l) => {
+          ...linesFor().flatMap((l) => {
             if (!l.install) return wrapTextWithAnsi(toned(l), inner).map(pad);
             // The box hangs in the padding; a wrapped command goes on under
             // its own start.

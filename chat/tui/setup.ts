@@ -10,15 +10,16 @@
  * The wrapper's name stays, for it is what a `main_only` agent needs
  * installed. Versions are not shown: the one that matters, an ACP program
  * that is not the build kapelle measured, is a warning with both versions in
- * it. An agent whose own program is missing has a blank wrapper cell: the
- * find does not say whether its wrapper is there.
+ * it. An agent that is its own ACP program (opencode, copilot, kimi) shows
+ * `—`: there is no wrapper to install. An agent whose own program is missing
+ * has a blank wrapper cell: the find does not say whether its wrapper is
+ * there.
  *
  * The install command, the login hint and the check-failed note are no
  * cells: each is a line under its agent, and the install command carries the
  * check box, so the rows keep one left edge. The version warnings are one
  * block under the whole table, below the legend, so a row is not broken by a
- * long sentence. A pop-up too narrow for the table drops its header first,
- * then its legend; the rows wrap.
+ * long sentence.
  */
 
 import type { HarnessEntry, HarnessesReply } from "../../client/contract.ts";
@@ -49,13 +50,14 @@ const loginCell = (h: HarnessEntry): string => {
   return "";
 };
 
-/** The wrapper's name, and whether the find saw it. Nothing is known when
- *  the agent's own program is missing. */
+/** The wrapper's name, and whether the find saw it. An agent that is its own
+ *  ACP program has no wrapper to install; nothing is known when the agent's
+ *  own program is missing. */
 const wrapperCell = (h: HarnessEntry): string => {
+  if (h.state !== "ready" && h.state !== "main_only") return "";
+  if (h.acpProgram === h.program) return "—";
   const name = printable(h.acpProgram ?? "");
-  if (h.state === "ready") return `${name} ✓`;
-  if (h.state === "main_only") return `${name} ✗`;
-  return "";
+  return h.state === "ready" ? `${name} ✓` : `${name} ✗`;
 };
 
 /** The lines under an agent: what a cell cannot hold. */
@@ -87,11 +89,9 @@ const under = (h: HarnessEntry): SetupLine[] => {
   return lines;
 };
 
-const fits = (lines: SetupLine[], width: number) =>
-  lines.every((l) => l.text.length <= width);
-
-/** The pop-up's lines for find `r`, `width` columns wide. */
-export function setupRows(r: HarnessesReply, width: number): SetupLine[] {
+/** The pop-up's lines for find `r`. The caller wraps them: the header and
+ *  the legend always show. */
+export function setupRows(r: HarnessesReply): SetupLine[] {
   // A pre-M9-3 daemon sends a bare list with no state: its contract is no
   // lines, not rows of crosses.
   if (!r.harnesses.some((h) => h.state)) return [];
@@ -138,17 +138,10 @@ export function setupRows(r: HarnessesReply, width: number): SetupLine[] {
       tone: "dim",
     });
   }
-  const head: SetupLine = { text: row(HEAD), tone: "dim" };
-  const legend: SetupLine = { text: LEGEND, tone: "dim" };
-  const lines = [
-    head,
+  return [
+    { text: row(HEAD), tone: "dim" },
     ...body,
-    legend,
+    { text: LEGEND, tone: "dim" },
     ...(warnings.length ? [{ text: "" }, ...warnings] : []),
   ];
-  // The header goes first, then the legend. The warnings stay: they say
-  // what a row could not.
-  if (!fits(lines, width)) lines.shift();
-  if (!fits(lines, width)) lines.splice(lines.indexOf(legend), 1);
-  return lines;
 }

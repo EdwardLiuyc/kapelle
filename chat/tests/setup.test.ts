@@ -46,7 +46,6 @@ test("the table shows who is installed, the wrapper's name and the login, with n
         acpProgram: "kimi",
       },
     ),
-    80,
   );
   const texts = lines.map((l) => l.text);
   assert.match(texts[0] ?? "", /^harness\s+installed\s+acp wrapper\s+login$/);
@@ -78,7 +77,6 @@ test("the table shows who is installed, the wrapper's name and the login, with n
 test("an agent being checked shows the spinner, and no saved answer", () => {
   const lines = setupRows(
     find({ ...ready("pi", "pi-acp"), login: "logged_out", checking: true }),
-    80,
   );
   assert.match(lines[1]?.text ?? "", /^pi\s+✓\s+pi-acp ✓\s+[◐◓◑◒]$/);
   assert.equal(
@@ -113,7 +111,6 @@ test("each login state has its cell, and its own line under the agent", () => {
       },
       { ...ready("opencode", "opencode"), login: "ok" },
     ),
-    80,
   );
   const texts = lines.map((l) => l.text);
   const under = (id: string) =>
@@ -121,9 +118,9 @@ test("each login state has its cell, and its own line under the agent", () => {
       texts.findIndex((t) => t.startsWith(`${id} `)) + 1,
       texts.findIndex((t) => t.startsWith(`${id} `)) + 2,
     );
-  assert.match(texts.join("\n"), /^kimi\s+✓\s+kimi ✓\s+✗$/m);
+  assert.match(texts.join("\n"), /^kimi\s+✓\s+—\s+✗$/m);
   assert.deepEqual(under("kimi"), ["! not logged in: kimi login"]);
-  assert.match(texts.join("\n"), /^copilot\s+✓\s+copilot ✓\s+\?$/m);
+  assert.match(texts.join("\n"), /^copilot\s+✓\s+—\s+\?$/m);
   assert.deepEqual(under("copilot"), [
     "login not known; to log in: copilot login",
   ]);
@@ -134,7 +131,7 @@ test("each login state has its cell, and its own line under the agent", () => {
   assert.deepEqual(under("codex"), [
     "! the check failed; to check again: /setup in the chat, or kapelle setup",
   ]);
-  assert.match(texts.join("\n"), /^opencode\s+✓\s+opencode ✓\s+✓$/m);
+  assert.match(texts.join("\n"), /^opencode\s+✓\s+—\s+✓$/m);
   const kimi = lines.find((l) => l.text.startsWith("kimi "));
   const next = lines[lines.indexOf(kimi as (typeof lines)[number]) + 1];
   assert.equal(next?.tone, "warn");
@@ -143,7 +140,7 @@ test("each login state has its cell, and its own line under the agent", () => {
 });
 
 test("an agent with no state and no agent that is ready keep their own lines", () => {
-  assert.deepEqual(setupRows(find({ id: "pi", measured: true }), 80), []);
+  assert.deepEqual(setupRows(find({ id: "pi", measured: true })), []);
   const lines = setupRows(
     find(
       {
@@ -162,7 +159,6 @@ test("an agent with no state and no agent that is ready keep their own lines", (
         acpProgram: "kimi",
       },
     ),
-    80,
   );
   const texts = lines.map((l) => l.text);
   assert.ok(
@@ -193,7 +189,6 @@ test("an agent with no state and no agent that is ready keep their own lines", (
   assert.equal(
     setupRows(
       find({ id: "kimi", measured: true, state: "not_installed" }),
-      80,
     ).some(
       (l) => l.text === "No agent is ready: install one." && l.tone === "warn",
     ),
@@ -201,29 +196,26 @@ test("an agent with no state and no agent that is ready keep their own lines", (
   );
 });
 
-test("a pop-up too narrow drops the header first, then the legend", () => {
-  // One long wrapper name: the header is the widest line of them all.
-  const r = find({
-    id: "claude",
-    measured: true,
-    state: "main_only",
-    program: "claude",
-    acpProgram: "x".repeat(60),
-    install: "npm i -g x@1",
-  });
-  const all = setupRows(r, 200);
-  const head = all[0]?.text ?? "";
-  const legend = all.at(-1)?.text ?? "";
-  const rest = Math.max(...all.slice(1).map((l) => l.text.length));
-  assert.ok(head.length > rest, `${head.length} > ${rest}`);
-  assert.ok(all.some((l) => l.text === legend));
-
-  // Everything but the header fits.
-  const withoutHead = setupRows(r, rest);
-  assert.ok(!withoutHead.some((l) => l.text === head));
-  assert.ok(withoutHead.some((l) => l.text === legend));
-  // The legend does not fit either.
-  const withoutBoth = setupRows(r, Math.min(rest, legend.length) - 1);
-  assert.ok(!withoutBoth.some((l) => l.text === head));
-  assert.ok(!withoutBoth.some((l) => l.text === legend));
+test("an agent that is its own ACP program has no wrapper to install", () => {
+  const lines = setupRows(
+    find(
+      { ...ready("opencode", "opencode"), login: "ok" },
+      { ...ready("pi", "pi-acp"), login: "ok" },
+    ),
+  );
+  const texts = lines.map((l) => l.text);
+  assert.match(texts.join("\n"), /^opencode\s+✓\s+—\s+✓$/m);
+  assert.match(texts.join("\n"), /^pi\s+✓\s+pi-acp ✓\s+✓$/m);
+  // Nothing is known about a wrapper when the agent's own program is
+  // missing: the cell is blank, not a dash.
+  const missing = setupRows(
+    find({
+      id: "opencode",
+      measured: true,
+      state: "not_installed",
+      program: "opencode",
+      acpProgram: "opencode",
+    }),
+  );
+  assert.match(missing.map((l) => l.text).join("\n"), /^opencode\s+✗$/m);
 });
