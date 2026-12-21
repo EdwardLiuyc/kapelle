@@ -65,8 +65,10 @@ test("the table shows who is installed, the wrapper's name and the login, with n
   assert.equal(command?.install, "claude");
   // Nothing is known about a wrapper when the agent's own program is missing.
   const kimi = lines.find((l) => l.text.startsWith("kimi "));
-  assert.equal(kimi?.text, "kimi     ✗");
+  assert.match(kimi?.text ?? "", /^kimi\s+✗$/);
   assert.equal(kimi?.tone, "dim");
+  // A blank row separates the rows from the legend, which always shows.
+  assert.equal(texts[texts.length - 2], "");
   assert.match(
     lines.at(-1)?.text ?? "",
     /◐ checking · ✓ logged in · ✗ logged out · \? not known · ! check failed/,
@@ -81,8 +83,8 @@ test("an agent being checked shows the spinner, and no saved answer", () => {
   assert.match(lines[1]?.text ?? "", /^pi\s+✓\s+pi-acp ✓\s+[◐◓◑◒]$/);
   assert.equal(
     lines.length,
-    3,
-    "only the row, under the header and the legend",
+    4,
+    "only the row, between the header and the legend",
   );
 });
 
@@ -139,7 +141,7 @@ test("each login state has its cell, and its own line under the agent", () => {
   assert.equal(texts.filter((t) => t.startsWith("to log in")).length, 0);
 });
 
-test("an agent with no state and no agent that is ready keep their own lines", () => {
+test("a bare list has no rows, an agent with no ready peer says so, and the warning stays out", () => {
   assert.deepEqual(setupRows(find({ id: "pi", measured: true })), []);
   const lines = setupRows(
     find(
@@ -161,31 +163,14 @@ test("an agent with no state and no agent that is ready keep their own lines", (
     ),
   );
   const texts = lines.map((l) => l.text);
-  assert.ok(
-    texts.includes(
-      "! pi-acp 0.0.35 is not the build kapelle measured: 0.0.34.",
-    ),
-  );
-  assert.equal(
-    lines[
-      texts.indexOf(
-        "! pi-acp 0.0.35 is not the build kapelle measured: 0.0.34.",
-      )
-    ]?.tone,
-    "warn",
-  );
+  // The pop-up does not show the version warning: it is long, and the
+  // person acts on it in `kapelle setup`.
+  assert.doesNotMatch(texts.join("\n"), /not the build kapelle measured/);
   assert.ok(
     texts.includes(
       "After an install, run /setup in the chat, or kapelle setup.",
     ),
   );
-  // The warnings are one block under the whole table: after the legend, with
-  // a blank row above them.
-  const at = texts.indexOf(
-    "! pi-acp 0.0.35 is not the build kapelle measured: 0.0.34.",
-  );
-  assert.ok(texts.findIndex((t) => t.startsWith("◐ checking")) < at);
-  assert.equal(texts[at - 1], "");
   assert.equal(
     setupRows(
       find({ id: "kimi", measured: true, state: "not_installed" }),

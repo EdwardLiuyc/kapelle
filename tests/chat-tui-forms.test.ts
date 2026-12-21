@@ -1283,7 +1283,7 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
     { mode: 0o755 },
   );
   const { runtime } = await bootFinding(t, bin);
-  const { press, seen, exited, out } = await ptyScreen(
+  const { press, exited, out } = await ptyScreen(
     t,
     "stty cols 160 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
@@ -1306,7 +1306,9 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
   // wait for the box and the command.
   await press(DOWN, "[ ] npm i -g @agentclientprotocol/codex-acp");
   await writeFile(go, "");
-  await seen("opencode 2.0.19");
+  // The reply marks every ready agent as being checked, and the pop-up
+  // shows no version and no warning: a spinner is the reply arriving.
+  await until("the second find's reply", () => /[◐◓◑◒]/.test(out()));
   await press(" ", "[x] npm i -g @agentclientprotocol/codex-acp");
   await press("\r", "claude-agent-acp ✓");
   assert.equal(

@@ -8,18 +8,17 @@
  * agent's own check ends.
  *
  * The wrapper's name stays, for it is what a `main_only` agent needs
- * installed. Versions are not shown: the one that matters, an ACP program
- * that is not the build kapelle measured, is a warning with both versions in
- * it. An agent that is its own ACP program (opencode, copilot, kimi) shows
- * `—`: there is no wrapper to install. An agent whose own program is missing
- * has a blank wrapper cell: the find does not say whether its wrapper is
- * there.
+ * installed. Versions are not shown, and neither are the version warnings
+ * `kapelle setup` prints (`warning`): the pop-up keeps to what a person acts
+ * on from it, an install and a login. An agent that is its own ACP program
+ * (opencode, copilot, kimi) shows `—`: there is no wrapper to install. An
+ * agent whose own program is missing has a blank wrapper cell: the find does
+ * not say whether its wrapper is there.
  *
  * The install command, the login hint and the check-failed note are no
  * cells: each is a line under its agent, and the install command carries the
- * check box, so the rows keep one left edge. The version warnings are one
- * block under the whole table, below the legend, so a row is not broken by a
- * long sentence.
+ * check box, so the rows keep one left edge. A blank row separates the rows
+ * from the legend.
  */
 
 import type { HarnessEntry, HarnessesReply } from "../../client/contract.ts";
@@ -109,12 +108,13 @@ export function setupRows(r: HarnessesReply): SetupLine[] {
   const widths = HEAD.map((head, at) =>
     Math.max(head.length, ...cells.map((c) => c[at]?.length ?? 0)),
   );
+  // Three blank columns between two, so the cells read as their own.
   const row = (c: string[]) =>
     c
       .map((cell, at) =>
         at === c.length - 1 ? cell : cell.padEnd(widths[at] ?? 0),
       )
-      .join("  ")
+      .join("   ")
       .trimEnd();
   const body: SetupLine[] = [];
   known.forEach((h, at) => {
@@ -124,11 +124,6 @@ export function setupRows(r: HarnessesReply): SetupLine[] {
     });
     body.push(...under(h));
   });
-  // A version warning names both versions, and is long: it goes under the
-  // whole table, after the legend, not inside it.
-  const warnings: SetupLine[] = known
-    .filter((h) => h.warning)
-    .map((h) => ({ text: `! ${printable(h.warning ?? "")}`, tone: "warn" }));
   if (!known.some((h) => h.state === "ready")) {
     body.push({ text: "No agent is ready: install one.", tone: "warn" });
   }
@@ -141,7 +136,7 @@ export function setupRows(r: HarnessesReply): SetupLine[] {
   return [
     { text: row(HEAD), tone: "dim" },
     ...body,
+    { text: "" },
     { text: LEGEND, tone: "dim" },
-    ...(warnings.length ? [{ text: "" }, ...warnings] : []),
   ];
 }
