@@ -336,6 +336,8 @@ async function fakeDaemon(
     holdDone = false,
     holdPost = false,
     holdFind = false,
+    cutFind = false,
+    foundChecking = [],
     holdInstall = false,
     holdConfig = false,
     got = reply(),
@@ -349,6 +351,11 @@ async function fakeDaemon(
     holdDone?: boolean;
     holdPost?: boolean;
     holdFind?: boolean;
+    /** End the stream after its find line: no `done` line. */
+    cutFind?: boolean;
+    /** Ready agents the find line marks as being checked, with none of
+     *  their saved check fields, as the daemon sends them. */
+    foundChecking?: string[];
     holdInstall?: boolean;
     holdConfig?: boolean;
     /** What `GET /harnesses` and `POST /harnesses` (a new find) answer. */
@@ -428,7 +435,28 @@ async function fakeDaemon(
         if (holdPost) await postRelease.promise;
         // The streamed find (#646): the find, then the end.
         res.writeHead(200, { "content-type": "application/x-ndjson" });
-        res.write(`${JSON.stringify({ setup: found })}\n`);
+        const first = {
+          setup: {
+            ...found,
+            harnesses: found.harnesses.map((h) =>
+              h.state === "ready" && foundChecking.includes(h.id)
+                ? {
+                    id: h.id,
+                    measured: h.measured,
+                    state: h.state,
+                    program: h.program,
+                    acpProgram: h.acpProgram,
+                    checking: true,
+                  }
+                : h,
+            ),
+          },
+        };
+        res.write(`${JSON.stringify(first)}\n`);
+        if (cutFind) {
+          res.end();
+          return;
+        }
         if (holdFind) await findRelease.promise;
         res.end(`${JSON.stringify({ done: true, setup: found })}\n`);
         return;
@@ -682,23 +710,131 @@ test("the setup table keeps its header and legend, and wraps an install command 
   assert.equal(continued.indexOf("@agentclientprotocol"), column, shown);
 });
 
-test("the setup spinner redraw timer stops when its panel closes", async (t) => {
-  const fake = await fakeDaemon(t, { holdFind: true });
+test("the setup spinner redraw timer draws an open pop-up, and stops when it closes", async (t) => {
+  const fake = await fakeDaemon(t, { holdFind: true, foundChecking: ["pi"] });
   let renders = 0;
   const box = makeBox(fake.d, { onRender: () => renders++ });
   t.mock.timers.enable({ apis: ["setInterval"] });
   const opening = box.showSetup();
-  await until("the find line to draw", () =>
-    /[◐◓◑◒]/.test(
+  // pi's row spinner, not the legend's glyph: one line's own cell.
+  await until("pi's row to show the spinner", () =>
+    /^ {3}pi\s+✓\s+pi-acp ✓\s+[◐◓◑◒]$/m.test(
       stripTerminalSequences(box.panel?.body.render(80).join("\n") ?? ""),
     ),
   );
+  const open = renders;
+  t.mock.timers.tick(1000);
+  assert.ok(renders > open, "an open pop-up is redrawn by a tick");
   box.hidePanel();
   const atClose = renders;
   t.mock.timers.tick(1000);
   assert.equal(renders, atClose, "a closed setup panel is not redrawn");
   fake.findRelease.resolve();
   await opening;
+});
+
+test("a find stream that ends early keeps its rows, clears the checking marks and leaves the models alone (#646)", async (t) => {
+  const withModels = (id: string): HarnessesReply["harnesses"][number] => ({
+    id: "pi",
+    measured: true,
+    state: "ready",
+    program: "pi",
+    acpProgram: "pi-acp",
+    models: [{ id, name: id }],
+  });
+  const claudeMain = reply().harnesses[1];
+  assert.ok(claudeMain);
+  const fake = await fakeDaemon(t, {
+    got: { ...reply(true), harnesses: [withModels("m-start"), claudeMain] },
+    found: { ...reply(true), harnesses: [withModels("m-found"), claudeMain] },
+    foundChecking: ["pi"],
+    cutFind: true,
+  });
+  const box = makeBox(fake.d, { rooms: twoRooms(), view: { roomId: "r1" } });
+  /** The add form's model row once `agent` is the harness. Closes it. */
+  const modelPicks = (agent: string) => {
+    box.addForm();
+    box.panel?.body.handleInput?.("\r");
+    type(box, `${agent}\r`);
+    for (let i = 0; i < 4; i++) box.panel?.body.handleInput?.("\x1b[B");
+    box.panel?.body.handleInput?.("\r");
+    const rows = shownOf(box);
+    box.hidePanel();
+    return rows;
+  };
+  await box.atStart();
+  assert.match(modelPicks("pi"), /m-start/);
+
+  await box.showSetup();
+  // The stream ended without its done line. pi is still on screen, and no
+  // longer marked as being checked.
+  const shown = stripTerminalSequences(
+    box.panel?.body.render(80).join("\n") ?? "",
+  );
+  assert.match(shown, /^ {3}pi\s+✓\s+pi-acp ✓$/m);
+  assert.doesNotMatch(shown, /^ {3}pi.*[◐◓◑◒]/m);
+  // A find that never finished is not learned: the forms keep the models
+  // the start knew.
+  const after = modelPicks("pi");
+  assert.match(after, /m-start/);
+  assert.doesNotMatch(after, /m-found/);
+});
+
+test("a tall setup table keeps its header, legend and key hint in the pop-up, with the selected command in view (#646)", async (t) => {
+  // Eight agents that each need a login line, then two with a command: far
+  // more lines than a 24-row terminal's pop-up has.
+  const many: HarnessesReply = {
+    checkedAt: "now",
+    done: false,
+    harnesses: [
+      ...Array.from({ length: 8 }, (_, i) => ({
+        id: `agent-${i}`,
+        measured: true,
+        state: "ready" as const,
+        program: `agent-${i}`,
+        acpProgram: `agent-${i}-acp`,
+        login: "logged_out" as const,
+        loginHint: `agent-${i} login`,
+      })),
+      {
+        id: "claude",
+        measured: true,
+        state: "main_only" as const,
+        program: "claude",
+        acpProgram: "claude-agent-acp",
+        install: "npm i -g @agentclientprotocol/claude-agent-acp@0.89.1",
+      },
+      {
+        id: "codex",
+        measured: true,
+        state: "main_only" as const,
+        program: "codex",
+        acpProgram: "codex-acp",
+        install: "npm i -g @agentclientprotocol/codex-acp@2.2.2",
+      },
+    ],
+  };
+  const fake = await fakeDaemon(t, { got: many, found: many });
+  const frames: unknown[] = [];
+  const box = makeBox(fake.d, { frames });
+  await box.showSetup();
+  const frame = frames.at(-1) as { render(width: number): string[] };
+  const lines = frame.render(80).map(stripTerminalSequences);
+  // pi-tui keeps the first 80% of a pop-up's lines (19 of 24 rows here), so
+  // anything under that line count is what the person never sees.
+  assert.ok(
+    lines.length <= Math.floor((24 * 80) / 100),
+    `${lines.length} lines:\n${lines.join("\n")}`,
+  );
+  const shown = lines.join("\n");
+  assert.match(shown, /harness\s+installed\s+acp wrapper/);
+  assert.match(shown, /◐ checking/);
+  assert.match(shown, /Space check · Enter done · Esc later/);
+  // The cursor's own command stays in view.
+  assert.match(
+    shown,
+    /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
+  );
 });
 
 test("an install that ends after Esc says so on the status line", async (t) => {

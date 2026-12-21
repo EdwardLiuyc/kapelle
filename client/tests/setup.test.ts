@@ -312,16 +312,19 @@ test("the streamed find draws the agents first, then each one as its check ends 
     drawn[2]?.harnesses.find((h) => h.id === "pi")?.checking,
     undefined,
   );
+  if ("cut" in r) assert.fail("a stream with its done line is not a cut");
   assert.ok(r.ok);
   assert.equal(r.body.harnesses.find((h) => h.id === "pi")?.login, "ok");
 });
 
-test("a find stream cut early answers with what was drawn (#646)", async (t) => {
+test("a find stream that ends without its done line is a cut, not a find (#646)", async (t) => {
   const ready = reply(true, true);
+  const drawn: HarnessesReply[] = [];
   const d = await streamServer(t, [{ setup: ready }]);
-  const r = await findAgainStream(d, () => {});
-  assert.ok(r.ok);
-  assert.deepEqual(r.body, ready);
+  const r = await findAgainStream(d, (each) => drawn.push(each));
+  if (!("cut" in r)) assert.fail("a stream without a done line is not a find");
+  assert.deepEqual(r.drawn, ready);
+  assert.deepEqual(drawn, [ready]);
 });
 
 test("a daemon before 2.6 ignores the stream flag and answers one JSON reply (#646)", async (t) => {
@@ -350,6 +353,7 @@ test("a daemon before 2.6 ignores the stream flag and answers one JSON reply (#6
     },
     (each) => drawn.push(each),
   );
+  if ("cut" in r) assert.fail("an old daemon's single reply is not a cut");
   assert.ok(r.ok);
   assert.deepEqual(r.body, old);
   assert.deepEqual(drawn, [old]);

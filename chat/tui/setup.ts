@@ -26,7 +26,7 @@ import { printable } from "../../client/room.ts";
 import { spin } from "../view.ts";
 
 /** One line of the pop-up, as `chat/tui/panel.ts` draws it. */
-interface SetupLine {
+export interface SetupLine {
   text: string;
   tone?: "dim" | "warn";
   /** The agent the person may install from this line (M9-3b): its command. */
@@ -88,12 +88,18 @@ const under = (h: HarnessEntry): SetupLine[] => {
   return lines;
 };
 
-/** The pop-up's lines for find `r`. The caller wraps them: the header and
- *  the legend always show. */
-export function setupRows(r: HarnessesReply): SetupLine[] {
-  // A pre-M9-3 daemon sends a bare list with no state: its contract is no
-  // lines, not rows of crosses.
-  if (!r.harnesses.some((h) => h.state)) return [];
+/** The table's parts: the header and the legend always show, and the agent
+ *  rows are what a short pop-up scrolls. */
+export interface SetupTable {
+  header: SetupLine;
+  rows: SetupLine[];
+  legend: SetupLine;
+}
+
+/** The table for find `r`, or nothing for a pre-M9-3 daemon: a bare list
+ *  with no state is no lines, not rows of crosses. */
+export function setupTable(r: HarnessesReply): SetupTable | undefined {
+  if (!r.harnesses.some((h) => h.state)) return undefined;
   const known = r.harnesses
     .filter((h) => h.state)
     .sort(
@@ -133,10 +139,17 @@ export function setupRows(r: HarnessesReply): SetupLine[] {
       tone: "dim",
     });
   }
-  return [
-    { text: row(HEAD), tone: "dim" },
-    ...body,
-    { text: "" },
-    { text: LEGEND, tone: "dim" },
-  ];
+  return {
+    header: { text: row(HEAD), tone: "dim" },
+    rows: body,
+    legend: { text: LEGEND, tone: "dim" },
+  };
+}
+
+/** The pop-up's lines for find `r`: the table, a blank row, and the
+ *  legend. */
+export function setupRows(r: HarnessesReply): SetupLine[] {
+  const table = setupTable(r);
+  if (!table) return [];
+  return [table.header, ...table.rows, { text: "" }, table.legend];
 }

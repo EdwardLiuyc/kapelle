@@ -98,7 +98,7 @@ import { bold, cyan, dim, inverse, NO_DAEMON, yellow } from "../common.ts";
 import { rows, same, type View } from "../view.ts";
 import { logoLines } from "./logo.ts";
 import type { Queue } from "./question.ts";
-import { setupRows } from "./setup.ts";
+import { type SetupLine, setupTable } from "./setup.ts";
 import { EDITOR_THEME } from "./theme.ts";
 
 /** Let a pick list size its label column to its widest row, so a command
@@ -129,6 +129,16 @@ const SETUP_PAD = 3;
 const SETUP_HANG = 2;
 /** The width of the cursor and check box before an install command. */
 const SETUP_BOX = 6;
+/** The pop-up's own lines: the top border, the blank row under it, and the
+ *  bottom border. */
+const SETUP_CHROME = 3;
+/** Lines the setup pop-up may draw. pi-tui keeps the first 80% of an
+ *  overlay's lines, so a pop-up has to fit itself in that. */
+const setupRoom = () =>
+  Math.max(
+    6,
+    Math.floor(((process.stdout.rows || 24) * 80) / 100) - SETUP_CHROME,
+  );
 /** The non-harness pick entries that open a text box. */
 const TYPE_IT = new Set([OTHER_REF, OTHER_MODEL]);
 
@@ -644,6 +654,16 @@ function panelParts({
     setStatus();
   };
 
+  /** A find whose `checking` marks are gone: what a stream that ended early
+   *  drew, once nothing is being checked any more. */
+  const settled = (r: HarnessesReply | undefined): HarnessesReply | undefined =>
+    r && {
+      ...r,
+      harnesses: r.harnesses.map((h) =>
+        h.checking ? { ...h, checking: undefined } : h,
+      ),
+    };
+
   /** One setup line, in its tone. */
   const toned = (l: { text: string; tone?: "dim" | "warn" }) =>
     l.tone === "dim"
@@ -671,41 +691,93 @@ function panelParts({
     for (const id of checked) if (!boxes.includes(id)) checked.delete(id);
     let at = focus?.id === undefined ? 0 : Math.max(0, boxes.indexOf(focus.id));
     if (focus) focus.id = boxes[at];
-    const linesFor = () => {
-      if (!r) return [{ text: "looking for agents…", tone: "dim" as const }];
-      return setupRows(r);
-    };
     const pad = (s: string) => `${" ".repeat(SETUP_PAD)}${s}`;
     const hint = () => {
       if (checked.size) return "Enter setup · Space check · Esc later";
       if (boxes.length) return "Space check · Enter done · Esc later";
       return "Enter done · Esc later";
     };
+    /** One table line as drawn. The first piece of a command line is tagged
+     *  with the agent its check box installs. */
+    const piecesOf = (
+      l: SetupLine,
+      w: number,
+    ): { text: string; install?: string }[] => {
+      if (!l.install) {
+        return wrapTextWithAnsi(toned(l), w).map((text) => ({
+          text: pad(text),
+        }));
+      }
+      // The box hangs in the padding; a wrapped command goes on under its
+      // own start.
+      const box = `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `;
+      const indent = SETUP_PAD - SETUP_HANG;
+      const [head, ...tail] = wrapTextWithAnsi(
+        toned(l),
+        Math.max(1, w - (SETUP_BOX - SETUP_HANG)),
+      );
+      return [
+        {
+          text: `${" ".repeat(indent)}${box}${head ?? ""}`,
+          install: l.install,
+        },
+        ...tail.map((piece) => ({
+          text: `${" ".repeat(indent + SETUP_BOX)}${piece}`,
+        })),
+      ];
+    };
+    /** The rows that fit `room` lines, around the selected command (#646):
+     *  pi-tui cuts a pop-up's lines at 80% of the terminal's rows, from the
+     *  bottom, so the header, the legend and the key hint must not depend on
+     *  how many agents there are. */
+    const scrolled = (
+      rows: { text: string; install?: string }[],
+      room: number,
+    ): string[] => {
+      const size = Math.max(1, room - 2);
+      const selected = rows.findIndex((row) => row.install === boxes[at]);
+      let start = 0;
+      if (selected > size - 1) {
+        start = Math.min(selected - (size - 1), rows.length - size);
+      }
+      const hidden = (n: number) => dim(`… ${n} row${n === 1 ? "" : "s"}`);
+      return [
+        ...(start > 0 ? [pad(hidden(start))] : []),
+        ...rows.slice(start, start + size).map((row) => row.text),
+        ...(start + size < rows.length
+          ? [pad(hidden(rows.length - start - size))]
+          : []),
+      ];
+    };
     return {
       render: (w) => {
         const inner = Math.max(1, w - 2 * SETUP_PAD);
-        return [
+        const table = r ? setupTable(r) : undefined;
+        const head = r
+          ? table?.header
+          : { text: "looking for agents…", tone: "dim" as const };
+        const above = [
           ...before.flatMap((l) => wrapTextWithAnsi(toned(l), inner).map(pad)),
           ...(before.length ? [""] : []),
-          ...linesFor().flatMap((l) => {
-            if (!l.install) return wrapTextWithAnsi(toned(l), inner).map(pad);
-            // The box hangs in the padding; a wrapped command goes on under
-            // its own start.
-            const box = `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `;
-            const indent = SETUP_PAD - SETUP_HANG;
-            const [head, ...tail] = wrapTextWithAnsi(
-              toned(l),
-              Math.max(1, inner - (SETUP_BOX - SETUP_HANG)),
-            );
-            return [
-              `${" ".repeat(indent)}${box}${head ?? ""}`,
-              ...tail.map(
-                (piece) => `${" ".repeat(indent + SETUP_BOX)}${piece}`,
-              ),
-            ];
-          }),
+        ];
+        const top = head ? piecesOf(head, inner).map((p) => p.text) : [];
+        const tail = [
+          "",
+          ...(table
+            ? wrapTextWithAnsi(toned(table.legend), inner).map(pad)
+            : []),
           "",
           ...wrapTextWithAnsi(dim(hint()), inner).map(pad),
+        ];
+        const rows = (table?.rows ?? []).flatMap((l) => piecesOf(l, inner));
+        const room = setupRoom() - above.length - top.length - tail.length;
+        return [
+          ...above,
+          ...top,
+          ...(rows.length > room
+            ? scrolled(rows, room)
+            : rows.map((row) => row.text)),
+          ...tail,
         ];
       },
       handleInput(key) {
@@ -754,15 +826,20 @@ function panelParts({
       tui.requestRender();
     }, 1000);
     let found: HarnessesReply | undefined;
+    /** The find as last drawn, so a stream that never ended can be settled. */
+    let drawn: HarnessesReply | undefined;
+    let cut = false;
     let error: string | undefined;
     try {
       const r = await findAgainStream(d, (reply) => {
+        drawn = reply;
         // Closed, or replaced, while the daemon looked.
         if (panel?.setup !== generation) return;
         showPanel(SETUP, setupList(reply, [], checked, focus), generation);
         tui.requestRender();
       });
-      if (r.ok) found = r.body;
+      if ("cut" in r) cut = true;
+      else if (r.ok) found = r.body;
       else error = r.error.message;
     } catch (err) {
       // `fetch` throws a TypeError when no daemon answers. A broken reply is
@@ -771,10 +848,21 @@ function panelParts({
       else error = err instanceof Error ? err.message : String(err);
     }
     stopTicker();
+    // Only a finished find is learned: one that ended early still has
+    // agents whose saved models it never read, and learning it would drop
+    // them from the forms.
     if (found) learn(found, order);
     if (panel?.setup !== generation) return;
     if (found) {
       showPanel(SETUP, setupList(found, [], checked, focus), generation);
+    } else if (cut) {
+      // Keep what was drawn, but stop saying anything is being checked: the
+      // stream is over and nobody will report for those rows.
+      showPanel(
+        SETUP,
+        setupList(settled(drawn), [], checked, focus),
+        generation,
+      );
     } else {
       panel.error = error ?? NO_DAEMON;
     }
