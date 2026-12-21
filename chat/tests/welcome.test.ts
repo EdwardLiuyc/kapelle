@@ -55,7 +55,8 @@ test("the logo fits at its exact width and row count, and hides one short", () =
     );
     assert.match(text, /1\. \/setup/);
   }
-  // `k` is narrower and needs one fewer row: its tag line is part of the logo.
+  // `k` is narrower but taller (13 rows against `score`'s 12): its tag
+  // line is part of the logo.
   assert.match(plain(welcomeLines(23, 13, "k")).join("\n"), /many agents,/);
   for (const [width, rows] of [
     [22, 13],

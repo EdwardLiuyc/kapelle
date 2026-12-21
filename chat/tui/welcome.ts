@@ -26,7 +26,7 @@ const STEPS = [
   `2. ${bold("/chat <agent>")}: talk to one agent. ${bold("/new")}: a room for many agents.`,
   `3. ${bold("kapelle demo")}: try a room, with no login and no cost.`,
   "",
-  dim(`${bold("ctrl+o")} for the menu, ${bold("/help")} for all commands.`),
+  `${bold("ctrl+o")}${dim(" for the menu, ")}${bold("/help")}${dim(" for all commands.")}`,
   dim("ctrl+c twice leaves."),
 ];
 

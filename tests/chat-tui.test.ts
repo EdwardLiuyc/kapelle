@@ -605,6 +605,47 @@ test("with no room or chat the screen is the welcome screen with no sidebar, and
   assert.equal(await screen.exited, 0, plainText(screen.out()));
 });
 
+test("a narrow welcome screen shows no strip, and a room started elsewhere brings it back (#664)", {
+  skip: noPty,
+}, async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const cwd = await added(d, await gitRepo(t));
+  const screen = await ptyScreen(
+    t,
+    "stty cols 60 rows 30; node cli.ts chat",
+    { XDG_RUNTIME_DIR: runtime },
+    "for all commands.",
+  );
+  // Below 76 columns the sidebar starts hidden. With no room, the strip
+  // that stands in for it is hidden too.
+  const before = [...screenRows(screen.out()).values()];
+  assert.ok(
+    before.some((r) => /many agents, one room/.test(r)),
+    JSON.stringify(before),
+  );
+  assert.ok(!before.some((r) => r.startsWith("»")), JSON.stringify(before));
+  // A room started elsewhere opens it, and the strip comes back because
+  // the person's sidebar choice was the hidden one.
+  const open = await api<RoomReply>(d, "POST", "/rooms", {
+    cwd,
+    agents: [{ cmd: REMEMBER, name: "ann" }],
+  });
+  assert.equal(open.status, 201, open.body.error?.message);
+  await screen.seen(`room ${open.body.id}`);
+  await until("the strip replaces the welcome screen", () => {
+    const now = [...screenRows(screen.out()).values()];
+    return (
+      now.some((r) => r.startsWith("»")) &&
+      !now.some((r) => /for all commands/.test(r))
+    );
+  });
+  const after = [...screenRows(screen.out()).values()];
+  assert.ok(!after.some((r) => r.includes("«")), JSON.stringify(after));
+  screen.child.stdin.write(LEAVE);
+  assert.equal(await screen.exited, 0, plainText(screen.out()));
+});
+
 test("a chat started elsewhere ends the welcome screen and shows the sidebar (#664)", {
   skip: noPty,
 }, async (t) => {
