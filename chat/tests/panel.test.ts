@@ -22,11 +22,13 @@ import type {
 } from "../../client/contract.ts";
 import type { DaemonAddress } from "../../client/daemon.ts";
 import { FOLDER_GONE } from "../../client/folder.ts";
+import { questionQueue } from "../../client/questions.ts";
 import { newRoomState, type RoomState } from "../../client/room.ts";
 import type { Followed } from "../../client/roomset.ts";
 import { tempDir, until } from "../../integration/helpers.ts";
 import { yellow } from "../common.ts";
 import { border, panelParts } from "../tui/panel.ts";
+import { type Question, questionParts } from "../tui/question.ts";
 
 test("the top border keeps its corner and the title's start at any width, and the count gives way first (M7-4)", () => {
   const title = "asker wants to edit";
@@ -94,7 +96,126 @@ test("every popup has a blank row under its top border and before its hint or bo
   lines = check();
   assert.ok(blank(lines.at(-2)), lines.join("\n"));
   assert.doesNotMatch(lines.at(-3) ?? "", /^┃ *┃$/);
+
+  // Help has no hint: the blank row is bottom padding.
   box.hidePanel();
+  box.showHelp();
+  lines = check();
+  assert.ok(blank(lines.at(-2)), lines.join("\n"));
+  assert.doesNotMatch(lines.at(-3) ?? "", /^┃ *┃$/);
+
+  // A folder field: input, blank line, then its hint.
+  box.hidePanel();
+  box.chatForm();
+  down(box, 4);
+  pressKey(box, "\r");
+  lines = check();
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /Leave empty for a scratch folder/);
+
+  // A row that loads and an empty pick list each end with blank + hint.
+  box.hidePanel();
+  box.loopForm();
+  down(box, 1);
+  pressKey(box, "\r");
+  lines = check();
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /Esc back/);
+  await until("no recipes", () =>
+    /no recipes/.test(
+      (frames.at(-1) as { render(w: number): string[] })
+        .render(48)
+        .map(stripTerminalSequences)
+        .join("\n"),
+    ),
+  );
+  lines = check();
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /Enter\/Esc back/);
+  box.hidePanel();
+});
+
+test("the question box ends with a blank row before its hint, and fits the pop-up's height (#660)", async (t) => {
+  // Fix the terminal height so the box's 80% budget is known, without
+  // assuming stdout is a TTY (where rows is a getter, not a setter).
+  const rows = Object.getOwnPropertyDescriptor(process.stdout, "rows");
+  Object.defineProperty(process.stdout, "rows", {
+    value: 24,
+    configurable: true,
+  });
+  t.after(() => {
+    if (rows) Object.defineProperty(process.stdout, "rows", rows);
+    else Reflect.deleteProperty(process.stdout, "rows");
+  });
+  const r = followed("r1", "app", ["ann"]);
+  const blank = (line: string | undefined) => /^┃ +┃$/.test(line ?? "");
+  const open = (q: Question) => {
+    const frames: unknown[] = [];
+    const box = makeBox(NO_DAEMON_YET, {
+      rooms: new Map([["r1", r]]),
+      view: { roomId: "r1" },
+      frames,
+    });
+    const queue = questionQueue<{ r: Followed; q: Question }>((roomId, id) =>
+      roomId === "r1" && id === q.id ? { r, q } : undefined,
+    );
+    queue.add(q.id, "r1");
+    const { question } = questionParts({
+      d: NO_DAEMON_YET,
+      fresh: async () => {},
+      queue,
+      editor: { getText: () => "" },
+      box,
+      side: { focus() {}, fill() {} } as unknown as Parameters<
+        typeof questionParts
+      >[0]["side"],
+      setStatus() {},
+      say() {},
+      done: () => false,
+      prefill: () => "",
+    });
+    question(q.id);
+    return (frames.at(-1) as { render(w: number): string[] })
+      .render(48)
+      .map(stripTerminalSequences);
+  };
+
+  // A normal question: top padding, content, a blank row, then its hint.
+  const lines = open({
+    seq: 1,
+    participantId: "p-ann",
+    at: "now",
+    type: "permission",
+    id: "q1",
+    title: "edit A.ts",
+    kind: "edit",
+    input: { path: "A.ts" },
+  });
+  assert.ok(blank(lines[1]), `top padding: ${lines.join("\n")}`);
+  assert.ok(blank(lines.at(-3)), lines.join("\n"));
+  assert.match(lines.at(-2) ?? "", /1-2 ↑↓ pick · enter answer · esc later/);
+  assert.match(lines.at(-1) ?? "", /^┗/);
+
+  // The box's 80% height budget must include the new blank row: a long
+  // question otherwise draws one line too tall, and the overlay clips its
+  // bottom border.
+  const long = open({
+    seq: 1,
+    participantId: "p-ann",
+    at: "now",
+    type: "permission",
+    id: "q2",
+    title: `Ship it ${"now ".repeat(200)}`,
+    kind: "execute",
+    input: Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`key${i}`, "x".repeat(200)]),
+    ),
+  });
+  assert.ok(
+    long.length <= Math.floor(24 * 0.8),
+    `the question box is ${long.length} lines, over the ${Math.floor(24 * 0.8)}-row overlay`,
+  );
+  assert.match(long.at(-1) ?? "", /^┗/);
 });
 
 function deferred() {
