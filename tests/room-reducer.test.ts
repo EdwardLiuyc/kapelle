@@ -1508,6 +1508,40 @@ test("a tool detail comes from the shape of its input: an intent row, then a lis
     }),
     ["/w"],
   );
+  // `paths` is a location: it ranks with `path`, after what runs, and a
+  // search with a bare title shows its term too (#677 review).
+  assert.deepEqual(
+    detail({ title: "grep", rawInput: { pattern: "needle", paths: "/w" } }),
+    ["/w needle"],
+  );
+  // A group the title says in full gives way to the next one: the
+  // pattern still shows when the title says the path (#677 review), the
+  // command when it says the query, the path when it says the code.
+  assert.deepEqual(
+    detail({
+      title: "Read notes.md",
+      rawInput: { pattern: "needle", paths: "notes.md" },
+    }),
+    ["needle"],
+  );
+  assert.deepEqual(
+    detail({ title: "search foo", rawInput: { queries: ["foo"], cmd: "ls" } }),
+    ["ls"],
+  );
+  assert.deepEqual(
+    detail({ title: "ls", rawInput: { code: "ls", path: "/w/a" } }),
+    ["/w/a"],
+  );
+  // ... but a said part never brings the description back.
+  assert.deepEqual(
+    detail({ title: "ls", rawInput: { cmd: "ls", description: "list" } }),
+    [undefined],
+  );
+  // A list counts only its text items.
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { queries: [42, "a", null, "b"] } }),
+    ["2 queries · a"],
+  );
   // An intent the title already says is no row of its own.
   assert.deepEqual(
     detail({ title: "list it", rawInput: { intent: "list it", cmd: "ls" } }),

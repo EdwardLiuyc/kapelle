@@ -176,14 +176,18 @@ const DETAIL_KEYS = [
   "file_path",
   "filePath",
   "file",
+  "paths",
   "pattern",
   "query",
   "url",
 ];
 /** A person's words for what the call does: the detail's first row. */
 const SUMMARY_KEYS = ["intent", "summary"];
-/** A list of commands, searches or paths: its first item and a count. */
-const LIST_KEYS = ["commands", "queries", "paths"];
+/** A list of commands or searches: before code and the keys above. */
+const LIST_KEYS = ["commands", "queries"];
+/** The keys whose value may be a list: kept as its first item and a
+ *  count. `paths` is a location, so it ranks with `path` (#669 review). */
+const PREVIEW_KEYS = [...LIST_KEYS, "paths"];
 /** A script: only its first line is kept, never the whole of it. */
 const CODE_KEYS = ["code", "script"];
 /** The most a tool row's title or detail keeps, in characters per line. */
@@ -543,13 +547,14 @@ function detailInput(raw: unknown): Record<string, string> {
     const v = str(at(k));
     if (v) input[k] = v;
   }
-  // A list is kept as its preview: `3 queries · first`.
-  for (const k of LIST_KEYS) {
+  // A list is kept as its preview: `3 queries · first`. Only its text
+  // items count.
+  for (const k of PREVIEW_KEYS) {
     const v = at(k);
-    const first = Array.isArray(v) ? str(v[0]) : str(v);
+    const items = (Array.isArray(v) ? v : [v]).flatMap((x) => str(x) ?? []);
+    const [first] = items;
     if (!first) continue;
-    input[k] =
-      Array.isArray(v) && v.length > 1 ? `${v.length} ${k} · ${first}` : first;
+    input[k] = items.length > 1 ? `${items.length} ${k} · ${first}` : first;
   }
   for (const k of CODE_KEYS) {
     const line = str(at(k))
@@ -562,10 +567,12 @@ function detailInput(raw: unknown): Record<string, string> {
 }
 
 /** The detail: up to two parts, each left out when the title says it.
- *  First the intent or summary, on one row. Then the first concrete part:
- *  a list, the language and first line of code, else the command, path,
- *  pattern, query or url. The description or the first location shows
- *  only when nothing else does. So an intent never hides what runs (#669).
+ *  First the intent or summary: its first line, on one row. Then the first
+ *  concrete part the title does not say: a list, the language and first
+ *  line of code, else the command, path, pattern, query or url. A group
+ *  the title says in full gives way to the next. The description or the
+ *  first location shows only when there is no concrete part at all. So an
+ *  intent never hides what runs (#669).
  *  A part the title already says is left out: between spaces or at an
  *  end, also in quotes or backticks, or as the end of a path, since
  *  claude's title gives a path from its folder. Only a title word with a
@@ -582,16 +589,21 @@ function detailOf({ title, input, location }: ToolSlot) {
   const fresh = (vs: (string | undefined)[]) =>
     vs.filter((v): v is string => Boolean(v) && !said(v as string));
   const summary = fresh(SUMMARY_KEYS.map((k) => input[k]))[0];
-  const list = LIST_KEYS.find((k) => input[k]);
-  const code = CODE_KEYS.find((k) => input[k]);
+  const lists = LIST_KEYS.flatMap((k) => input[k] ?? []);
+  const code = CODE_KEYS.flatMap((k) =>
+    input[k] ? [[input.language, input[k]].filter(Boolean).join(" · ")] : [],
+  );
   const parts = DETAIL_KEYS.flatMap((k) => input[k] ?? []);
-  let shown: string[] = [];
-  if (list) shown = fresh([input[list]]);
-  else if (code)
-    shown = fresh([[input.language, input[code]].filter(Boolean).join(" · ")]);
-  else if (parts.length > 0) shown = fresh(parts);
-  else if (!summary) shown = fresh([input.description, location]).slice(0, 1);
-  // The summary is one row; what runs keeps its own rows (#351).
+  // One list or one line of code; the keys above all together.
+  let shown =
+    [fresh(lists).slice(0, 1), fresh(code).slice(0, 1), fresh(parts)].find(
+      (g) => g.length > 0,
+    ) ?? [];
+  if (!summary && lists.length + code.length + parts.length === 0) {
+    shown = fresh([input.description, location]).slice(0, 1);
+  }
+  // The summary is one row, and its other lines are dropped; what runs
+  // keeps its own rows (#351).
   const rows = summary ? [toolText(summary.trim(), false).split("\n")[0]] : [];
   // Only a `command` or `cmd` on its own is a shell command. A pattern, a
   // path or a url can hold a `;` that separates nothing, and pi's
