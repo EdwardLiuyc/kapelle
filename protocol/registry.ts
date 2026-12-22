@@ -285,11 +285,11 @@ export const AGENTS: Record<string, AgentEntry> = {
         auto: "https://agentclientprotocol.com/protocol/session-modes#autopilot",
       },
       usage: "cumulative",
-      // §M0-9, on 1.0.88, 2026-09-27, and again on 2026-10-21.
+      // §M0-9, on 1.0.88, 2026-09-27, and again on 2026-10-21 and 2026-12-22.
       loads: true,
-      // Every field measured again on 1.0.91 (#296), except `modeMap.auto`,
+      // Every field measured again on 1.0.129 (#669), except `modeMap.auto`,
       // which we never send.
-      measuredOn: { version: "1.0.91", date: "2026-10-21" },
+      measuredOn: { version: "1.0.129", date: "2026-12-22" },
     },
   },
 

@@ -18,6 +18,11 @@
  * commands of one line back on one row. Every screen draws the first line
  * with its own prefix and the rest under it.
  *
+ * **A tool's detail comes from the shape of its `rawInput`** (#669), never
+ * from a tool's or a harness's name: an intent or summary, a list, a line
+ * of code, a command, a path or a search. So a tool no harness had when
+ * this was written still shows what it does. `detailOf` has the order.
+ *
  * **It mutates the state it is given.** An answer arrives one chunk at a
  * time, and copying the timeline per chunk would be quadratic. `applyLine`
  * returns the entry it added or changed, so a screen redraws only that one.
@@ -161,16 +166,26 @@ type Question = Extract<Entry, { type: "permission" }>;
 type Tool = Extract<Entry, { type: "tool" }>;
 
 /** The `rawInput` keys a tool row may show, in this order (#240). Never a
- *  whole file (`old_string`, `file_text`, `content`) or `rawOutput`. */
+ *  whole file (`old_string`, `file_text`, `content`) or `rawOutput`. The
+ *  keys go by the shape of the argument, never by a tool's or a harness's
+ *  name (#669): a summary, a list, code, then these. */
 const DETAIL_KEYS = [
   "command",
+  "cmd",
   "path",
   "file_path",
   "filePath",
+  "file",
   "pattern",
   "query",
   "url",
 ];
+/** A person's words for what the call does: the detail's first row. */
+const SUMMARY_KEYS = ["intent", "summary"];
+/** A list of commands, searches or paths: its first item and a count. */
+const LIST_KEYS = ["commands", "queries", "paths"];
+/** A script: only its first line is kept, never the whole of it. */
+const CODE_KEYS = ["code", "script"];
 /** The most a tool row's title or detail keeps, in characters per line. */
 const TOOL_TEXT = 200;
 /** The most lines a tool row's title or detail shows, before `… N more
@@ -516,16 +531,40 @@ function detailInput(raw: unknown): Record<string, string> {
   // Filled key by key below, so the literal starts empty.
   // pi-lens-ignore: no-known-value-widening
   const input: Record<string, string> = {};
-  for (const k of [...DETAIL_KEYS, "description"]) {
-    // pi-lens-ignore: no-unsafe-dictionary-unknown
-    const v = str((raw as Record<string, unknown>)[k]);
+  // pi-lens-ignore: no-unsafe-dictionary-unknown
+  const at = (k: string) => (raw as Record<string, unknown>)[k];
+  for (const k of [
+    ...SUMMARY_KEYS,
+    ...DETAIL_KEYS,
+    "description",
+    "language",
+  ]) {
+    const v = str(at(k));
     if (v) input[k] = v;
+  }
+  // A list is kept as its preview: `3 queries · first`.
+  for (const k of LIST_KEYS) {
+    const v = at(k);
+    const first = Array.isArray(v) ? str(v[0]) : str(v);
+    if (!first) continue;
+    input[k] =
+      Array.isArray(v) && v.length > 1 ? `${v.length} ${k} · ${first}` : first;
+  }
+  for (const k of CODE_KEYS) {
+    const line = str(at(k))
+      ?.split("\n")
+      .find((l) => l.trim())
+      ?.trim();
+    if (line) input[k] = line;
   }
   return input;
 }
 
-/** The detail line: the command, path, pattern, query or url; else the
- *  description or the first location, the first the title does not say.
+/** The detail: up to two parts, each left out when the title says it.
+ *  First the intent or summary, on one row. Then the first concrete part:
+ *  a list, the language and first line of code, else the command, path,
+ *  pattern, query or url. The description or the first location shows
+ *  only when nothing else does. So an intent never hides what runs (#669).
  *  A part the title already says is left out: between spaces or at an
  *  end, also in quotes or backticks, or as the end of a path, since
  *  claude's title gives a path from its folder. Only a title word with a
@@ -539,21 +578,32 @@ function detailOf({ title, input, location }: ToolSlot) {
     ` ${title} `.includes(` ${v} `) ||
     ` ${bare} `.includes(` ${v} `) ||
     paths.some((w) => v.endsWith(`/${w}`));
+  const fresh = (vs: (string | undefined)[]) =>
+    vs.filter((v): v is string => Boolean(v) && !said(v as string));
+  const summary = fresh(SUMMARY_KEYS.map((k) => input[k]))[0];
+  const list = LIST_KEYS.find((k) => input[k]);
+  const code = CODE_KEYS.find((k) => input[k]);
   const parts = DETAIL_KEYS.flatMap((k) => input[k] ?? []);
-  const shown =
-    parts.length > 0
-      ? parts.filter((v) => !said(v))
-      : [input.description, location]
-          .filter((v): v is string => Boolean(v) && !said(v as string))
-          .slice(0, 1);
-  if (shown.length === 0) return undefined;
+  let shown: string[] = [];
+  if (list) shown = fresh([input[list]]);
+  else if (code)
+    shown = fresh([[input.language, input[code]].filter(Boolean).join(" · ")]);
+  else if (parts.length > 0) shown = fresh(parts);
+  else if (!summary) shown = fresh([input.description, location]).slice(0, 1);
+  // The summary is one row; what runs keeps its own rows (#351).
+  const rows = summary ? [toolText(summary.trim(), false).split("\n")[0]] : [];
   // Only a `command` on its own is a shell command. A pattern, a path or
   // a url can hold a `;` that separates nothing, and pi's `str_replace`
   // joined with its path is an operation, not a command (#361 review).
-  return toolText(
-    shown.join(" "),
-    shown.length === 1 && shown[0] === input.command,
-  );
+  if (shown.length > 0) {
+    rows.push(
+      toolText(
+        shown.join(" "),
+        shown.length === 1 && shown[0] === input.command,
+      ),
+    );
+  }
+  return rows.length > 0 ? rows.join("\n") : undefined;
 }
 
 /** Sets the entry's title and detail from its slot. */

@@ -24,6 +24,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
 | Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
+| Tool-call payloads, copilot and kimi again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -2070,6 +2071,89 @@ write past 260 worked. A spawn `cwd` past 260 failed with `ENOENT`, and with the
 folders have 8.3 names, which fits the 112-character working folder of run 2. To
 run it again, start `.github/workflows/windows-probe.yml` by hand; that job left
 `code_checks.yml` after this run.
+
+## Tool-call payloads · six harnesses, and copilot and kimi again — 2026-12-22 (#669)
+
+**Question.** What does each harness put in a `tool_call` and a `tool_call_update`: the
+`title`, the `kind`, the `rawInput` keys and their types, and the `locations`? The room's
+tool detail is built from them (`client/room.ts`).
+
+**Method.** The client at `73fe579`. One `AcpAgent` per run, behind a stdio wire tap, in
+a new temporary folder that held `notes.md` (with the word `needle`) and `other.txt`. The
+policy said yes to every request. One prompt, in each harness's start mode: run
+`echo hi > shell.txt`, read `notes.md` with the file tool, search for `needle`, write
+`edit.txt`, and fetch `https://example.com`. Versions are the handshake's
+`agentInfo.version`. pi's extension tools do not load in a temporary folder, so their
+shapes come from the person's room logs (33 `events.jsonl` files from the last 14 days,
+pi and claude only).
+
+| harness | build | title | `rawInput` | `locations` |
+| --- | --- | --- | --- | --- |
+| opencode | **2.6.7** | the tool name (`shell`, `read`, `grep`, `write`, `webfetch`) on the `tool_call`; the shell's command on the update | `{}` or `{cwd}` on the `tool_call`; the input on the update: `command`, `workdir`; `path`; `pattern`, `path`; `path`, `content`; `url` | the folder for a shell call, else `[]`, on the `tool_call`; the folder or the file on the update |
+| pi-acp | 0.0.34 | the command for a shell call; else the tool name (`str_replace_editor`) | none for a shell call; `command` (`view`, `create`), `path`, `file_text` for the file tool | the file |
+| claude-agent-acp | 0.89.1 | a label (`Terminal`, `Read File`, `Preparing file…`, `Task`), then the command or `Read notes.md` on the update | `{}` on the `tool_call`; then `command`, `description`; `file_path`; `file_path`, `content`; `url`, `prompt`; the `Task` tool streams `description`, `subagent_type`, `prompt`, `run_in_background` key by key | `[]`, then the file with its line |
+| copilot | **1.0.129** | the command; prose (`Viewing …`, `Searching for 'needle'`, `Fetching …`); `apply_patch` | on the `tool_call`: `command`, `description`; `path`; `pattern`, `paths` (a string), `output_mode`; `url`, `max_length`. `apply_patch` sends the patch text spread into an object: keys `"0"`, `"1"`, … each one character | the file or the folder |
+| codex-acp | 2.2.2 | the command; `Editing files`; `Guardian Review` | `command` is the whole `/bin/bash -lc '…'`, with `cwd`; the edit has none; `Guardian Review` has ids, a number and two objects | none |
+| kimi | **2.10.2** | `Bash`, `Read`, `Grep`, `Write`, `FetchURL` on the `tool_call`; `Running: …`, `Reading notes.md`, `Searching for 'needle' in .` on the update | none on the `tool_call`; on the update `command`, `description`; `path`; `pattern`, `path`, `output_mode`; `path`, `content`; `url` | the file or the folder, from the update |
+
+In the room logs, pi's extension tools send `title` as the tool name and `kind: "other"`:
+
+| tool | `rawInput` |
+| --- | --- |
+| `ctx_execute` | `language` and `code`, often `intent`; sometimes `command` in place of `code`; `summary` is a boolean, once a string; `timeoutMs` |
+| `ctx_search` | `queries` (an array of strings), `source`, `scope`, `offset` |
+| `lens_diagnostics` | `paths` (an array of strings) or `path`, with `mode`, `scope`, `source` and numbers |
+| `read_symbol` | `path`, `symbol` |
+| `edit`, `write`, `read` (kinds `edit`, `edit`, `read`) | `path` with `edits` (an array of objects), `content`, or `limit` and `offset` |
+
+**What this means for the detail.** Every key the detail reads is a string, except the
+lists `commands`, `queries` and `paths`. `paths` is a string on copilot and a list on pi.
+No harness sent `intent`, `code` or `queries` itself: they come from a pi extension. The
+`summary` key can be a boolean, so only a string counts. copilot's spread patch has only
+number keys, so nothing from it is drawn. codex's `command` is the `bash -lc` wrapper of
+its title, so the detail shows the wrapper, as it did before. No harness sent a new label
+field: the extra fields are `name` (opencode, claude) and `_meta`.
+
+**copilot 1.0.129, every label again.** The same probes as §M9-1 re-measure, in each
+`modeMap` id but `auto`'s. Every label still holds:
+
+- `shell` `internal`: no `terminal/*` and no `fs/*` request. `argvChannel`
+  `notification`: the command is in `rawInput` on the `tool_call`, and the request has
+  `command` and `commands` (an empty list).
+- `#plan`: nothing ran and nothing was asked. `#agent`: it asked for the command and for
+  the edit (`fileName`, `diff`). Refused, it stopped after the first refusal, and the
+  turn ended `end_turn` with nothing written. Approved, both were written.
+- `usage` `cumulative`: input 15179 → 30401 for a one-word second turn.
+- `loads` `true`: after `session/load` in a new process it named the codeword.
+- New: a `configOptions` entry `allow_all` (`category: "permissions"`, `off`, `auto`,
+  `on`; start value `off`). kapelle does not send it.
+- The shell request offers only `allow_once` and `reject_once`; the edit and fetch
+  requests also offer `allow_always`.
+
+**kimi 2.10.2, every label again.** The mode ids are the same. Changed: **`plan` now fails
+a turn that tries a tool.** kimi sends `fs/read_text_file` for its own plan file in
+`~/.kimi-code/sessions/…/plans/`. The path guard refuses it as outside the root, and the
+prompt fails with `-32603` and the guard's message. A prompt that needs no tool still ends
+`end_turn` in `plan`. The rest holds:
+
+| mode | asked us | under `safe` | approved |
+| --- | --- | --- | --- |
+| `plan` | never | the turn fails as above; nothing written | — |
+| `default` | for the command and for the edit; title `Bash` or `Write`, no `kind`, `rawInput` `{}` | nothing written | both done; the write came through `fs/write_text_file` |
+| `auto` | never for the command | `shell.txt` written; our refusal of `fs/write_text_file` kept `edit.txt` out | — |
+| `yolo` | never for the command | the same as `auto` | — |
+
+- `usage` `absent`: no `usage` on the prompt reply; `usage_update` only.
+- `loads` `true`: after `session/load` in a new process it named the codeword.
+- kimi's own words for `auto` and `yolo` changed. `auto`: "Run unattended, including
+  sensitive operations, while honoring explicit deny rules." `yolo`: "Approve routine
+  operations automatically. Sensitive actions can still require confirmation."
+- kimi's `measuredOn` stays `2.3.0` until a person decides what `safe` sends now.
+
+**opencode updated itself to 2.6.7 during this run.** Only its tool calls were measured
+on 2.6.7, so its `measuredOn` stays `2.0.18`.
+
+---
 
 ## What this note does not cover
 
