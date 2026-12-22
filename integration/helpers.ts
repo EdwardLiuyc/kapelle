@@ -756,7 +756,7 @@ export function savedSetup(state: string): void {
  * A folder to use as `PATH`, with fake agents (M9-3). Each one prints a
  * version line, as the real one does.
  *
- * - opencode `v2.0.18` and kimi `2.3.0`: ready, their own ACP program.
+ * - opencode `v2.6.7` and kimi `2.10.2`: ready, their own ACP program.
  * - pi `1.3.0`, and pi-acp as an npm bin link to a package at `0.0.33`:
  *   ready, with a version warning. pi-acp writes `pi-acp.ran` beside its
  *   package if anything runs it: its version must come from the file.
@@ -771,8 +771,8 @@ export async function fakePath(t: TestContext): Promise<string> {
   await mkdir(bin);
   const script = async (file: string, body: string) =>
     writeFile(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  await script(join(bin, "opencode"), 'echo "opencode v2.0.18"');
-  await script(join(bin, "kimi"), "echo 2.3.0");
+  await script(join(bin, "opencode"), 'echo "opencode v2.6.7"');
+  await script(join(bin, "kimi"), "echo 2.10.2");
   await script(join(bin, "pi"), "echo 1.3.0");
   await script(join(bin, "claude"), 'echo "2.1.307 (Claude Code)"');
   await script(join(bin, "codex-acp"), "echo 2.2.2");

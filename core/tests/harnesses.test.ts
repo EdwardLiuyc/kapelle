@@ -67,9 +67,9 @@ test("the find gives each agent its state from PATH, the agent first", {
     id: "opencode",
     state: "ready",
     program: "opencode",
-    version: "2.0.18",
+    version: "2.6.7",
     acpProgram: "opencode",
-    acpVersion: "2.0.18",
+    acpVersion: "2.6.7",
   });
   assert.equal(byId.get("kimi")?.state, "ready");
   assert.equal(byId.get("kimi")?.warning, undefined);
@@ -352,7 +352,7 @@ test("the warning compares the ACP version, never the main version", () => {
         program: true,
         version: "99.0.0",
         acp: true,
-        acpVersion: "2.0.18",
+        acpVersion: "2.6.7",
       },
     },
   };
@@ -370,7 +370,7 @@ test("the warning compares the ACP version, never the main version", () => {
   };
   assert.match(
     describe(mismatched).find((a) => a.id === "opencode")?.warning ?? "",
-    /opencode 1\.0\.0 is not the build kapelle measured: 2\.0\.18/,
+    /opencode 1\.0\.0 is not the build kapelle measured: 2\.6\.7/,
   );
 });
 

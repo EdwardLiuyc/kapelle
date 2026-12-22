@@ -158,20 +158,21 @@ export const AGENTS: Record<string, AgentEntry> = {
       // `tool_call_update` (§M0-3, 2026-10-09, #240).
       argvChannel: "notification",
       // No permission request for a write inside the root: it wrote a file
-      // under `safe`. On 2.0.18 it asks for a write outside the root, and it
-      // also sends `fs/write_text_file` but writes the file even when we
-      // refuse that (§M9-1 re-measure). `false`, because the normal edit
-      // never asks, and `core/result.ts` reads that.
+      // under `safe`. 2.0.18 asked for a write outside the root (§M9-1
+      // re-measure); 2.6.7 asks for nothing and sends no `fs/*`: it wrote a
+      // file outside the root under `safe` (§Tool-call payloads, #669).
+      // `false`, and `core/result.ts` reads that.
       asksPermission: false,
       // Advertises no `modes` at all; the ids appear only in `configOptions`
       // with `category: "mode"`, yet `session/set_mode` accepts and validates
       // them. Mode discovery must read both fields or opencode looks modeless.
       modeMap: { safe: "plan", ask: "build", auto: "build" },
       usage: "per-turn",
-      // §M0-9, on 2.0.18, 2026-09-27, and again on 2026-10-21.
+      // §M0-9, on 2.0.18, 2026-09-27, and again on 2026-10-21; on 2.6.7,
+      // 2026-12-22.
       loads: true,
-      // Every field measured again on 2.0.18 (#296).
-      measuredOn: { version: "2.0.18", date: "2026-10-21" },
+      // Every field measured again on 2.6.7 (#669).
+      measuredOn: { version: "2.6.7", date: "2026-12-22" },
     },
   },
 
@@ -345,14 +346,19 @@ export const AGENTS: Record<string, AgentEntry> = {
       // names it only in its `content` text.
       argvChannel: "notification",
       asksPermission: true,
-      // `plan` runs no tool. `default` asks for every edit and command. `auto`
-      // and `yolo` run commands without asking. It writes files through
+      // `default` asks for every edit and command, so `safe` sends it too and
+      // refuses them, as codex's `read-only` does. `plan` would be safer by
+      // name, but on 2.10.2 it reads its plan file outside the root, the path
+      // guard refuses that, and the turn fails (§Tool-call payloads, #669).
+      // `auto` and `yolo` run commands without asking. It writes files through
       // `fs/write_text_file` in every mode, and honours our refusal (§Kimi Code).
-      modeMap: { safe: "plan", ask: "default", auto: "yolo" },
+      modeMap: { safe: "default", ask: "default", auto: "yolo" },
       // No `usage` on the prompt reply; it sends `usage_update` only.
       usage: "absent",
       loads: true,
-      measuredOn: { version: "2.3.0", date: "2026-10-21" },
+      // Every field measured again on 2.10.2 (#669), except `modeMap.auto`,
+      // which we never send.
+      measuredOn: { version: "2.10.2", date: "2026-12-22" },
     },
   },
 };

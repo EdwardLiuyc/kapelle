@@ -24,7 +24,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
 | Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
-| Tool-call payloads, copilot and kimi again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept |
+| Tool-call payloads; copilot, kimi and opencode again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -2072,7 +2072,7 @@ folders have 8.3 names, which fits the 112-character working folder of run 2. To
 run it again, start `.github/workflows/windows-probe.yml` by hand; that job left
 `code_checks.yml` after this run.
 
-## Tool-call payloads · six harnesses, and copilot and kimi again — 2026-12-22 (#669)
+## Tool-call payloads · six harnesses; copilot, kimi and opencode again — 2026-12-22 (#669)
 
 **Question.** What does each harness put in a `tool_call` and a `tool_call_update`: the
 `title`, the `kind`, the `rawInput` keys and their types, and the `locations`? The room's
@@ -2148,10 +2148,30 @@ prompt fails with `-32603` and the guard's message. A prompt that needs no tool 
 - kimi's own words for `auto` and `yolo` changed. `auto`: "Run unattended, including
   sensitive operations, while honoring explicit deny rules." `yolo`: "Approve routine
   operations automatically. Sensitive actions can still require confirmation."
-- kimi's `measuredOn` stays `2.3.0` until a person decides what `safe` sends now.
+- **`safe` sends `default` now, as `ask` does** (decided by the person, 2026-12-22). In
+  `default` kimi asks for every command and edit, and `safe` refuses them: the `default`
+  row above wrote nothing. codex's `read-only` works the same way. `measuredOn` is
+  `2.10.2`.
 
-**opencode updated itself to 2.6.7 during this run.** Only its tool calls were measured
-on 2.6.7, so its `measuredOn` stays `2.0.18`.
+**opencode 2.6.7, every label again.** It updated itself from 2.0.18 during this run.
+The same probes, in its start mode and in `plan` and `build`, under `safe` and approved,
+plus a write to a file outside the root under `safe`. Every label still holds, but what
+lies behind `asksPermission: false` changed:
+
+- `shell` `internal`: no `terminal/*`, and **no `fs/*` request at all**. 2.0.18 sent
+  `fs/write_text_file` (§M9-1 re-measure).
+- `argvChannel` `notification`: the `tool_call` is `shell` with `{cwd}`; the update has
+  the command as the title and in `rawInput.command`.
+- `asksPermission` `false`: no request in any run.
+- **A write outside the root asks nothing now.** Under `safe` it wrote `out.txt` in a
+  sibling folder with its `write` tool: no request and no `fs/write_text_file`. 2.0.18
+  asked, and a refusal held. So neither the policy nor the path guard sees an opencode
+  write. The person's `opencode.jsonc` sets no permission rule.
+- `modeMap`: `plan` wrote nothing and asked nothing. `build` and the start mode wrote both
+  files, unasked. The modes are still only in `configOptions` (`mode`: `build`, `plan`),
+  with no `modes` field.
+- `usage` `per-turn`: input 6914 → 17 for a one-word second turn.
+- `loads` `true`: after `session/load` in a new process it named the codeword.
 
 ---
 
