@@ -32,6 +32,7 @@ import {
   checkAgent,
   checkFields,
   dueForCheck,
+  fresherCheck,
   noteSession,
   readChecks,
   runChecks,
@@ -602,4 +603,24 @@ test("each result is saved when its own check ends, and a timed-out one is still
   assert.equal(failed?.login, "unknown");
   assert.equal(failed?.failed, "timeout");
   assert.equal(checkFields("kimi", failed).checkFailed, "timeout");
+});
+
+test("the newer of a check's result and the file's entry wins (#646)", () => {
+  const check = (
+    checkedAt: string,
+    login: AgentCheck["login"],
+  ): AgentCheck => ({
+    checkedAt,
+    login,
+  });
+  const earlier = check("2026-12-21T10:00:00.000Z", "logged_out");
+  const later = check("2026-12-21T10:00:01.000Z", "ok");
+  assert.equal(fresherCheck(earlier, undefined), earlier);
+  assert.equal(fresherCheck(undefined, later), later);
+  // A room reported after the check ended: its file entry is the truth.
+  assert.equal(fresherCheck(earlier, later), later);
+  // The write was dropped, so the file is older: the check's own result is
+  // the truth.
+  assert.equal(fresherCheck(later, earlier), later);
+  assert.equal(fresherCheck(earlier, earlier), earlier);
 });

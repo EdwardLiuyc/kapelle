@@ -455,6 +455,23 @@ export const noticeSeen = (kind: string): Seen => ({ login: fromNotice(kind) });
 export const failureSeen = (err: unknown): Seen | undefined =>
   authRequired(err) ? { login: "logged_out" } : undefined;
 
+/** The newer of two entries for one agent: what a check concluded and what
+ *  the file holds. A room's session reports after a check ended and writes
+ *  a later `checkedAt` with its own fields merged, so that entry wins; a
+ *  check whose write was dropped leaves an older entry in the file and its
+ *  own conclusion wins. */
+export function fresherCheck(
+  mine: AgentCheck | undefined,
+  saved: AgentCheck | undefined,
+): AgentCheck | undefined {
+  if (!mine || !saved) return mine ?? saved;
+  // Parsed, not compared as text: a file that was written by hand must not
+  // sort after a real time.
+  return Date.parse(saved.checkedAt) > Date.parse(mine.checkedAt)
+    ? saved
+    : mine;
+}
+
 /** The fields a check adds to `GET /harnesses`'s entry. */
 interface CheckFields {
   login?: Login;

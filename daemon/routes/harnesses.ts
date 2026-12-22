@@ -23,6 +23,7 @@ import {
   type AgentCheck,
   checkFields,
   dueForCheck,
+  fresherCheck,
   readChecks,
   runChecks,
   stopChecks,
@@ -82,10 +83,12 @@ export function harnessRoutes(stopping: () => boolean) {
   /** Who hears a check batch's results: a streamed ask that met it, with the
    *  entry each check concluded. */
   type Hearer = (id: string, entry: AgentCheck | undefined) => void;
-  /** One check batch: its promise, and the streams that met it. */
+  /** One check batch: its promise, the streams that met it, and what its
+   *  checks have concluded so far. */
   interface Batch {
     done: Promise<void>;
     hearers: Set<Hearer>;
+    results: Map<string, AgentCheck | undefined>;
   }
 
   /** The check in flight (M9-4): one at a time, so two asks never start the
@@ -107,20 +110,28 @@ export function harnessRoutes(stopping: () => boolean) {
   ): Promise<void> {
     if (stopping()) return;
     const met = checking;
-    if (hear && met) met.hearers.add(hear);
+    if (hear && met) {
+      met.hearers.add(hear);
+      // A check of that batch that ended before this ask joined still
+      // answers for it: nothing else would until this ask's own batch runs.
+      for (const [id, entry] of met.results) hear(id, entry);
+    }
     while (checking) await checking.done.catch(() => {});
     if (hear && met) met.hearers.delete(hear);
     if (stopping()) return;
     const ids = dueForCheck(s, readChecks(), force);
     if (ids.length === 0) return;
     const hearers = new Set<Hearer>();
+    const results = new Map<string, AgentCheck | undefined>();
     if (hear) hearers.add(hear);
     const hearing = (id: string, entry: AgentCheck | undefined) => {
+      results.set(id, entry);
       for (const h of [...hearers]) h(id, entry);
     };
     const running = runChecks(ids, s.found, undefined, hearing);
     const batch: Batch = {
       hearers,
+      results,
       done: running.finally(() => {
         if (checking === batch) checking = undefined;
       }),
@@ -160,13 +171,21 @@ export function harnessRoutes(stopping: () => boolean) {
       if (harness) line({ id, harness });
     };
     await checkNow(s, true, hear);
+    // A shutdown skips or cancels checks: ending here says the stream is
+    // over without claiming the checks are, and the client keeps the table
+    // it has as a cut.
+    if (stopping()) {
+      res.end();
+      return;
+    }
     line({ done: true, setup: harnessesReply(s, undefined, heard) });
     res.end();
   }
 
   /** `busy` are the ready agents whose saved check must not be sent: a
    *  find line marks them `checking` instead. `fresh` is what a stream's
-   *  own batches concluded, which must not be read back from the file. */
+   *  own batches concluded; the file still wins where it holds something
+   *  later, such as a room's report after a check ended. */
   function harnessesReply(
     s: Setup,
     busy?: ReadonlySet<string>,
@@ -185,7 +204,7 @@ export function harnessRoutes(stopping: () => boolean) {
         ...(found.get(id)?.state === "ready" &&
           (busy?.has(id)
             ? { checking: true }
-            : checkFields(id, fresh?.get(id) ?? checks[id]))),
+            : checkFields(id, fresherCheck(fresh?.get(id), checks[id])))),
       })),
     };
   }

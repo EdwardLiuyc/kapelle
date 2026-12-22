@@ -2959,3 +2959,56 @@ test("a streamed ask hears the batch it met and its own, not one another ask sta
   assert.deepEqual(ids(b).sort(), ["kimi", "kimi", "opencode", "opencode"]);
   assert.deepEqual(ids(c).sort(), ["kimi", "kimi", "opencode", "opencode"]);
 });
+
+test("a stream that joins a batch late is told what that batch already concluded (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // opencode's check ends at once; kimi's waits in `initialize` for a
+  // second file in `hold`.
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(
+    bin,
+    "kimi",
+    "2.3.0",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d, runtime } = await bootFinding(t, bin);
+  await rm(join(runtime, "kapelle", "checks.json"));
+
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  // opencode is done before the stream joins; kimi still waits.
+  await until("opencode's saved result", async () => {
+    try {
+      const saved = JSON.parse(
+        await readFile(join(runtime, "kapelle", "checks.json"), "utf8"),
+      ) as Record<string, { login?: string }>;
+      return saved.opencode?.login === "ok";
+    } catch {
+      return false;
+    }
+  });
+
+  const { lines, ended } = streamed(d);
+  await until("opencode's replayed line", () =>
+    lines.some((l) => "id" in l && l.id === "opencode"),
+  );
+  assert.ok(
+    !lines.some((l) => "id" in l && l.id === "kimi"),
+    "kimi's check is still held",
+  );
+  await writeFile(join(hold, "go"), "");
+  await ended;
+  assert.equal((await first).status, 200);
+  // The met batch's two results, then the batch the stream started itself.
+  assert.deepEqual(lines.flatMap((l) => ("id" in l ? [l.id] : [])).sort(), [
+    "kimi",
+    "kimi",
+    "opencode",
+    "opencode",
+  ]);
+});
