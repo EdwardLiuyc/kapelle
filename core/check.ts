@@ -278,6 +278,10 @@ export async function checkAgent(
 
 const checksFile = () => join(stateDir(), "checks.json");
 
+/** What a real session last reported for an agent, and when it wrote it:
+ *  a reply merges exactly those fields over a check's result. */
+const sessionSaid = new Map<string, { at: string; fields: (keyof Seen)[] }>();
+
 /** One map per running `runChecks`: what real sessions said while it ran,
  *  by agent. A session wins the fields it gave, the check wins the rest.
  *  "Newer" means it arrived during the check, not that it is later than the
@@ -407,6 +411,9 @@ export async function runChecks(
 export function noteSession(id: string, seen: Seen): void {
   if (!Object.hasOwn(AGENTS, id) || !AGENTS[id]?.setup) return;
   if (Object.keys(seen).length === 0) return;
+  const at = new Date().toISOString();
+  const fields = Object.keys(seen) as (keyof Seen)[];
+  sessionSaid.set(id, { at, fields });
   // The same rule as `runChecks`: the failed mark goes with the login it
   // explains, so only a session that gives a login clears it.
   saveCheck(id, (old) => ({
@@ -414,7 +421,7 @@ export function noteSession(id: string, seen: Seen): void {
     ...old,
     ...seen,
     ...(seen.login && { failed: undefined }),
-    checkedAt: new Date().toISOString(),
+    checkedAt: at,
   }));
   // Newer than any check running now, even when the write failed.
   for (const d of sessionsDuringChecks) d.set(id, { ...d.get(id), ...seen });
@@ -455,21 +462,39 @@ export const noticeSeen = (kind: string): Seen => ({ login: fromNotice(kind) });
 export const failureSeen = (err: unknown): Seen | undefined =>
   authRequired(err) ? { login: "logged_out" } : undefined;
 
-/** The newer of two entries for one agent: what a check concluded and what
- *  the file holds. A room's session reports after a check ended and writes
- *  a later `checkedAt` with its own fields merged, so that entry wins; a
- *  check whose write was dropped leaves an older entry in the file and its
- *  own conclusion wins. */
-export function fresherCheck(
+/** The entry a reply sends for `id`: what a stream's own check concluded,
+ *  with only the fields a room's session reported after it merged over.
+ *
+ *  The file is not read as a whole. A room's report writes its fields over
+ *  whatever the file held, so a models-only report re-dates an entry whose
+ *  login may be older than the check's, and that stale login must not come
+ *  back. A file entry a later check wrote is newer all through, and is
+ *  taken as it is; one the check's own write left behind is older, and the
+ *  check's conclusion is the answer. */
+export function entryForReply(
   mine: AgentCheck | undefined,
   saved: AgentCheck | undefined,
+  id: string,
 ): AgentCheck | undefined {
   if (!mine || !saved) return mine ?? saved;
-  // Parsed, not compared as text: a file that was written by hand must not
-  // sort after a real time.
-  return Date.parse(saved.checkedAt) > Date.parse(mine.checkedAt)
-    ? saved
-    : mine;
+  // Only a time that is a real one and later than the check's makes the file
+  // newer. A stale entry, or one whose time was written by hand, leaves the
+  // check's own conclusion as the answer.
+  if (!(Date.parse(saved.checkedAt) > Date.parse(mine.checkedAt))) return mine;
+  const said = sessionSaid.get(id);
+  if (!said || said.at !== saved.checkedAt) return saved;
+  const merged: AgentCheck = { ...mine };
+  for (const field of said.fields) {
+    if (field === "login") {
+      merged.login = saved.login;
+      merged.failed = saved.failed;
+    } else if (field === "models") {
+      merged.models = saved.models;
+    } else {
+      merged.model = saved.model;
+    }
+  }
+  return merged;
 }
 
 /** The fields a check adds to `GET /harnesses`'s entry. */

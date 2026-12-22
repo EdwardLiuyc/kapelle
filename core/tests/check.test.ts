@@ -32,7 +32,7 @@ import {
   checkAgent,
   checkFields,
   dueForCheck,
-  fresherCheck,
+  entryForReply,
   noteSession,
   readChecks,
   runChecks,
@@ -605,22 +605,44 @@ test("each result is saved when its own check ends, and a timed-out one is still
   assert.equal(checkFields("kimi", failed).checkFailed, "timeout");
 });
 
-test("the newer of a check's result and the file's entry wins (#646)", () => {
-  const check = (
-    checkedAt: string,
-    login: AgentCheck["login"],
-  ): AgentCheck => ({
-    checkedAt,
-    login,
-  });
-  const earlier = check("2026-12-21T10:00:00.000Z", "logged_out");
-  const later = check("2026-12-21T10:00:01.000Z", "ok");
-  assert.equal(fresherCheck(earlier, undefined), earlier);
-  assert.equal(fresherCheck(undefined, later), later);
-  // A room reported after the check ended: its file entry is the truth.
-  assert.equal(fresherCheck(earlier, later), later);
-  // The write was dropped, so the file is older: the check's own result is
-  // the truth.
-  assert.equal(fresherCheck(later, earlier), later);
-  assert.equal(fresherCheck(earlier, earlier), earlier);
+test("a reply merges only what a room reported over a check's own result (#646)", async (t) => {
+  await stateHome(t);
+  const mine: AgentCheck = {
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    version: "2.0.18",
+    login: "ok",
+  };
+  // The file is older: the check's own conclusion.
+  const stale: AgentCheck = {
+    checkedAt: "2025-01-01T00:00:00.000Z",
+    login: "logged_out",
+  };
+  assert.equal(entryForReply(mine, stale, "opencode")?.login, "ok");
+  assert.equal(entryForReply(undefined, stale, "opencode"), stale);
+  assert.equal(entryForReply(mine, undefined, "opencode"), mine);
+  // A file entry a later check wrote is newer all through.
+  const laterCheck: AgentCheck = {
+    checkedAt: "2027-01-01T00:00:00.000Z",
+    login: "logged_out",
+    failed: "timeout",
+  };
+  assert.equal(entryForReply(mine, laterCheck, "opencode"), laterCheck);
+
+  // A room reported models only, over an entry whose login is older than
+  // the check's: only the models are newer.
+  noteSession("pi", { login: "logged_out" });
+  const models = [{ id: "live", name: "Live" }];
+  noteSession("pi", { models, model: "live" });
+  const merged = entryForReply(mine, readChecks().pi, "pi");
+  assert.equal(merged?.login, "ok");
+  assert.equal(merged?.failed, undefined);
+  assert.deepEqual(merged?.models, models);
+  assert.equal(merged?.model, "live");
+  assert.equal(merged?.version, "2.0.18");
+
+  // A room that reported a login after the check ended says so.
+  noteSession("claude", { login: "logged_out", models });
+  const said = entryForReply(mine, readChecks().claude, "claude");
+  assert.equal(said?.login, "logged_out");
+  assert.deepEqual(said?.models, models);
 });

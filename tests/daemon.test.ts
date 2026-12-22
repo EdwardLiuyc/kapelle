@@ -3012,3 +3012,49 @@ test("a stream that joins a batch late is told what that batch already concluded
     "opencode",
   ]);
 });
+
+test("a stream sends no update for a harness its own find is not checking (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // opencode answers with no version at all, so the version filter passes
+  // for any result, and its check waits in `initialize` for a second file.
+  await mockOnPath(
+    bin,
+    "opencode",
+    "",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d } = await bootFinding(t, bin);
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  await until("opencode's check to start", async () => {
+    try {
+      return (await readdir(hold)).length >= 1;
+    } catch {
+      return false;
+    }
+  });
+  // The stream's own find no longer sees opencode.
+  await rm(join(bin, "opencode"));
+
+  const { lines, ended } = streamed(d);
+  await until("the find line", () => lines.length > 0);
+  const find = lines[0] as { setup: HarnessesReply };
+  assert.equal(entryOf(find.setup, "opencode")?.state, "not_installed");
+  assert.deepEqual(
+    find.setup.harnesses.filter((h) => h.checking).map((h) => h.id),
+    ["kimi"],
+  );
+  await writeFile(join(hold, "go"), "");
+  await ended;
+  assert.equal((await first).status, 200);
+  assert.ok(
+    !lines.some((l) => "id" in l && l.id === "opencode"),
+    "the joined batch holds a result for a harness this find is not checking",
+  );
+  assert.ok(lines.some((l) => "id" in l && l.id === "kimi"));
+});

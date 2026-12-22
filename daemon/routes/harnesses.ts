@@ -23,7 +23,7 @@ import {
   type AgentCheck,
   checkFields,
   dueForCheck,
-  fresherCheck,
+  entryForReply,
   readChecks,
   runChecks,
   stopChecks,
@@ -145,8 +145,9 @@ export function harnessRoutes(stopping: () => boolean) {
    * the agents while they are checked, then each agent's entry as its own
    * check ends, then the end. An ask that meets a check already in flight
    * hears that one's results too, then the check it starts itself. A result
-   * that checked another version of the wrapper than this find saw is not
-   * sent: the row waits for the check that runs against this find.
+   * for a harness this find is not checking, or one that checked another
+   * version of the wrapper than this find saw, is not sent: the row waits
+   * for the check that runs against this find.
    */
   async function postStream(res: ServerResponse) {
     const s = await setupNow(true);
@@ -163,6 +164,9 @@ export function harnessRoutes(stopping: () => boolean) {
     // What this stream's batches concluded, for the versions it found.
     const heard = new Map<string, AgentCheck>();
     const hear: Hearer = (id, entry) => {
+      // Only a harness this find is checking has an update to send: a
+      // joined batch may hold one this find does not see as ready.
+      if (!busy.has(id)) return;
       if (!entry || entry.version !== s.found[id]?.acpVersion) return;
       heard.set(id, entry);
       const harness = harnessesReply(s, undefined, heard).harnesses.find(
@@ -204,7 +208,7 @@ export function harnessRoutes(stopping: () => boolean) {
         ...(found.get(id)?.state === "ready" &&
           (busy?.has(id)
             ? { checking: true }
-            : checkFields(id, fresherCheck(fresh?.get(id), checks[id])))),
+            : checkFields(id, entryForReply(fresh?.get(id), checks[id], id)))),
       })),
     };
   }
