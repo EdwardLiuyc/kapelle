@@ -4,8 +4,8 @@
  * Measured 2026-12-22 on kimi 2.10.2 (§Tool-call payloads): `default` asks
  * for every edit and command, so `safe` and `ask` both send `default`, and
  * `safe` refuses what it asks. `plan` is not used: it reads its plan file
- * outside the root, and the turn fails. A stale id makes the mode negotiation fail, and the first
- * test catches that. These tests pin what the client controls, never the
+ * outside the root, and the turn fails. A stale id makes the mode
+ * negotiation fail, and the first test catches that. These tests pin what the client controls, never the
  * agent's prose.
  */
 

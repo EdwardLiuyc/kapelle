@@ -159,8 +159,9 @@ export const AGENTS: Record<string, AgentEntry> = {
       argvChannel: "notification",
       // No permission request for a write inside the root: it wrote a file
       // under `safe`. 2.0.18 asked for a write outside the root (§M9-1
-      // re-measure); 2.6.7 asks for nothing and sends no `fs/*`: it wrote a
-      // file outside the root under `safe` (§Tool-call payloads, #669).
+      // re-measure); 2.6.7 asks for nothing and sends no `fs/*`: in its start
+      // mode it wrote a file outside the root under `safe` (§Tool-call
+      // payloads, #669).
       // `false`, and `core/result.ts` reads that.
       asksPermission: false,
       // Advertises no `modes` at all; the ids appear only in `configOptions`

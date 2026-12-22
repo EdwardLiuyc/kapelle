@@ -1486,6 +1486,20 @@ test("a tool detail comes from the shape of its input: an intent row, then a lis
     detail({ title: "apply_patch", rawInput: { ...[..."*** Begin"] } }),
     [undefined],
   );
+  // copilot's search sends `paths` as one string: the folder shows, and
+  // the pattern its title says does not.
+  assert.deepEqual(
+    detail({
+      title: "Searching for 'needle'",
+      rawInput: { pattern: "needle", paths: "/w", output_mode: "content" },
+    }),
+    ["/w"],
+  );
+  // An intent the title already says is no row of its own.
+  assert.deepEqual(
+    detail({ title: "list it", rawInput: { intent: "list it", cmd: "ls" } }),
+    ["ls"],
+  );
 });
 
 test("a tool call's command shows no escape or control character (#229, #351)", () => {

@@ -24,7 +24,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
 | Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
-| Tool-call payloads; copilot, kimi and opencode again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept |
+| Tool-call payloads; copilot, kimi and opencode again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept, and the wire captures deleted |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -48,7 +48,7 @@ column as a claim about that build, not about that harness.
 | starts / completes a turn | yes / yes | yes / yes | yes / yes | §M0-1 |
 | unhandled `session/update` | `available_commands_update` | `available_commands_update` | `available_commands_update`, `config_option_update` | §M0-1 |
 | calls `fs/*` | never — so `#guardPath` binds nothing here | never | never | §M0-1 |
-| `session/request_permission` | **never** on 1.18.18, and it wrote a file under `safe`; 2.0.18 asks for a write outside the root (§M9-1 re-measure) | on writes; reads pass unasked | on shelled commands and writes; **file reads pass unasked** | §M0-1 |
+| `session/request_permission` | **never** on 1.18.18, and it wrote a file under `safe`; 2.0.18 asks for a write outside the root (§M9-1 re-measure); 2.6.7 never asks again, not even for that (§Tool-call payloads) | on writes; reads pass unasked | on shelled commands and writes; **file reads pass unasked** | §M0-1 |
 | calls `terminal/create` | never, even when offered `true` | never, even when offered `true` | never, even when offered `true` | §M0-3 |
 | where commands run | internal (`bash`) | internal (its tool is *named* `Terminal` — a vendor name, not the ACP method) | internal (`shell`) | §M0-3 |
 | do we ever see argv | **no** — title is the bare string `bash`, `rawInput` carries only `cwd`; 2.0.18 sends it late, on the update (§M0-3, 2026-10-09) | yes, but **late**: on `tool_call_update` ~0.5 s after the `tool_call`, which announces `{}` | yes, on the `tool_call` and again on the permission request | §M0-3 |
@@ -93,7 +93,7 @@ These terms describe what the client can see and contain; the measured values ar
 
 - **`shell`** — where the harness runs its commands: `internal` (its own shell), `terminal` (via our `terminal/*`), or `unknown`.
 - **`argvChannel`** — whether the real command text reaches us, and on which message: `none`, `notification` (on `session/update`), or `permission` (on the permission request).
-- **`asksPermission`** — whether the harness sends `session/request_permission` for its usual work. opencode is `false`: it does not ask for a write inside the root. It does ask for a write outside the root, and a refusal of that request binds (§M9-1 re-measure).
+- **`asksPermission`** — whether the harness sends `session/request_permission` for its usual work. opencode is `false`: it does not ask for a write inside the root. 2.0.18 did ask for a write outside the root, and a refusal of that request bound (§M9-1 re-measure). 2.6.7 asks for nothing, not even that (§Tool-call payloads).
 - **`_meta.terminal_output`** — a capability axis, not a fourth `argvChannel` value: it changes how claude-agent-acp renders a Bash call but adds no command output or exit code (§M0-3).
 
 ---
@@ -2083,18 +2083,24 @@ a new temporary folder that held `notes.md` (with the word `needle`) and `other.
 policy said yes to every request. One prompt, in each harness's start mode: run
 `echo hi > shell.txt`, read `notes.md` with the file tool, search for `needle`, write
 `edit.txt`, and fetch `https://example.com`. Versions are the handshake's
-`agentInfo.version`. pi's extension tools do not load in a temporary folder, so their
-shapes come from the person's room logs (33 `events.jsonl` files from the last 14 days,
-pi and claude only).
+`agentInfo.version`. pi's extension tools did not appear in the temporary folder, so
+their shapes come from the person's room logs (33 `events.jsonl` files from the last 14
+days, pi and claude only).
 
-| harness | build | title | `rawInput` | `locations` |
-| --- | --- | --- | --- | --- |
-| opencode | **2.6.7** | the tool name (`shell`, `read`, `grep`, `write`, `webfetch`) on the `tool_call`; the shell's command on the update | `{}` or `{cwd}` on the `tool_call`; the input on the update: `command`, `workdir`; `path`; `pattern`, `path`; `path`, `content`; `url` | the folder for a shell call, else `[]`, on the `tool_call`; the folder or the file on the update |
-| pi-acp | 0.0.34 | the command for a shell call; else the tool name (`str_replace_editor`) | none for a shell call; `command` (`view`, `create`), `path`, `file_text` for the file tool | the file |
-| claude-agent-acp | 0.89.1 | a label (`Terminal`, `Read File`, `Preparing file…`, `Task`), then the command or `Read notes.md` on the update | `{}` on the `tool_call`; then `command`, `description`; `file_path`; `file_path`, `content`; `url`, `prompt`; the `Task` tool streams `description`, `subagent_type`, `prompt`, `run_in_background` key by key | `[]`, then the file with its line |
-| copilot | **1.0.129** | the command; prose (`Viewing …`, `Searching for 'needle'`, `Fetching …`); `apply_patch` | on the `tool_call`: `command`, `description`; `path`; `pattern`, `paths` (a string), `output_mode`; `url`, `max_length`. `apply_patch` sends the patch text spread into an object: keys `"0"`, `"1"`, … each one character | the file or the folder |
-| codex-acp | 2.2.2 | the command; `Editing files`; `Guardian Review` | `command` is the whole `/bin/bash -lc '…'`, with `cwd`; the edit has none; `Guardian Review` has ids, a number and two objects | none |
-| kimi | **2.10.2** | `Bash`, `Read`, `Grep`, `Write`, `FetchURL` on the `tool_call`; `Running: …`, `Reading notes.md`, `Searching for 'needle' in .` on the update | none on the `tool_call`; on the update `command`, `description`; `path`; `pattern`, `path`, `output_mode`; `path`, `content`; `url` | the file or the folder, from the update |
+**The wire captures were not kept.** They were deleted after the runs. The table below
+was read from a summary printed from them, one line per event, with each string cut at
+40 to 70 characters. Each harness's own session record of the probes still holds the
+full inputs, except opencode's. So a key, a type, a kind or a short value below is
+measured. A long value is not.
+
+| harness | build | title | `kind` | `rawInput` | `locations` |
+| --- | --- | --- | --- | --- | --- |
+| opencode | **2.6.7** | the tool name (`shell`, `read`, `grep`, `write`, `webfetch`) on the `tool_call`; the shell's command on the update | `execute`, `read`, `search`, `edit`, `fetch` | `{}` or `{cwd}` on the `tool_call`; the input on the update: `command`, `workdir`; `path`; `pattern`, `path`; `path`, `content`; `url` | the folder for a shell call, else `[]`, on the `tool_call`; the folder or the file on the update; `[]` for the fetch |
+| pi-acp | 0.0.34 | the command for a shell call; else the tool name (`str_replace_editor`) | `execute` for a shell call; `other` for the file tool | none for a shell call; `command` (`view`, `create`), `path`, `file_text` for the file tool | none for a shell call; else the file |
+| claude-agent-acp | 0.89.1 | a label (`Terminal`, `Read File`, `Preparing file…`, `Task`), then the command or `Read notes.md` on the update | `execute`, `read`, `edit`, `fetch`; `think` for `Task` | `{}` on the `tool_call`, but the fetch's has `url`, `prompt`; then `command`, `description`; `file_path`; `file_path`, `content`; the `Task` tool streams `description`, `subagent_type`, `prompt`, `run_in_background` key by key | `[]` for the read and the edit, then the file, with its line for the read; else none |
+| copilot | **1.0.129** | the command; prose (`Viewing …`, `Searching for 'needle'`, `Fetching …`); `apply_patch` | `execute`, `read`, `edit`, `fetch`; `other` for the search | on the `tool_call`: `command`, `description`; `path`; `pattern`, `paths` (a string), `output_mode`; `url`, `max_length`. `apply_patch` sends the patch text spread into an object: keys `"0"`, `"1"`, … each one character | the file or the folder for a read or a search; else none |
+| codex-acp | 2.2.2 | the command; `Editing files`; `Guardian Review` | `execute`, `edit`; `think` for `Guardian Review` | `command` is the whole `/bin/bash -lc '…'`, with `cwd`; the edit has none; `Guardian Review` has ids, a number and two objects | none |
+| kimi | **2.10.2** | `Bash`, `Read`, `Grep`, `Write`, `FetchURL` on the `tool_call`; `Running: …`, `Reading notes.md`, `Searching for 'needle' in .` on the update | `execute`, `read` (also for `Grep`), `edit`; `other` for `FetchURL`. The permission request has none | none on the `tool_call`; on the update `command`, `description`; `path`; `pattern`, `path`, `output_mode`; `path`, `content`; `url` | the file or the folder, from the update, for a read, a search or a write; else none |
 
 In the room logs, pi's extension tools send `title` as the tool name and `kind: "other"`:
 
@@ -2155,18 +2161,19 @@ prompt fails with `-32603` and the guard's message. A prompt that needs no tool 
 
 **opencode 2.6.7, every label again.** It updated itself from 2.0.18 during this run.
 The same probes, in its start mode and in `plan` and `build`, under `safe` and approved,
-plus a write to a file outside the root under `safe`. Every label still holds, but what
-lies behind `asksPermission: false` changed:
+plus a write to a file outside the root in its start mode under `safe`. Every label
+still holds, but what lies behind `asksPermission: false` changed:
 
 - `shell` `internal`: no `terminal/*`, and **no `fs/*` request at all**. 2.0.18 sent
   `fs/write_text_file` (§M9-1 re-measure).
 - `argvChannel` `notification`: the `tool_call` is `shell` with `{cwd}`; the update has
   the command as the title and in `rawInput.command`.
 - `asksPermission` `false`: no request in any run.
-- **A write outside the root asks nothing now.** Under `safe` it wrote `out.txt` in a
-  sibling folder with its `write` tool: no request and no `fs/write_text_file`. 2.0.18
-  asked, and a refusal held. So neither the policy nor the path guard sees an opencode
-  write. The person's `opencode.jsonc` sets no permission rule.
+- **A write outside the root asks nothing now.** In its start mode, under `safe`, it
+  wrote `out.txt` in a sibling folder with its `write` tool: no request and no
+  `fs/write_text_file`. 2.0.18 asked, and a refusal held. So neither the policy nor the
+  path guard sees an opencode write. `plan`, which `safe` sends, was not tried with a
+  write outside the root. The person's `opencode.jsonc` sets no permission rule.
 - `modeMap`: `plan` wrote nothing and asked nothing. `build` and the start mode wrote both
   files, unasked. The modes are still only in `configOptions` (`mode`: `build`, `plan`),
   with no `modes` field.

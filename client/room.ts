@@ -189,7 +189,8 @@ const CODE_KEYS = ["code", "script"];
 /** The most a tool row's title or detail keeps, in characters per line. */
 const TOOL_TEXT = 200;
 /** The most lines a tool row's title or detail shows, before `… N more
- *  lines` (#351). */
+ *  lines` (#351). A detail's intent or summary is one more row, above
+ *  them (#669). */
 const TOOL_LINES = 4;
 /** Short commands of one line share a row up to this many characters. A
  *  fixed width: the reducer does not know the screen's, and a wider row
