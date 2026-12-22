@@ -742,7 +742,9 @@ function panelParts({
     /** The rows that fit `room` lines, around the selected command (#646):
      *  pi-tui cuts a pop-up's lines at 80% of the terminal's rows, from the
      *  bottom, so the header, the legend and the key hint must not depend on
-     *  how many agents there are. */
+     *  how many agents there are. Rows beyond the window are not scrolled
+     *  to: a taller terminal is how the person reaches them (decided
+     *  2026-12-21). */
     const scrolled = (
       rows: { text: string; install?: string }[],
       room: number,
