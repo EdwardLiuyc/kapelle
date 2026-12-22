@@ -340,6 +340,9 @@ test("chat.ts dismiss stops a room, and prints the daemon's refusal or the usage
   assert.equal(bare.stdout, "");
   assert.match(bare.stderr, /^usage:\n/);
   assert.match(bare.stderr, /node chat\.ts dismiss <roomId>/);
+  assert.match(bare.stderr, /^ {2}\/exit +exit; the rooms/m);
+  assert.match(bare.stderr, /^ {2}\/quit +alias for \/exit$/m);
+  assert.doesNotMatch(bare.stderr, /\/leave/);
 });
 
 test("chat.ts scratch lists, previews, then removes only stale chat folders (#524, M11-15)", async (t) => {
