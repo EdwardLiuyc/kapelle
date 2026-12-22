@@ -547,11 +547,11 @@ function detailInput(raw: unknown): Record<string, string> {
     const v = str(at(k));
     if (v) input[k] = v;
   }
-  // A list is kept as its preview: `3 queries · first`. Only its text
-  // items count.
+  // A list is kept as its preview: `3 queries · first`. Only its items
+  // with text count.
   for (const k of PREVIEW_KEYS) {
     const v = at(k);
-    const items = (Array.isArray(v) ? v : [v]).flatMap((x) => str(x) ?? []);
+    const items = (Array.isArray(v) ? v : [v]).flatMap((x) => str(x) || []);
     const [first] = items;
     if (!first) continue;
     input[k] = items.length > 1 ? `${items.length} ${k} · ${first}` : first;
@@ -590,15 +590,18 @@ function detailOf({ title, input, location }: ToolSlot) {
     vs.filter((v): v is string => Boolean(v) && !said(v as string));
   const summary = fresh(SUMMARY_KEYS.map((k) => input[k]))[0];
   const lists = LIST_KEYS.flatMap((k) => input[k] ?? []);
-  const code = CODE_KEYS.flatMap((k) =>
-    input[k] ? [[input.language, input[k]].filter(Boolean).join(" · ")] : [],
-  );
+  const code = CODE_KEYS.flatMap((k) => input[k] ?? []);
   const parts = DETAIL_KEYS.flatMap((k) => input[k] ?? []);
-  // One list or one line of code; the keys above all together.
+  // One list or one line of code; the keys above all together. The title
+  // is checked against the code line itself, before its language joins it.
+  const withLanguage = (l: string) =>
+    [input.language, l].filter(Boolean).join(" · ");
   let shown =
-    [fresh(lists).slice(0, 1), fresh(code).slice(0, 1), fresh(parts)].find(
-      (g) => g.length > 0,
-    ) ?? [];
+    [
+      fresh(lists).slice(0, 1),
+      fresh(code).slice(0, 1).map(withLanguage),
+      fresh(parts),
+    ].find((g) => g.length > 0) ?? [];
   if (!summary && lists.length + code.length + parts.length === 0) {
     shown = fresh([input.description, location]).slice(0, 1);
   }

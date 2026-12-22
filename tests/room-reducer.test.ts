@@ -1537,10 +1537,22 @@ test("a tool detail comes from the shape of its input: an intent row, then a lis
     detail({ title: "ls", rawInput: { cmd: "ls", description: "list" } }),
     [undefined],
   );
-  // A list counts only its text items.
+  // A list counts only its items with text: not a number, not an empty
+  // string (#677 review 2).
   assert.deepEqual(
     detail({ title: "t", rawInput: { queries: [42, "a", null, "b"] } }),
     ["2 queries · a"],
+  );
+  assert.deepEqual(detail({ title: "t", rawInput: { queries: ["", "a"] } }), [
+    "a",
+  ]);
+  // The title is checked against the code line, not its language with it.
+  assert.deepEqual(
+    detail({
+      title: "ls",
+      rawInput: { language: "shell", code: "ls", path: "/w/a" },
+    }),
+    ["/w/a"],
   );
   // An intent the title already says is no row of its own.
   assert.deepEqual(
