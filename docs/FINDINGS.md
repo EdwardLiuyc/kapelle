@@ -48,7 +48,7 @@ column as a claim about that build, not about that harness.
 | starts / completes a turn | yes / yes | yes / yes | yes / yes | §M0-1 |
 | unhandled `session/update` | `available_commands_update` | `available_commands_update` | `available_commands_update`, `config_option_update` | §M0-1 |
 | calls `fs/*` | never — so `#guardPath` binds nothing here | never | never | §M0-1 |
-| `session/request_permission` | **never** on 1.18.18, and it wrote a file under `safe`; 2.0.18 asks for a write outside the root (§M9-1 re-measure); 2.6.7 never asks again, not even for that (§Tool-call payloads) | on writes; reads pass unasked | on shelled commands and writes; **file reads pass unasked** | §M0-1 |
+| `session/request_permission` | **never** on 1.18.18, and it wrote a file under `safe`; 2.0.18 asks for a write outside the root (§M9-1 re-measure); 2.6.7 does not ask even for that (§Tool-call payloads) | on writes; reads pass unasked | on shelled commands and writes; **file reads pass unasked** | §M0-1 |
 | calls `terminal/create` | never, even when offered `true` | never, even when offered `true` | never, even when offered `true` | §M0-3 |
 | where commands run | internal (`bash`) | internal (its tool is *named* `Terminal` — a vendor name, not the ACP method) | internal (`shell`) | §M0-3 |
 | do we ever see argv | **no** — title is the bare string `bash`, `rawInput` carries only `cwd`; 2.0.18 sends it late, on the update (§M0-3, 2026-10-09) | yes, but **late**: on `tool_call_update` ~0.5 s after the `tool_call`, which announces `{}` | yes, on the `tool_call` and again on the permission request | §M0-3 |
@@ -2090,8 +2090,8 @@ days, pi and claude only).
 **The wire captures were not kept.** They were deleted after the runs. The table below
 was read from a summary printed from them, one line per event, with each string cut at
 40 to 70 characters. Each harness's own session record of the probes still holds the
-full inputs, except opencode's. So a key, a type, a kind or a short value below is
-measured. A long value is not.
+full inputs; opencode's is in its database and was not read. So a key, a type, a kind
+or a short value below is measured. A long value is not.
 
 | harness | build | title | `kind` | `rawInput` | `locations` |
 | --- | --- | --- | --- | --- | --- |

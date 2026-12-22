@@ -5,8 +5,8 @@
  * for every edit and command, so `safe` and `ask` both send `default`, and
  * `safe` refuses what it asks. `plan` is not used: it reads its plan file
  * outside the root, and the turn fails. A stale id makes the mode
- * negotiation fail, and the first test catches that. These tests pin what the client controls, never the
- * agent's prose.
+ * negotiation fail, and the first test catches that. These tests pin what
+ * the client controls, never the agent's prose.
  */
 
 import assert from "node:assert/strict";
