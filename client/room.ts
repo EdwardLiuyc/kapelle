@@ -593,14 +593,16 @@ function detailOf({ title, input, location }: ToolSlot) {
   else if (!summary) shown = fresh([input.description, location]).slice(0, 1);
   // The summary is one row; what runs keeps its own rows (#351).
   const rows = summary ? [toolText(summary.trim(), false).split("\n")[0]] : [];
-  // Only a `command` on its own is a shell command. A pattern, a path or
-  // a url can hold a `;` that separates nothing, and pi's `str_replace`
-  // joined with its path is an operation, not a command (#361 review).
+  // Only a `command` or `cmd` on its own is a shell command. A pattern, a
+  // path or a url can hold a `;` that separates nothing, and pi's
+  // `str_replace` joined with its path is an operation, not a command
+  // (#361 review).
   if (shown.length > 0) {
     rows.push(
       toolText(
         shown.join(" "),
-        shown.length === 1 && shown[0] === input.command,
+        shown.length === 1 &&
+          (shown[0] === input.command || shown[0] === input.cmd),
       ),
     );
   }

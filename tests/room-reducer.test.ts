@@ -1453,11 +1453,24 @@ test("a tool detail comes from the shape of its input: an intent row, then a lis
     detail({ title: "t", rawInput: { summary: true, command: "ls" } }),
     ["ls"],
   );
-  // `cmd` and `file` are a command and a path.
+  // `cmd` and `file` are a command and a path. A long `cmd` splits at its
+  // `;`, as `command` does.
   assert.deepEqual(detail({ title: "t", rawInput: { cmd: "make" } }), ["make"]);
+  const longCmd = `${"x".repeat(90)};ls`;
+  assert.deepEqual(detail({ title: "t", rawInput: { cmd: longCmd } }), [
+    `${"x".repeat(90)};\nls`,
+  ]);
   assert.deepEqual(detail({ title: "t", rawInput: { file: "/w/b" } }), [
     "/w/b",
   ]);
+  // Both are present: `intent` is the first row, before `summary`.
+  assert.deepEqual(
+    detail({
+      title: "t",
+      rawInput: { intent: "first", summary: "second", command: "ls" },
+    }),
+    ["first\nls"],
+  );
   // An intent alone; the description stays out, as the intent says it.
   assert.deepEqual(
     detail({ title: "t", rawInput: { intent: "plan", description: "d" } }),
