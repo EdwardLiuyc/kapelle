@@ -944,6 +944,25 @@ test("piped chat.ts opens a chat by @name, with the chat's own commands (M11-1, 
   }
 });
 
+test("piped chat.ts exits an M11-15 chat on /quit", async (t) => {
+  const runtime = await tempDir(t);
+  const d = await boot(t, runtime);
+  const open = await api<ChatDto>(d, "POST", "/chats", {
+    cmd: REMEMBER,
+    name: "solo",
+  });
+  assert.equal(open.status, 201, JSON.stringify(open.body));
+
+  const c = spawnCli(t, ["attach", "@solo"], "chat.ts", {
+    XDG_RUNTIME_DIR: runtime,
+  });
+  c.child.stdin.end("/quit\nnever sent\n");
+  const r = await c.done;
+  assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /you → solo/);
+  assert.doesNotMatch(r.stdout, /never sent/);
+});
+
 test("a piped chat that loses its stream names its agent and how to attach it (M11-15)", async (t) => {
   const ann = {
     id: "p-ann",

@@ -203,7 +203,7 @@ class Screen extends TuiAltScreen {
 
 /** What the screen says in a room with no participant (M4-5). */
 const NO_AGENTS = "no agents: ctrl+o → add agent";
-/** What the first ctrl+c says, and how long the second press waits. */
+/** What the first ctrl+c says, and how long a second one still exits. */
 const AGAIN = "press ctrl+c again to exit";
 const AGAIN_MS = 1500;
 /** How long in-turn changed-file signals settle before one diff read (M7-3). */
