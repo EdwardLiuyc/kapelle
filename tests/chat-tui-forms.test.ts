@@ -1290,7 +1290,7 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
       "    clearInterval(wait);\n    process.exit(0);\n  }, 10);\n}\n" +
       `if (!fs.existsSync(${JSON.stringify(first)})) {\n` +
       `  fs.writeFileSync(${JSON.stringify(first)}, "");\n` +
-      `  console.log("opencode v2.0.18");\n} else {\n` +
+      `  console.log("opencode v2.6.7");\n} else {\n` +
       `  fs.writeFileSync(${JSON.stringify(second)}, "");\n` +
       `  const timer = setInterval(() => {\n` +
       `    if (!fs.existsSync(${JSON.stringify(go)})) return;\n` +

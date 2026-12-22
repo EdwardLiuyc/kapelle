@@ -2089,7 +2089,7 @@ test("the install's find starts after npm, not with one already in flight (M9-3b
     join(bin, lastSetup[1].setup.program),
     `#!/bin/sh\n${absolute("touch")} "${started}"\n` +
       `while [ -e "${hold}" ]; do ${absolute("sleep")} 0.05; done\n` +
-      'echo "2.3.0"\n',
+      'echo "2.10.2"\n',
     { mode: 0o755 },
   );
   const { d } = await bootFinding(t, bin);
@@ -2385,8 +2385,8 @@ test("the check saves each ready agent's models and login, and POST checks again
   skip: needs("sh"),
 }, async (t) => {
   const bin = await fakePath(t);
-  await mockOnPath(bin, "opencode", "2.0.18", "models");
-  await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
+  await mockOnPath(bin, "opencode", "2.6.7", "models");
+  await mockOnPath(bin, "kimi", "2.10.2", "auth-required");
   await mockOnPath(bin, "claude-agent-acp", "0.89.1", "auth-account");
   const { d, runtime } = await bootFinding(t, bin);
   // The first start: no saved check either.
@@ -2447,8 +2447,8 @@ test("a real room session updates the saved models and login (M9-4)", {
   skip: needs("sh"),
 }, async (t) => {
   const bin = await tempDir(t);
-  await mockOnPath(bin, "opencode", "2.0.18", "models");
-  await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
+  await mockOnPath(bin, "opencode", "2.6.7", "models");
+  await mockOnPath(bin, "kimi", "2.10.2", "auth-required");
   const runtime = await tempDir(t);
   // Every agent is saved as checked, so no GET below starts a check: what
   // changes is the room's own doing.
@@ -2498,7 +2498,7 @@ test("daemon stop cancels a check and removes its temporary folder (M9-4)", {
       `#!${process.execPath}`,
       'const { writeFileSync } = require("node:fs");',
       'if (process.argv[2] === "--version") {',
-      '  console.log("opencode v2.0.18");',
+      '  console.log("opencode v2.6.7");',
       "  process.exit(0);",
       "}",
       `writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
@@ -2658,12 +2658,12 @@ test("POST /harnesses?stream sends the find, each agent as its own check ends, t
 }, async (t) => {
   const bin = await fakePath(t);
   const hold = await tempDir(t);
-  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(bin, "opencode", "2.6.7", "models");
   // kimi's check waits at `initialize` until a second file is in `hold`.
   await mockOnPath(
     bin,
     "kimi",
-    "2.3.0",
+    "2.10.2",
     "models",
     `--barrier ${hold} --barrier-count 2`,
   );
@@ -2733,12 +2733,12 @@ test("a stream cut halfway leaves every finished check saved and lets the rest f
 }, async (t) => {
   const bin = await fakePath(t);
   const hold = await tempDir(t);
-  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(bin, "opencode", "2.6.7", "models");
   // kimi's check waits at `initialize` until a second file is in `hold`.
   await mockOnPath(
     bin,
     "kimi",
-    "2.3.0",
+    "2.10.2",
     "models",
     `--barrier ${hold} --barrier-count 2`,
   );
@@ -2811,8 +2811,8 @@ test("a streamed ask that meets a check in flight hears it, then its own (#646)"
   const hold = await tempDir(t);
   // Both ready agents wait in `initialize` for a third file in `hold`.
   for (const [name, version] of [
-    ["opencode", "2.0.18"],
-    ["kimi", "2.3.0"],
+    ["opencode", "2.6.7"],
+    ["kimi", "2.10.2"],
   ] as const) {
     await mockOnPath(
       bin,
@@ -2879,8 +2879,8 @@ test("a stream answers with what its check concluded, not with a file that was n
   skip: needs("sh"),
 }, async (t) => {
   const bin = await fakePath(t);
-  await mockOnPath(bin, "opencode", "2.0.18", "models");
-  await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
+  await mockOnPath(bin, "opencode", "2.6.7", "models");
+  await mockOnPath(bin, "kimi", "2.10.2", "auth-required");
   const { d, runtime } = await bootFinding(t, bin);
   const dir = join(runtime, "kapelle");
   // Every write of the check file is dropped, and the file holds an older
@@ -2889,7 +2889,7 @@ test("a stream answers with what its check concluded, not with a file that was n
   await writeFile(
     join(dir, "checks.json"),
     JSON.stringify({
-      opencode: { checkedAt: "old", version: "2.0.18", login: "logged_out" },
+      opencode: { checkedAt: "old", version: "2.6.7", login: "logged_out" },
     }),
   );
 
@@ -2920,8 +2920,8 @@ test("a streamed ask hears the batch it met and its own, not one another ask sta
   const hold = await tempDir(t);
   // Both ready agents wait in `initialize` for a third file in `hold`.
   for (const [name, version] of [
-    ["opencode", "2.0.18"],
-    ["kimi", "2.3.0"],
+    ["opencode", "2.6.7"],
+    ["kimi", "2.10.2"],
   ] as const) {
     await mockOnPath(
       bin,
@@ -2969,11 +2969,11 @@ test("a stream that joins a batch late is told what that batch already concluded
   const hold = await tempDir(t);
   // opencode's check ends at once; kimi's waits in `initialize` for a
   // second file in `hold`.
-  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(bin, "opencode", "2.6.7", "models");
   await mockOnPath(
     bin,
     "kimi",
-    "2.3.0",
+    "2.10.2",
     "models",
     `--barrier ${hold} --barrier-count 2`,
   );

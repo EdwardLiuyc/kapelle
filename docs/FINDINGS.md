@@ -1645,6 +1645,9 @@ Other wire notes:
 Kimi Code 2.3.0, `kimi acp`, native. Same method and prompt as §Codex. `2.3.0` is the
 handshake's `agentInfo.version`.
 
+**Superseded on 2.10.2** (§Tool-call payloads, 2026-12-22): `plan` fails a turn that
+tries a tool, so `safe` sends `default` now.
+
 | field | kimi 2.3.0 |
 | --- | --- |
 | `shell` | `internal`: commands run with no `terminal/*` request. **Files go through `fs/read_text_file` and `fs/write_text_file`**, in every mode |
@@ -1703,6 +1706,7 @@ on all four. Changed or new:
   `-32000 path outside workspace root refused`, and the file held `OUT`. So on opencode the
   path guard refuses, but it does not stop the write. `asksPermission` stays `false`: a
   write inside the root never asks.
+  **Not on 2.6.7**: it asks for nothing, not even this (§Tool-call payloads, 2026-12-22).
 
 ---
 
