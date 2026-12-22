@@ -1402,6 +1402,165 @@ test("only a command is split at a `;`: a pattern, a path or a url is not (#361 
   assert.deepEqual(detail({ query: "one\ntwo" }), ["one", "two"]);
 });
 
+test("a tool detail comes from the shape of its input: an intent row, then a list, code or command (#669)", () => {
+  const { rows } = toolRoom();
+  const detail = (first: Record<string, unknown>, ...updates: object[]) =>
+    rows(first, ...updates).map(([, d]) => d);
+  // pi's `ctx_execute`: the intent, then what runs, on two rows. Only the
+  // first line of the code, never the whole script.
+  const code = "\n  git log --oneline -5\nSECRET\nmore";
+  assert.deepEqual(
+    detail({
+      title: "ctx_execute",
+      rawInput: { intent: "find recent commits", language: "shell", code },
+    }),
+    ["find recent commits\nshell · git log --oneline -5"],
+  );
+  // No intent: the code alone. No language: the line alone.
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { language: "python", script: "x = 1" } }),
+    ["python · x = 1"],
+  );
+  assert.deepEqual(detail({ title: "t", rawInput: { code: "ls" } }), ["ls"]);
+  // A list: its count and first item; one item alone; an empty list is
+  // nothing, so the command shows.
+  assert.deepEqual(
+    detail({ title: "ctx_search", rawInput: { queries: ["a b", "c", "d"] } }),
+    ["3 queries · a b"],
+  );
+  assert.deepEqual(detail({ title: "t", rawInput: { commands: ["ls"] } }), [
+    "ls",
+  ]);
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { commands: [], command: "pwd" } }),
+    ["pwd"],
+  );
+  assert.deepEqual(
+    detail({ title: "lens", rawInput: { paths: ["a.ts", "b.ts"] } }),
+    ["2 paths · a.ts"],
+  );
+  // An intent with a command or a path keeps both; a summary is the same
+  // row. A `summary` that is not text is no summary.
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { intent: "check", command: "ls -la" } }),
+    ["check\nls -la"],
+  );
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { summary: "look", path: "/w/a" } }),
+    ["look\n/w/a"],
+  );
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { summary: true, command: "ls" } }),
+    ["ls"],
+  );
+  // `cmd` and `file` are a command and a path. A long `cmd` splits at its
+  // `;`, as `command` does.
+  assert.deepEqual(detail({ title: "t", rawInput: { cmd: "make" } }), ["make"]);
+  const longCmd = `${"x".repeat(90)};ls`;
+  assert.deepEqual(detail({ title: "t", rawInput: { cmd: longCmd } }), [
+    `${"x".repeat(90)};\nls`,
+  ]);
+  assert.deepEqual(detail({ title: "t", rawInput: { file: "/w/b" } }), [
+    "/w/b",
+  ]);
+  // Both are present: `intent` is the first row, before `summary`.
+  assert.deepEqual(
+    detail({
+      title: "t",
+      rawInput: { intent: "first", summary: "second", command: "ls" },
+    }),
+    ["first\nls"],
+  );
+  // An intent alone; the description stays out, as the intent says it.
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { intent: "plan", description: "d" } }),
+    ["plan"],
+  );
+  // The intent is one row, cut at 200, with no control character.
+  const [long] = detail({
+    title: "t",
+    rawInput: { intent: `\x1b[2J${"i".repeat(300)}\nsecond`, code: "ls" },
+  });
+  const [head, body] = String(long).split("\n");
+  assert.equal(head?.length, 200);
+  assert.ok(head?.endsWith("…") && !head.includes("\x1b"));
+  assert.equal(body, "ls");
+  // The input can come on the update: the detail changes on the one entry.
+  assert.deepEqual(
+    detail(
+      { title: "ctx_execute", kind: "other" },
+      { rawInput: { language: "shell", code: "pwd" } },
+      { rawInput: { intent: "where am I" } },
+    ),
+    [undefined, "shell · pwd", "where am I\nshell · pwd"],
+  );
+  // copilot's patch is a string spread into an object: no key is drawn.
+  assert.deepEqual(
+    detail({ title: "apply_patch", rawInput: { ...[..."*** Begin"] } }),
+    [undefined],
+  );
+  // copilot's search sends `paths` as one string: the folder shows, and
+  // the pattern its title says does not.
+  assert.deepEqual(
+    detail({
+      title: "Searching for 'needle'",
+      rawInput: { pattern: "needle", paths: "/w", output_mode: "content" },
+    }),
+    ["/w"],
+  );
+  // `paths` is a location: it ranks with `path`, after what runs, and a
+  // search with a bare title shows its term too (#677 review).
+  assert.deepEqual(
+    detail({ title: "grep", rawInput: { pattern: "needle", paths: "/w" } }),
+    ["/w needle"],
+  );
+  // A group the title says in full gives way to the next one: the
+  // pattern still shows when the title says the path (#677 review), the
+  // command when it says the query, the path when it says the code.
+  assert.deepEqual(
+    detail({
+      title: "Read notes.md",
+      rawInput: { pattern: "needle", paths: "notes.md" },
+    }),
+    ["needle"],
+  );
+  assert.deepEqual(
+    detail({ title: "search foo", rawInput: { queries: ["foo"], cmd: "ls" } }),
+    ["ls"],
+  );
+  assert.deepEqual(
+    detail({ title: "ls", rawInput: { code: "ls", path: "/w/a" } }),
+    ["/w/a"],
+  );
+  // ... but a said part never brings the description back.
+  assert.deepEqual(
+    detail({ title: "ls", rawInput: { cmd: "ls", description: "list" } }),
+    [undefined],
+  );
+  // A list counts only its items with text: not a number, not an empty
+  // string (#677 review 2).
+  assert.deepEqual(
+    detail({ title: "t", rawInput: { queries: [42, "a", null, "b"] } }),
+    ["2 queries · a"],
+  );
+  assert.deepEqual(detail({ title: "t", rawInput: { queries: ["", "a"] } }), [
+    "a",
+  ]);
+  // The title is checked against the code line, not its language with it.
+  assert.deepEqual(
+    detail({
+      title: "ls",
+      rawInput: { language: "shell", code: "ls", path: "/w/a" },
+    }),
+    ["/w/a"],
+  );
+  // An intent the title already says is no row of its own.
+  assert.deepEqual(
+    detail({ title: "list it", rawInput: { intent: "list it", cmd: "ls" } }),
+    ["ls"],
+  );
+});
+
 test("a tool call's command shows no escape or control character (#229, #351)", () => {
   const { rows } = toolRoom();
   // An escape sequence, a right-to-left override and a carriage return.

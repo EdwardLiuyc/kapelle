@@ -654,6 +654,60 @@ test("a tool call is one row that its updates change in place, with ✗ in red (
   );
 });
 
+test("a tool call's intent and code arrive on its update, and draw two detail rows in place (#669)", () => {
+  const state = newRoomState();
+  let seq = 0;
+  const line = (update: Record<string, unknown>) =>
+    applyLine(state, {
+      seq: ++seq,
+      at: "2026-10-10T00:00:00Z",
+      roomId: "r1",
+      participantId: "p-ann",
+      update: update as unknown as RoomEventLine["update"],
+    });
+  line({
+    sessionUpdate: "_client_participant_added",
+    name: "ann",
+    harness: "mock",
+    mode: "auto",
+  });
+  line({ sessionUpdate: "tool_call", toolCallId: "t1", title: "ctx_execute" });
+  const rooms = new Map([
+    ["r1", { entry: { id: "r1", cwd: "/tmp" }, state } as unknown as Followed],
+  ]);
+  const parts = transcriptParts({
+    tui: { requestRender() {} } as unknown as TuiAltScreen,
+    rooms,
+    view: () => ({ roomId: "r1" }),
+    setStatus() {},
+    viewportRows: FULL_TRANSCRIPT,
+  });
+  parts.redraw();
+  const children = parts.transcript.children.length;
+  const e = line({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "t1",
+    rawInput: {
+      intent: "recent commits",
+      language: "shell",
+      code: "git log -5\necho SECRET",
+    },
+  });
+  assert.ok(e);
+  parts.draw(state, e);
+  assert.equal(parts.transcript.children.length, children, "no new row");
+  const plain = parts.transcript
+    .render(60)
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR codes
+    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, "").trimEnd());
+  assert.deepEqual(plain.slice(-5, -2), [
+    "▎ $ ctx_execute",
+    "▎   recent commits",
+    "▎   shell · git log -5",
+  ]);
+  assert.ok(!plain.join("\n").includes("SECRET"), "one line of code only");
+});
+
 test("a completed multi-line command has a background on every row (#351)", (t) => {
   const colourTerm = process.env.COLORTERM;
   t.after(() => {

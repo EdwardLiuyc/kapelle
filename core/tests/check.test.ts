@@ -248,7 +248,7 @@ test("a real session during a check is not overwritten by the older check result
 
   const checking = runChecks(
     ["opencode"],
-    { opencode: { program: true, acp: true, acpVersion: "2.0.18" } },
+    { opencode: { program: true, acp: true, acpVersion: "2.6.7" } },
     300,
   );
   noteSession("opencode", {
@@ -263,7 +263,7 @@ test("a real session during a check is not overwritten by the older check result
   assert.deepEqual(saved?.models, [{ id: "fresh", name: "Fresh" }]);
   assert.equal(saved?.model, "fresh");
   // The version the check ran on is kept, so the agent is not due again.
-  assert.equal(saved?.version, "2.0.18");
+  assert.equal(saved?.version, "2.6.7");
 });
 
 test("checks start all at once (M9-4)", async (t) => {
@@ -283,16 +283,16 @@ test("checks start all at once (M9-4)", async (t) => {
   await runChecks(
     ["opencode", "kimi"],
     {
-      opencode: { program: true, acp: true, acpVersion: "2.0.18" },
-      kimi: { program: true, acp: true, acpVersion: "2.3.0" },
+      opencode: { program: true, acp: true, acpVersion: "2.6.7" },
+      kimi: { program: true, acp: true, acpVersion: "2.10.2" },
     },
     10_000,
   );
   const checks = readChecks();
   assert.equal(checks.opencode?.login, "ok");
-  assert.equal(checks.opencode?.version, "2.0.18");
+  assert.equal(checks.opencode?.version, "2.6.7");
   assert.equal(checks.kimi?.login, "ok");
-  assert.equal(checks.kimi?.version, "2.3.0");
+  assert.equal(checks.kimi?.version, "2.10.2");
 });
 
 test("a check leaves a session the agent cannot delete (M9-4)", async (t) => {
@@ -391,7 +391,7 @@ test("stopping checks cancels them without saving an unknown result", async (t) 
 
   const checking = runChecks(
     ["opencode"],
-    { opencode: { program: true, acp: true, acpVersion: "2.0.18" } },
+    { opencode: { program: true, acp: true, acpVersion: "2.6.7" } },
     10_000,
   );
   await until("the check to start", () => existsSync(record));
@@ -456,7 +456,7 @@ test("a checks.json that cannot be written never fails a check or a session (M9-
   });
   await runChecks(
     ["opencode"],
-    { opencode: { program: true, acp: true, acpVersion: "2.0.18" } },
+    { opencode: { program: true, acp: true, acpVersion: "2.6.7" } },
     10_000,
   );
   noteSession("opencode", { login: "ok" });
@@ -484,7 +484,7 @@ test("a models-only session during a check keeps the login the check measured (M
 
   const checking = runChecks(
     ["opencode"],
-    { opencode: { program: true, acp: true, acpVersion: "2.0.18" } },
+    { opencode: { program: true, acp: true, acpVersion: "2.6.7" } },
     10_000,
   );
   await until(
@@ -504,7 +504,7 @@ test("a models-only session during a check keeps the login the check measured (M
   assert.equal(saved?.login, "ok");
   assert.deepEqual(saved?.models, [{ id: "loaded", name: "Loaded" }]);
   assert.equal(saved?.model, "loaded");
-  assert.equal(saved?.version, "2.0.18");
+  assert.equal(saved?.version, "2.6.7");
 });
 
 test("a failed check keeps the saved models, and a later session clears the failure (M9-4)", async (t) => {
@@ -521,7 +521,7 @@ test("a failed check keeps the saved models, and a later session clears the fail
   });
   await runChecks(
     ["opencode"],
-    { opencode: { program: true, acp: true, acpVersion: "2.0.18" } },
+    { opencode: { program: true, acp: true, acpVersion: "2.6.7" } },
     300,
   );
   // The failure is shown, not hidden: the login is unknown. The models stay:
@@ -554,7 +554,7 @@ test("a models-only session during a failed check keeps the failed mark (M9-4)",
   });
   const checking = runChecks(
     ["opencode"],
-    { opencode: { program: true, acp: true, acpVersion: "2.0.18" } },
+    { opencode: { program: true, acp: true, acpVersion: "2.6.7" } },
     300,
   );
   noteSession("opencode", { models: [{ id: "loaded", name: "Loaded" }] });
@@ -582,8 +582,8 @@ test("each result is saved when its own check ends, and a timed-out one is still
   const checking = runChecks(
     ["opencode", "kimi"],
     {
-      opencode: { program: true, acp: true, acpVersion: "2.0.18" },
-      kimi: { program: true, acp: true, acpVersion: "2.3.0" },
+      opencode: { program: true, acp: true, acpVersion: "2.6.7" },
+      kimi: { program: true, acp: true, acpVersion: "2.10.2" },
     },
     2000,
     (id) => heard.push(id),
@@ -613,7 +613,7 @@ test("a reply merges only what a room reported over a check's own result (#646)"
   const iso = (seconds: number) => new Date(at(seconds)).toISOString();
   const mine: AgentCheck = {
     checkedAt: iso(10),
-    version: "2.0.18",
+    version: "2.6.7",
     login: "ok",
   };
   // The file is older: the check's own conclusion.
@@ -648,7 +648,7 @@ test("a reply merges only what a room reported over a check's own result (#646)"
   assert.equal(merged?.failed, undefined);
   assert.deepEqual(merged?.models, models);
   assert.equal(merged?.model, "live");
-  assert.equal(merged?.version, "2.0.18");
+  assert.equal(merged?.version, "2.6.7");
   assert.equal(merged?.checkedAt, iso(12));
 
   // A room that reported its login and then its models, both after the
@@ -661,7 +661,7 @@ test("a reply merges only what a room reported over a check's own result (#646)"
   assert.equal(said?.login, "logged_out");
   assert.deepEqual(said?.models, models);
   assert.equal(said?.model, "live");
-  assert.equal(said?.version, "2.0.18");
+  assert.equal(said?.version, "2.6.7");
   assert.equal(said?.checkedAt, iso(14));
 
   // The same with the models report first and the login report after it.

@@ -230,8 +230,8 @@ Run state is outside the repository, in `$XDG_STATE_HOME/kapelle/repos/<name>-<h
 
 - **The policy is a filter, not a sandbox.** It decides what a harness *asks*, and the
   one change a harness can make through us: `fs/write_text_file`. A harness that edits
-  through its own shell is outside its reach. pi never asks, and opencode asks only
-  for a write outside the root (§M9-1 re-measure).
+  through its own shell is outside its reach. pi never asks, and opencode 2.6.7 asks
+  for nothing, not even a write outside the root (§Tool-call payloads).
   `core/policy.ts` is the one policy file, and `policyFor(mode)` is the only map from a
   mode to a decider. `SECURITY.md`'s "Scope" states this reach to outside reporters, so
   a change to the reach changes that section too.

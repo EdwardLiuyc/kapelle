@@ -102,10 +102,18 @@ test("a multi-line command lines up under the first line (#351)", (t) => {
     title: "shell",
     rawInput: { command: "a;\nb" },
   });
+  // An intent and a list arrive on the update: both rows print (#669).
+  send({ sessionUpdate: "tool_call", toolCallId: "t3", title: "ctx_search" });
+  send({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "t3",
+    rawInput: { intent: "find it", queries: ["a", "b"] },
+  });
   t.mock.restoreAll();
   assert.equal(
     out,
-    "ann:\n  · cd /w; — failed\n    ls\n  · shell\n    a;\n    b\n",
+    "ann:\n  · cd /w; — failed\n    ls\n  · shell\n    a;\n    b\n" +
+      "  · ctx_search\n  · ctx_search\n    find it\n    2 queries · a\n",
   );
 });
 
