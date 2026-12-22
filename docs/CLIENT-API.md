@@ -7,9 +7,13 @@ bridge to a chat app.
 You do not need to read `daemon.ts` or anything in `core/`. If this document and the code
 disagree, that is a bug. Please report it.
 
-Contract version: **2.5** (M13-7b, #618). `GET /version` names the daemon's
-`platform`, so a client splits a folder path as the daemon's disk does. On a Windows
-daemon a [folder path](#rules-for-every-request) can start with `~\`.
+Contract version: **2.6** (#646). A client can stream `POST /harnesses`, so the setup
+pop-up draws the found harnesses before the login checks end, and each check as it
+lands. See [`POST /harnesses`](#post-harnesses).
+
+Before it, 2.5: M13-7b, #618. `GET /version` names the daemon's `platform`, so a client
+splits a folder path as the daemon's disk does. On a Windows daemon a
+[folder path](#rules-for-every-request) can start with `~\`.
 
 Before it, 2.4: M13-6b, #613. The operator can stop the daemon with
 [`POST /daemon/stop`](#post-daemonstop); a person or bridge key gets `403 operator_only`.
@@ -163,7 +167,7 @@ Not every part of this API is final yet. Each part has one of three labels:
 | Request limits: `Content-Type`, body size, unknown fields, read timeout | M5-3. |
 | Everything under `/rooms`, and the room events | Since 1.8 (M6-7a). Rooms survive a daemon restart. |
 | Everything under `/chats`, and the chat events | Since 1.32 (M11-13). Chats survive a daemon restart. |
-| `GET /harnesses`, `POST /harnesses`, `POST /harnesses/done`, `POST /harnesses/install` | Since 1.21 (M9-8). M4-5 added the list; M9-3 the find; M9-3b the install; M9-4 the login check. |
+| `GET /harnesses`, `POST /harnesses`, `POST /harnesses/done`, `POST /harnesses/install` | Since 1.21 (M9-8). M4-5 added the list; M9-3 the find; M9-3b the install; M9-4 the login check. The streamed `POST /harnesses` since 2.6 (#646). |
 | `GET /config`, `PATCH /config`, `PUT /config` | Since 1.22 (M10-5); `PUT` and the invalid view since 1.28 (#504). |
 | `GET /folders`, and folder paths from the daemon user's home | Since 1.33 (M11-5). |
 | `GET /loops`, `POST /loops/message` | Since 2.1 (M11-6). Recipes and the orchestrator skill are read on the daemon's machine. |
@@ -484,7 +488,7 @@ the `GET` routes take none.
 
 ```json
 {
-  "apiVersion": { "major": 2, "minor": 5 },
+  "apiVersion": { "major": 2, "minor": 6 },
   "capabilities": ["repos", "runs", "events", "permissions", "rooms", "config", "chats", "folders", "loops"],
   "person": "operator",
   "platform": "linux"
@@ -738,6 +742,10 @@ was checked gets these fields:
 No account field is kept: claude's `_auth/status_update` holds an e-mail and an
 organisation, and only its `kind` is read.
 
+`checking` (2.6) comes only in a streamed `POST /harnesses`, on a `ready` harness
+this ask has a check to run for. Such a harness is sent with none of the fields
+above, so a client can tell "being checked" from a saved answer.
+
 **Reply `200`:**
 
 ```json
@@ -787,6 +795,26 @@ take a name typed by the person.
 Finds the installed harnesses again, saves the find, checks the login
 of every `ready` one (M9-4), and replies as `GET /harnesses` does. It keeps `done`.
 `kapelle setup` and the chat's `/setup` call it. No body.
+
+With the query flag `?stream` (2.6, #646) the reply is NDJSON, as
+`POST /harnesses/install` sends: one JSON object per line, in this order.
+
+1. The find in its envelope: `{"setup": {…}}`, a `GET /harnesses` reply with
+   every `ready` harness its check covers marked `"checking": true`.
+2. One line per harness, as soon as that harness's own check ends:
+   `{"id": "pi", "harness": {…}}`, the entry as `GET /harnesses` shows it.
+3. The end: `{"done": true, "setup": {…}}`, the whole find with no marks.
+
+Each result is saved when its own check ends, so a stream cut halfway — the
+pop-up closed, the chat gone — still leaves the finished checks in
+`checks.json`; the checks themselves go on. A line carries what its check
+concluded, not what the file holds when that write was dropped, and only when
+the check ran against the wrapper version this find saw: a result for another
+version is not sent, and the row waits for the check that runs against this
+find. An ask that meets a check already in flight sends that check's results
+too, then those of the check it starts itself; a check it only waits behind
+sends nothing to it. Without the flag the reply is today's single JSON
+object, and `kapelle setup` and the piped chat are unchanged.
 
 ### `POST /harnesses/done`
 

@@ -26,6 +26,7 @@ import {
   chmod,
   lstat,
   mkdir,
+  readdir,
   readFile,
   realpath,
   rename,
@@ -44,6 +45,7 @@ import type {
   DaemonStopReply,
   ErrorReply,
   FolderList,
+  HarnessesLine,
   HarnessesReply,
   InstallLine,
   InstallResult,
@@ -2625,4 +2627,434 @@ test("a room does not wait for claude's auth notice, and saves it when it comes 
     const after = await api<HarnessesReply>(d, "GET", "/harnesses");
     return entryOf(after.body, "claude")?.login === "ok";
   });
+});
+
+/** `POST /harnesses?stream`, each NDJSON line kept as it comes. */
+function streamed(d: Daemon) {
+  const lines: HarnessesLine[] = [];
+  const ended = (async () => {
+    const res = await fetch(`${d.url}/harnesses?stream`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${d.token}` },
+    });
+    assert.equal(res.headers.get("content-type"), "application/x-ndjson");
+    let rest = "";
+    for await (const chunk of res.body?.pipeThrough(new TextDecoderStream()) ??
+      []) {
+      const parts = (rest + chunk).split("\n");
+      rest = parts.pop() ?? "";
+      for (const part of parts) {
+        if (part) lines.push(JSON.parse(part) as HarnessesLine);
+      }
+    }
+  })();
+  // Failure is the test's, at the `await ended` below.
+  ended.catch(() => {});
+  return { lines, ended };
+}
+
+test("POST /harnesses?stream sends the find, each agent as its own check ends, then the end (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  const hold = await tempDir(t);
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  // kimi's check waits at `initialize` until a second file is in `hold`.
+  await mockOnPath(
+    bin,
+    "kimi",
+    "2.3.0",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d } = await bootFinding(t, bin);
+
+  const { lines, ended } = streamed(d);
+  await until("the find line", () => lines.length > 0);
+  // The find comes first, with every ready agent marked and no stale answer.
+  const find = lines[0] as { setup: HarnessesReply };
+  const ready = find.setup.harnesses.filter((h) => h.state === "ready");
+  assert.deepEqual(ready.map((h) => h.id).sort(), ["kimi", "opencode", "pi"]);
+  for (const h of ready) {
+    assert.equal(h.checking, true, h.id);
+    assert.equal(h.login, undefined, h.id);
+    assert.equal(h.checkFailed, undefined, h.id);
+  }
+
+  // The fast checks end while kimi's waits: their lines come without it.
+  const perAgent = () =>
+    lines.filter((l): l is Extract<HarnessesLine, { id: string }> => "id" in l);
+  await until("the fast agents' lines", () => perAgent().length >= 2);
+  assert.deepEqual(
+    perAgent()
+      .map((l) => l.id)
+      .sort(),
+    ["opencode", "pi"],
+  );
+  await writeFile(join(hold, "go"), "");
+  await ended;
+
+  // One line per agent as its own check ended, kimi's last, each with the
+  // result that check reached.
+  assert.deepEqual(
+    perAgent()
+      .map((l) => l.id)
+      .sort(),
+    ["kimi", "opencode", "pi"],
+  );
+  assert.equal(perAgent().at(-1)?.id, "kimi");
+  const opencode = perAgent().find((l) => l.id === "opencode")?.harness;
+  assert.equal(opencode?.login, "ok");
+  assert.deepEqual(opencode?.models, [
+    { id: "mock/fast", name: "Fast" },
+    { id: "mock/smart", name: "Smart" },
+  ]);
+  // The fake pi-acp is no ACP agent, so its own line says the check failed.
+  assert.equal(
+    perAgent().find((l) => l.id === "pi")?.harness.checkFailed,
+    "error",
+  );
+
+  // The end is the whole find, with no marks left.
+  const last = lines.at(-1);
+  assert.ok(last && "done" in last);
+  assert.equal(entryOf(last.setup, "kimi")?.login, "ok");
+  assert.ok(last.setup.harnesses.every((h) => h.checking === undefined));
+
+  // Without the flag the reply is today's single JSON, with no marks.
+  const plain = await api<HarnessesReply>(d, "POST", "/harnesses");
+  assert.equal(plain.status, 200);
+  assert.ok(plain.body.harnesses.every((h) => h.checking === undefined));
+  assert.equal(entryOf(plain.body, "kimi")?.login, "ok");
+});
+
+test("a stream cut halfway leaves every finished check saved and lets the rest finish (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  const hold = await tempDir(t);
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  // kimi's check waits at `initialize` until a second file is in `hold`.
+  await mockOnPath(
+    bin,
+    "kimi",
+    "2.3.0",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d, runtime } = await bootFinding(t, bin);
+  // Drop the helper's saved checks, so each result here is this run's.
+  await rm(join(runtime, "kapelle", "checks.json"));
+
+  const res = await fetch(`${d.url}/harnesses?stream`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${d.token}` },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "application/x-ndjson");
+  const reader = res.body?.getReader();
+  assert.ok(reader);
+  const decoder = new TextDecoder();
+  let buffered = "";
+  const readLine = async () => {
+    for (;;) {
+      const at = buffered.indexOf("\n");
+      if (at >= 0) {
+        const one = buffered.slice(0, at);
+        buffered = buffered.slice(at + 1);
+        return one;
+      }
+      const { done, value } = await reader.read();
+      assert.equal(done, false);
+      buffered += decoder.decode(value, { stream: true });
+    }
+  };
+  const ids: string[] = [];
+  while (ids.length < 2) {
+    const l = JSON.parse(await readLine()) as HarnessesLine;
+    if ("id" in l) ids.push(l.id);
+  }
+  assert.deepEqual(ids.sort(), ["opencode", "pi"]);
+
+  // The finished checks are already saved while kimi still runs.
+  const file = join(runtime, "kapelle", "checks.json");
+  const saved = JSON.parse(await readFile(file, "utf8")) as Record<
+    string,
+    { login?: string; failed?: string }
+  >;
+  assert.equal(saved.opencode?.login, "ok");
+  assert.equal(saved.pi?.failed, "error");
+  assert.equal(saved.kimi, undefined);
+
+  // The client leaves; the daemon still finishes kimi's check and saves it.
+  await reader.cancel();
+  await writeFile(join(hold, "go"), "");
+  await until("kimi's finished and saved check", async () => {
+    try {
+      const now = JSON.parse(await readFile(file, "utf8")) as Record<
+        string,
+        { login?: string }
+      >;
+      return now.kimi?.login === "ok";
+    } catch {
+      return false;
+    }
+  });
+});
+
+test("a streamed ask that meets a check in flight hears it, then its own (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // Both ready agents wait in `initialize` for a third file in `hold`.
+  for (const [name, version] of [
+    ["opencode", "2.0.18"],
+    ["kimi", "2.3.0"],
+  ] as const) {
+    await mockOnPath(
+      bin,
+      name,
+      version,
+      "models",
+      `--barrier ${hold} --barrier-count 3`,
+    );
+  }
+  const { d } = await bootFinding(t, bin);
+
+  // The first ask starts a check; both ready agents wait for `go`.
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  await until("the first check's agents", async () => {
+    try {
+      return (await readdir(hold)).length >= 2;
+    } catch {
+      return false;
+    }
+  });
+
+  // A streamed ask meets that check in flight.
+  const { lines, ended } = streamed(d);
+  await until("the streamed find line", () => lines.length > 0);
+  const find = lines[0] as { setup: HarnessesReply };
+  const ready = find.setup.harnesses.filter((h) => h.state === "ready");
+  assert.deepEqual(ready.map((h) => h.id).sort(), ["kimi", "opencode"]);
+  assert.ok(ready.every((h) => h.checking === true));
+
+  // Release the first check. The stream hears its results, then the check
+  // it started itself.
+  await writeFile(join(hold, "go"), "");
+  await ended;
+  assert.equal((await first).status, 200);
+  const perAgent = lines.filter(
+    (l): l is Extract<HarnessesLine, { id: string }> => "id" in l,
+  );
+  assert.deepEqual(perAgent.map((l) => l.id).sort(), [
+    "kimi",
+    "kimi",
+    "opencode",
+    "opencode",
+  ]);
+  assert.deepEqual(
+    perAgent
+      .slice(0, 2)
+      .map((l) => l.id)
+      .sort(),
+    ["kimi", "opencode"],
+  );
+  assert.deepEqual(
+    perAgent
+      .slice(2)
+      .map((l) => l.id)
+      .sort(),
+    ["kimi", "opencode"],
+  );
+  assert.ok(perAgent.every((l) => l.harness.login === "ok"));
+  const last = lines.at(-1);
+  assert.ok(last && "done" in last);
+});
+
+test("a stream answers with what its check concluded, not with a file that was not written (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(bin, "kimi", "2.3.0", "auth-required");
+  const { d, runtime } = await bootFinding(t, bin);
+  const dir = join(runtime, "kapelle");
+  // Every write of the check file is dropped, and the file holds an older
+  // answer for opencode than the check will reach.
+  await mkdir(join(dir, "checks.json.tmp"));
+  await writeFile(
+    join(dir, "checks.json"),
+    JSON.stringify({
+      opencode: { checkedAt: "old", version: "2.0.18", login: "logged_out" },
+    }),
+  );
+
+  const { lines, ended } = streamed(d);
+  await ended;
+  const perAgent = lines.filter(
+    (l): l is Extract<HarnessesLine, { id: string }> => "id" in l,
+  );
+  assert.equal(perAgent.find((l) => l.id === "opencode")?.harness.login, "ok");
+  const last = lines.at(-1);
+  assert.ok(last && "done" in last);
+  assert.equal(entryOf(last.setup, "opencode")?.login, "ok");
+  // The write really was dropped: the file still says what it said.
+  const saved = JSON.parse(
+    await readFile(join(dir, "checks.json"), "utf8"),
+  ) as {
+    opencode?: { login?: string };
+  };
+  assert.equal(saved.opencode?.login, "logged_out");
+});
+
+test("a streamed ask hears the batch it met and its own, not one another ask starts (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // Both ready agents wait in `initialize` for a third file in `hold`.
+  for (const [name, version] of [
+    ["opencode", "2.0.18"],
+    ["kimi", "2.3.0"],
+  ] as const) {
+    await mockOnPath(
+      bin,
+      name,
+      version,
+      "models",
+      `--barrier ${hold} --barrier-count 3`,
+    );
+  }
+  const { d } = await bootFinding(t, bin);
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  await until("the first check's agents", async () => {
+    try {
+      return (await readdir(hold)).length >= 2;
+    } catch {
+      return false;
+    }
+  });
+
+  // Two streamed asks meet that one batch.
+  const b = streamed(d);
+  const c = streamed(d);
+  await until(
+    "both find lines",
+    () => b.lines.length > 0 && c.lines.length > 0,
+  );
+  await writeFile(join(hold, "go"), "");
+  await Promise.all([b.ended, c.ended]);
+  assert.equal((await first).status, 200);
+  const ids = (s: { lines: HarnessesLine[] }) =>
+    s.lines.flatMap((l) => ("id" in l ? [l.id] : []));
+  // Each stream carries the met batch (2) and the one it starts itself (2).
+  // With one listener set, the second stream would also get the first
+  // stream's batch, and six lines.
+  assert.deepEqual(ids(b).sort(), ["kimi", "kimi", "opencode", "opencode"]);
+  assert.deepEqual(ids(c).sort(), ["kimi", "kimi", "opencode", "opencode"]);
+});
+
+test("a stream that joins a batch late is told what that batch already concluded (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // opencode's check ends at once; kimi's waits in `initialize` for a
+  // second file in `hold`.
+  await mockOnPath(bin, "opencode", "2.0.18", "models");
+  await mockOnPath(
+    bin,
+    "kimi",
+    "2.3.0",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d, runtime } = await bootFinding(t, bin);
+  await rm(join(runtime, "kapelle", "checks.json"));
+
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  // opencode is done before the stream joins; kimi still waits.
+  await until("opencode's saved result", async () => {
+    try {
+      const saved = JSON.parse(
+        await readFile(join(runtime, "kapelle", "checks.json"), "utf8"),
+      ) as Record<string, { login?: string }>;
+      return saved.opencode?.login === "ok";
+    } catch {
+      return false;
+    }
+  });
+
+  const { lines, ended } = streamed(d);
+  await until("opencode's replayed line", () =>
+    lines.some((l) => "id" in l && l.id === "opencode"),
+  );
+  assert.ok(
+    !lines.some((l) => "id" in l && l.id === "kimi"),
+    "kimi's check is still held",
+  );
+  await writeFile(join(hold, "go"), "");
+  await ended;
+  assert.equal((await first).status, 200);
+  // The met batch's two results, then the batch the stream started itself.
+  assert.deepEqual(lines.flatMap((l) => ("id" in l ? [l.id] : [])).sort(), [
+    "kimi",
+    "kimi",
+    "opencode",
+    "opencode",
+  ]);
+});
+
+test("a stream sends no update for a harness its own find is not checking (#646)", {
+  skip: needs("sh"),
+}, async (t) => {
+  const bin = await fakePath(t);
+  await rm(join(bin, "pi"));
+  await rm(join(bin, "pi-acp"));
+  const hold = await tempDir(t);
+  // opencode answers with no version at all, so the version filter passes
+  // for any result, and its check waits in `initialize` for a second file.
+  await mockOnPath(
+    bin,
+    "opencode",
+    "",
+    "models",
+    `--barrier ${hold} --barrier-count 2`,
+  );
+  const { d } = await bootFinding(t, bin);
+  const first = api<HarnessesReply>(d, "POST", "/harnesses");
+  await until("opencode's check to start", async () => {
+    try {
+      return (await readdir(hold)).length >= 1;
+    } catch {
+      return false;
+    }
+  });
+  // The stream's own find no longer sees opencode.
+  await rm(join(bin, "opencode"));
+
+  const { lines, ended } = streamed(d);
+  await until("the find line", () => lines.length > 0);
+  const find = lines[0] as { setup: HarnessesReply };
+  assert.equal(entryOf(find.setup, "opencode")?.state, "not_installed");
+  assert.deepEqual(
+    find.setup.harnesses.filter((h) => h.checking).map((h) => h.id),
+    ["kimi"],
+  );
+  await writeFile(join(hold, "go"), "");
+  await ended;
+  assert.equal((await first).status, 200);
+  assert.ok(
+    !lines.some((l) => "id" in l && l.id === "opencode"),
+    "the joined batch holds a result for a harness this find is not checking",
+  );
+  assert.ok(lines.some((l) => "id" in l && l.id === "kimi"));
 });

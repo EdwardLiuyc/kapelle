@@ -335,6 +335,12 @@ async function fakeDaemon(
     holdGet = false,
     holdDone = false,
     holdPost = false,
+    holdFind = false,
+    cutFind = false,
+    breakFind = false,
+    foundChecking = [],
+    installOutput = [],
+    installFailed = [],
     holdInstall = false,
     holdConfig = false,
     got = reply(),
@@ -347,6 +353,18 @@ async function fakeDaemon(
     holdGet?: boolean;
     holdDone?: boolean;
     holdPost?: boolean;
+    holdFind?: boolean;
+    /** End the stream after its find line: no `done` line. */
+    cutFind?: boolean;
+    /** Send a line that is not JSON after the find line, then end. */
+    breakFind?: boolean;
+    /** Lines npm "writes" during the install. */
+    installOutput?: string[];
+    /** What the install answers as failed. */
+    installFailed?: { id: string; command?: string; error: string }[];
+    /** Ready agents the find line marks as being checked, with none of
+     *  their saved check fields, as the daemon sends them. */
+    foundChecking?: string[];
     holdInstall?: boolean;
     holdConfig?: boolean;
     /** What `GET /harnesses` and `POST /harnesses` (a new find) answer. */
@@ -368,6 +386,7 @@ async function fakeDaemon(
   const doneSeen = deferred();
   const doneRelease = deferred();
   const postRelease = deferred();
+  const findRelease = deferred();
   const installSeen = deferred();
   const installRelease = deferred();
   const configSeen = deferred();
@@ -420,11 +439,39 @@ async function fakeDaemon(
         res.end(JSON.stringify(got));
         return;
       }
-      if (req.method === "POST" && req.url === "/harnesses") {
+      if (req.method === "POST" && url.pathname === "/harnesses") {
         posts++;
         if (holdPost) await postRelease.promise;
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify(found));
+        // The streamed find (#646): the find, then the end.
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        const first = {
+          setup: {
+            ...found,
+            harnesses: found.harnesses.map((h) =>
+              h.state === "ready" && foundChecking.includes(h.id)
+                ? {
+                    id: h.id,
+                    measured: h.measured,
+                    state: h.state,
+                    program: h.program,
+                    acpProgram: h.acpProgram,
+                    checking: true,
+                  }
+                : h,
+            ),
+          },
+        };
+        res.write(`${JSON.stringify(first)}\n`);
+        if (cutFind) {
+          res.end();
+          return;
+        }
+        if (breakFind) {
+          res.end("{ not json\n");
+          return;
+        }
+        if (holdFind) await findRelease.promise;
+        res.end(`${JSON.stringify({ done: true, setup: found })}\n`);
         return;
       }
       if (req.method === "POST" && req.url === "/harnesses/done") {
@@ -444,7 +491,12 @@ async function fakeDaemon(
         res.write(
           `${JSON.stringify({ id: "claude", command: "npm i -g x@1" })}\n`,
         );
-        res.end(`${JSON.stringify({ failed: [], setup: installed })}\n`);
+        for (const output of installOutput) {
+          res.write(`${JSON.stringify({ id: "claude", output })}\n`);
+        }
+        res.end(
+          `${JSON.stringify({ failed: installFailed, setup: installed })}\n`,
+        );
         return;
       }
       res.writeHead(404, { "content-type": "application/json" });
@@ -471,6 +523,7 @@ async function fakeDaemon(
     doneSeen,
     doneRelease,
     postRelease,
+    findRelease,
     installSeen,
     installRelease,
     configSeen,
@@ -492,6 +545,7 @@ function makeBox(
     open = () => {},
     run = async () => true,
     frames,
+    onRender,
   }: {
     onSay?: (text: string) => void;
     onStatus?: () => void;
@@ -501,6 +555,7 @@ function makeBox(
     run?: (c: RouteCommand) => Promise<boolean>;
     /** Receives each overlay component when a pop-up first opens. */
     frames?: unknown[];
+    onRender?: () => void;
   } = {},
 ) {
   return panelParts({
@@ -512,7 +567,9 @@ function makeBox(
         return { hide() {} };
       },
       setFocus() {},
-      requestRender() {},
+      requestRender() {
+        onRender?.();
+      },
     },
     editor: {},
     queue: {
@@ -632,11 +689,264 @@ test("the start draws the reply it holds while the daemon finds again", async (t
   }
   assert.equal(fake.posts(), 1);
   const lines = box.panel?.body.render(80).join("\n") ?? "";
-  assert.match(lines, /pi +ready \(pi 1\.3\.0, pi-acp 0\.0\.34\)/);
+  assert.match(lines, /pi\s+✓\s+pi-acp ✓/);
+  // Three blank columns on each side.
+  assert.match(stripTerminalSequences(lines), /^ {3}harness\b/m);
   assert.doesNotMatch(lines, /looking for agents/);
   fake.postRelease.resolve();
   await starting;
   assert.equal(box.panel?.title, "agents");
+});
+
+test("the setup table keeps its header and legend, and wraps an install command under its start", async (t) => {
+  const fake = await fakeDaemon(t);
+  const box = makeBox(fake.d);
+  await box.showSetup();
+  const lines = (box.panel?.body.render(42) ?? []).map(stripTerminalSequences);
+  const shown = lines.join("\n");
+  // The header and legend wrap rather than go away.
+  for (const text of [
+    "harness",
+    "acp wrapper",
+    "login",
+    "checking",
+    "logged in",
+    "check failed",
+  ]) {
+    assert.ok(shown.includes(text), `${text} is missing:\n${shown}`);
+  }
+  // A wrapped install command continues under the command, not two columns
+  // past it.
+  const start = lines.findIndex((l) => l.includes("[ ] npm i -g"));
+  assert.ok(start >= 0, shown);
+  const column = lines[start]?.indexOf("npm") ?? -1;
+  assert.equal(lines[start]?.slice(0, column), " › [ ] ");
+  const continued = lines
+    .slice(start + 1)
+    .find((l) => l.includes("@agentclientprotocol"));
+  assert.ok(continued, shown);
+  assert.equal(continued.indexOf("@agentclientprotocol"), column, shown);
+});
+
+test("the setup spinner redraw timer draws an open pop-up, and stops when it closes", async (t) => {
+  const fake = await fakeDaemon(t, { holdFind: true, foundChecking: ["pi"] });
+  let renders = 0;
+  const box = makeBox(fake.d, { onRender: () => renders++ });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const opening = box.showSetup();
+  // pi's row spinner, not the legend's glyph: one line's own cell.
+  await until("pi's row to show the spinner", () =>
+    /^ {3}pi\s+✓\s+pi-acp ✓\s+[◐◓◑◒]$/m.test(
+      stripTerminalSequences(box.panel?.body.render(80).join("\n") ?? ""),
+    ),
+  );
+  const open = renders;
+  t.mock.timers.tick(1000);
+  assert.ok(renders > open, "an open pop-up is redrawn by a tick");
+  box.hidePanel();
+  const atClose = renders;
+  t.mock.timers.tick(1000);
+  assert.equal(renders, atClose, "a closed setup panel is not redrawn");
+  fake.findRelease.resolve();
+  await opening;
+});
+
+test("a find stream that ends early keeps its rows, clears the checking marks and leaves the models alone (#646)", async (t) => {
+  const withModels = (id: string): HarnessesReply["harnesses"][number] => ({
+    id: "pi",
+    measured: true,
+    state: "ready",
+    program: "pi",
+    acpProgram: "pi-acp",
+    models: [{ id, name: id }],
+  });
+  const claudeMain = reply().harnesses[1];
+  assert.ok(claudeMain);
+  const fake = await fakeDaemon(t, {
+    got: { ...reply(true), harnesses: [withModels("m-start"), claudeMain] },
+    found: { ...reply(true), harnesses: [withModels("m-found"), claudeMain] },
+    foundChecking: ["pi"],
+    cutFind: true,
+  });
+  const box = makeBox(fake.d, { rooms: twoRooms(), view: { roomId: "r1" } });
+  /** The add form's model row once `agent` is the harness. Closes it. */
+  const modelPicks = (agent: string) => {
+    box.addForm();
+    box.panel?.body.handleInput?.("\r");
+    type(box, `${agent}\r`);
+    for (let i = 0; i < 4; i++) box.panel?.body.handleInput?.("\x1b[B");
+    box.panel?.body.handleInput?.("\r");
+    const rows = shownOf(box);
+    box.hidePanel();
+    return rows;
+  };
+  await box.atStart();
+  assert.match(modelPicks("pi"), /m-start/);
+
+  await box.showSetup();
+  // The stream ended without its done line. pi is still on screen, and no
+  // longer marked as being checked.
+  const shown = stripTerminalSequences(
+    box.panel?.body.render(80).join("\n") ?? "",
+  );
+  assert.match(shown, /^ {3}pi\s+✓\s+pi-acp ✓$/m);
+  assert.doesNotMatch(shown, /^ {3}pi.*[◐◓◑◒]/m);
+  // A find that never finished is not learned: the forms keep the models
+  // the start knew.
+  const after = modelPicks("pi");
+  assert.match(after, /m-start/);
+  assert.doesNotMatch(after, /m-found/);
+});
+
+test("a tall setup table keeps its header, legend and key hint in the pop-up, with the selected command in view (#646)", async (t) => {
+  // Eight agents that each need a login line, then two with a command: far
+  // more lines than a 24-row terminal's pop-up has.
+  const many: HarnessesReply = {
+    checkedAt: "now",
+    done: false,
+    harnesses: [
+      ...Array.from({ length: 8 }, (_, i) => ({
+        id: `agent-${i}`,
+        measured: true,
+        state: "ready" as const,
+        program: `agent-${i}`,
+        acpProgram: `agent-${i}-acp`,
+        login: "logged_out" as const,
+        loginHint: `agent-${i} login`,
+      })),
+      {
+        id: "claude",
+        measured: true,
+        state: "main_only" as const,
+        program: "claude",
+        acpProgram: "claude-agent-acp",
+        install: "npm i -g @agentclientprotocol/claude-agent-acp@0.89.1",
+      },
+      {
+        id: "codex",
+        measured: true,
+        state: "main_only" as const,
+        program: "codex",
+        acpProgram: "codex-acp",
+        install: "npm i -g @agentclientprotocol/codex-acp@2.2.2",
+      },
+    ],
+  };
+  const fake = await fakeDaemon(t, { got: many, found: many });
+  const frames: unknown[] = [];
+  const box = makeBox(fake.d, { frames });
+  await box.showSetup();
+  const frame = frames.at(-1) as { render(width: number): string[] };
+  const lines = frame.render(80).map(stripTerminalSequences);
+  // pi-tui keeps the first 80% of a pop-up's lines (19 of 24 rows here), so
+  // anything under that line count is what the person never sees.
+  assert.ok(
+    lines.length <= Math.floor((24 * 80) / 100),
+    `${lines.length} lines:\n${lines.join("\n")}`,
+  );
+  const shown = lines.join("\n");
+  assert.match(shown, /harness\s+installed\s+acp wrapper/);
+  assert.match(shown, /◐ checking/);
+  assert.match(shown, /Space check · Enter done · Esc later/);
+  // The cursor's own command stays in view.
+  assert.match(
+    shown,
+    /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
+  );
+});
+
+test("a find read that breaks keeps the rows, clears the checking marks and says so (#646)", async (t) => {
+  const withModels = (id: string): HarnessesReply["harnesses"][number] => ({
+    id: "pi",
+    measured: true,
+    state: "ready",
+    program: "pi",
+    acpProgram: "pi-acp",
+    models: [{ id, name: id }],
+  });
+  const claudeMain = reply().harnesses[1];
+  assert.ok(claudeMain);
+  const fake = await fakeDaemon(t, {
+    got: { ...reply(true), harnesses: [withModels("m-start"), claudeMain] },
+    found: { ...reply(true), harnesses: [withModels("m-found"), claudeMain] },
+    foundChecking: ["pi"],
+    breakFind: true,
+  });
+  const box = makeBox(fake.d, { rooms: twoRooms(), view: { roomId: "r1" } });
+  const modelPicks = (agent: string) => {
+    box.addForm();
+    box.panel?.body.handleInput?.("\r");
+    type(box, `${agent}\r`);
+    for (let i = 0; i < 4; i++) box.panel?.body.handleInput?.("\x1b[B");
+    box.panel?.body.handleInput?.("\r");
+    const rows = shownOf(box);
+    box.hidePanel();
+    return rows;
+  };
+  await box.atStart();
+  assert.match(modelPicks("pi"), /m-start/);
+
+  await box.showSetup();
+  // The read broke after the find line. pi stays, no longer marked as being
+  // checked, and the break is said.
+  const shown = stripTerminalSequences(
+    box.panel?.body.render(80).join("\n") ?? "",
+  );
+  assert.match(shown, /^ {3}pi\s+✓\s+pi-acp ✓$/m);
+  assert.doesNotMatch(shown, /^ {3}pi.*[◐◓◑◒]/m);
+  assert.match(box.panel?.error ?? "", /find reply broke/);
+  // A find that never finished is not learned.
+  const after = modelPicks("pi");
+  assert.match(after, /m-start/);
+  assert.doesNotMatch(after, /m-found/);
+});
+
+test("a failed install's output never pushes the legend and key hint off a short pop-up (#646)", async (t) => {
+  const rows = process.stdout.rows;
+  Object.defineProperty(process.stdout, "rows", {
+    value: 20,
+    configurable: true,
+  });
+  t.after(() => {
+    if (rows === undefined) {
+      delete (process.stdout as { rows?: number }).rows;
+    } else {
+      Object.defineProperty(process.stdout, "rows", {
+        value: rows,
+        configurable: true,
+      });
+    }
+  });
+  const fake = await fakeDaemon(t, {
+    installOutput: Array.from({ length: 9 }, (_, i) => `npm line ${i}`),
+    installFailed: [
+      {
+        id: "claude",
+        command: "npm i -g x@1",
+        error: "npm exited with code 243",
+      },
+    ],
+  });
+  const frames: unknown[] = [];
+  const box = makeBox(fake.d, { frames });
+  await box.showSetup();
+  box.panel?.body.handleInput?.(" ");
+  box.panel?.body.handleInput?.("\r");
+  await until("the install's result", () =>
+    /Run it yourself/.test(shownOf(box)),
+  );
+  const frame = frames.at(-1) as { render(width: number): string[] };
+  const lines = frame.render(80).map(stripTerminalSequences);
+  assert.ok(
+    lines.length <= Math.floor((20 * 80) / 100),
+    `${lines.length} lines:\n${lines.join("\n")}`,
+  );
+  const shown = lines.join("\n");
+  // The result and its command stay; the legend and the key hint stay.
+  assert.match(shown, /Run it yourself/);
+  assert.match(shown, /npm i -g x@1/);
+  assert.match(shown, /◐ checking/);
+  assert.match(shown, /Esc later/);
 });
 
 test("an install that ends after Esc says so on the status line", async (t) => {
@@ -652,9 +962,11 @@ test("an install that ends after Esc says so on the status line", async (t) => {
   await box.showSetup();
   const list = box.panel?.body;
   assert.ok(list, "the setup list is open");
-  assert.match(list.render(80).join("\n"), /\[ \] claude/);
+  // The box is on the install command, hung in the padding.
+  const shown = () => stripTerminalSequences(list.render(80).join("\n"));
+  assert.match(shown(), /^ › \[ \] npm i -g/m);
   list.handleInput?.(" ");
-  assert.match(box.panel?.body.render(80).join("\n") ?? "", /\[x\] claude/);
+  assert.match(shown(), /^ › \[x\] npm i -g/m);
   list.handleInput?.("\r");
   await fake.installSeen.promise;
   assert.deepEqual(fake.installBody(), { ids: ["claude"] });
@@ -1316,7 +1628,9 @@ test("a new find and an install refresh the harness row, with no restart (#367)"
   await box.showSetup();
   box.panel?.body.handleInput?.(" ");
   box.panel?.body.handleInput?.("\r");
-  await until("the install's find", () => /claude +ready/.test(shownOf(box)));
+  await until("the install's find", () =>
+    /claude\s+✓\s+claude-agent-acp ✓/.test(shownOf(box)),
+  );
   // The fake's install find lists claude alone, so pi and kimi go: each
   // reply replaces the row, and is never merged with the one before.
   const rows = picks();
@@ -1369,7 +1683,9 @@ test("a new find and an install refresh the model row too (#367)", async (t) => 
   await box.showSetup();
   box.panel?.body.handleInput?.(" ");
   box.panel?.body.handleInput?.("\r");
-  await until("the install's find", () => /claude +ready/.test(shownOf(box)));
+  await until("the install's find", () =>
+    /claude\s+✓\s+claude-agent-acp ✓/.test(shownOf(box)),
+  );
   assert.match(modelPicks("claude"), /m-installed/);
 });
 

@@ -1156,13 +1156,13 @@ test("the chat opens the setup list at start until done, and /setup opens it aga
     // The last row of the list: a frame comes in pieces, top to bottom.
     "Enter done · Esc later",
   );
-  assert.match(out(), /needs claude-agent-acp/);
+  assert.match(out(), /claude-agent-acp ✗/);
   // Enter is "done": the list closes, and the daemon keeps it.
   await press("\r", "setup done");
   const r = await api<HarnessesReply>(d, "GET", "/harnesses");
   assert.equal(r.body.done, true);
   // `/setup` opens it again, with a new find. Esc closes it.
-  await press("/setup\r", "needs claude-agent-acp");
+  await press("/setup\r", "claude-agent-acp ✗");
   child.stdin.write("\x1b");
   await new Promise((ok) => setTimeout(ok, 300));
   await press(LEAVE, "left the chat");
@@ -1235,15 +1235,19 @@ test("the setup list checks a main-only agent, and Enter installs it with the pi
     "Space check · Enter done · Esc later",
   );
   // claude is the one main-only agent: the cursor is on its box.
-  assert.match(plainText(out()), /› \[ \] claude/);
+  // The cursor and the box are on the command that installs it.
+  assert.match(
+    plainText(out()),
+    /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
+  );
   // Space checks it, checks it off, and checks it again.
-  await press(" ", "[x] claude");
-  await press(" ", "[ ] claude");
-  await press(" ", "[x] claude");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
+  await press(" ", "[ ] npm i -g @agentclientprotocol/claude-agent-acp");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
   // npm's first line reaches the list before npm exits.
   await press("\r", "npm http fetch GET 200");
   await writeFile(join(bin, "go"), "");
-  await seen("claude-agent-acp 0.89.1)");
+  await seen("claude-agent-acp ✓");
   assert.equal(
     await readFile(join(bin, "npm.argv"), "utf8"),
     "i -g @agentclientprotocol/claude-agent-acp@0.89.1\n",
@@ -1268,9 +1272,22 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
   const first = join(bin, "opencode-first");
   const second = join(bin, "opencode-second");
   const go = join(bin, "opencode-go");
+  // A check (`opencode acp`) never answers ACP, so it fails. The second
+  // one waits to be released, so the reply's spinner stays on opencode's
+  // row long enough to see.
+  const checks = join(bin, "opencode-checks");
+  const checkGo = join(bin, "opencode-check-go");
   await writeFile(
     join(bin, "opencode"),
     `#!${process.execPath}\nconst fs = require("node:fs");\n` +
+      `if (process.argv[2] === "acp") {\n` +
+      `  const seen = fs.existsSync(${JSON.stringify(checks)})\n` +
+      `    ? Number(fs.readFileSync(${JSON.stringify(checks)}, "utf8")) : 0;\n` +
+      `  fs.writeFileSync(${JSON.stringify(checks)}, String(seen + 1));\n` +
+      `  if (seen === 0) process.exit(0);\n` +
+      `  const wait = setInterval(() => {\n` +
+      `    if (!fs.existsSync(${JSON.stringify(checkGo)})) return;\n` +
+      "    clearInterval(wait);\n    process.exit(0);\n  }, 10);\n}\n" +
       `if (!fs.existsSync(${JSON.stringify(first)})) {\n` +
       `  fs.writeFileSync(${JSON.stringify(first)}, "");\n` +
       `  console.log("opencode v2.0.18");\n} else {\n` +
@@ -1282,7 +1299,7 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
     { mode: 0o755 },
   );
   const { runtime } = await bootFinding(t, bin);
-  const { press, seen, exited, out } = await ptyScreen(
+  const { press, exited, out } = await ptyScreen(
     t,
     "stty cols 160 rows 40; node cli.ts chat",
     { XDG_RUNTIME_DIR: runtime },
@@ -1296,13 +1313,25 @@ test("the setup list checks several main-only agents and sends both ids (M9-3b)"
       return false;
     }
   });
-  assert.match(plainText(out()), /› \[ \] claude/);
-  await press(" ", "[x] claude");
-  await press(DOWN, "[ ] codex");
+  assert.match(
+    plainText(out()),
+    /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
+  );
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
+  // The cursor itself is coloured, so the raw stream has an escape in it:
+  // wait for the box and the command.
+  await press(DOWN, "[ ] npm i -g @agentclientprotocol/codex-acp");
   await writeFile(go, "");
-  await seen("opencode 2.0.19");
-  await press(" ", "[x] codex");
-  await press("\r", "claude-agent-acp 0.89.1)");
+  // The reply marks every ready agent as being checked, and the pop-up
+  // shows no version and no warning. Wait for opencode's own row to spin,
+  // in what was drawn after `go`: the legend's glyph is not the reply.
+  const from = out().length;
+  await until("the reply's spinner on opencode's row", () =>
+    /opencode\s+✓\s+—\s+[◐◓◑◒]/.test(out().slice(from)),
+  );
+  await press(" ", "[x] npm i -g @agentclientprotocol/codex-acp");
+  await writeFile(checkGo, "");
+  await press("\r", "claude-agent-acp ✓");
   assert.equal(
     await readFile(join(bin, "npm.argv"), "utf8"),
     "i -g @agentclientprotocol/claude-agent-acp@0.89.1\n" +
@@ -1327,13 +1356,15 @@ test("an install npm put off the daemon's PATH says so, with no command to run b
     { XDG_RUNTIME_DIR: runtime },
     "Space check · Enter done · Esc later",
   );
-  await press(" ", "[x] claude");
-  await press("\r", "restart the daemon");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
+  // The error is one wrapped sentence now that the pop-up has padding, so
+  // wait for its start.
+  await press("\r", "npm finished, but");
   const from = plainText(out()).lastIndexOf("npm finished");
   assert.ok(from >= 0, out());
   // The command's own line, indented under the error; npm's output tail
   // shows the command too, but as "$ npm …".
-  assert.doesNotMatch(plainText(out()).slice(from), /┃ {3}npm i -g /);
+  assert.doesNotMatch(plainText(out()).slice(from), /┃ {6}npm i -g /);
   await press("\x1b", "enter to send");
   await press(LEAVE, "left the chat");
   assert.equal(await exited, 0, out());
@@ -1351,14 +1382,14 @@ test("a failed install shows npm's error and the command to run by hand (M9-3b)"
     { XDG_RUNTIME_DIR: runtime },
     "Space check · Enter done · Esc later",
   );
-  await press(" ", "[x] claude");
+  await press(" ", "[x] npm i -g @agentclientprotocol/claude-agent-acp");
   await press("\r", "Run it yourself");
   const shown = plainText(out());
   assert.match(shown, /! claude: npm exited with code 243\. Run it yourself:/);
   // The command has a line of its own: whole, so it can be copied.
   assert.match(
     shown,
-    /┃ {3}npm i -g @agentclientprotocol\/claude-agent-acp@0\.89\.1 +┃/,
+    /┃ {6}npm i -g @agentclientprotocol\/claude-agent-acp@0\.89\.1 +┃/,
   );
   assert.match(shown, /npm error code EACCES/);
   // Esc hides the output. The normal key hint is back on screen.

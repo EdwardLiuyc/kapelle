@@ -87,18 +87,18 @@ import {
   placeOf,
 } from "../../client/roomset.ts";
 import {
-  findAgain,
+  findAgainStream,
   installAgents,
   markDone,
   needsSetup,
   readHarnesses,
-  setupLines,
 } from "../../client/setup.ts";
 import { isLogo, LOGOS, type Logo } from "../../client/tui.ts";
 import { bold, cyan, dim, inverse, NO_DAEMON, yellow } from "../common.ts";
 import { rows, same, type View } from "../view.ts";
 import { logoLines } from "./logo.ts";
 import type { Queue } from "./question.ts";
+import { type SetupLine, setupTable } from "./setup.ts";
 import { EDITOR_THEME } from "./theme.ts";
 
 /** Let a pick list size its label column to its widest row, so a command
@@ -122,6 +122,23 @@ const OTHER_MODEL = "other model…";
 const COMMAND = "command…";
 /** The setup list's title (M9-3). */
 const SETUP = "agents";
+/** Blank columns on each side of the setup pop-up's lines. */
+const SETUP_PAD = 3;
+/** How far the check box hangs in that padding, so the rows keep one left
+ *  edge whatever can be installed. */
+const SETUP_HANG = 2;
+/** The width of the cursor and check box before an install command. */
+const SETUP_BOX = 6;
+/** The pop-up's own lines: the top border, the blank row under it, and the
+ *  bottom border. */
+const SETUP_CHROME = 3;
+/** Lines the setup pop-up may draw. pi-tui keeps the first 80% of an
+ *  overlay's lines, so a pop-up has to fit itself in that. */
+const setupRoom = () =>
+  Math.max(
+    6,
+    Math.floor(((process.stdout.rows || 24) * 80) / 100) - SETUP_CHROME,
+  );
 /** The non-harness pick entries that open a text box. */
 const TYPE_IT = new Set([OTHER_REF, OTHER_MODEL]);
 
@@ -637,6 +654,16 @@ function panelParts({
     setStatus();
   };
 
+  /** A find whose `checking` marks are gone: what a stream that ended early
+   *  drew, once nothing is being checked any more. */
+  const settled = (r: HarnessesReply | undefined): HarnessesReply | undefined =>
+    r && {
+      ...r,
+      harnesses: r.harnesses.map((h) =>
+        h.checking ? { ...h, checking: undefined } : h,
+      ),
+    };
+
   /** One setup line, in its tone. */
   const toned = (l: { text: string; tone?: "dim" | "warn" }) =>
     l.tone === "dim"
@@ -645,45 +672,156 @@ function panelParts({
         ? yellow(l.text)
         : l.text;
 
+  /** A line an install left above the table: what it says (`keep`), or
+   *  npm's output. */
+  interface BeforeLine {
+    text: string;
+    tone?: "dim" | "warn";
+    keep?: boolean;
+  }
+  /** A drawn `BeforeLine`. */
+  interface BeforePiece {
+    text: string;
+    keep?: boolean;
+  }
+
   /** The setup list's body: the lines `before` (an install's result), then
-   *  one line per agent. A "main program only" agent has a check box
-   *  (M9-3b): ↑↓ move, Space checks, and Enter installs the checked ones,
-   *  or is "done" when none is. Esc closes it, and it opens again at the
-   *  next start. `checked` and `focus` outlive one body, so the new find
-   *  keeps a checked box and the cursor on the agent the person chose. */
+   *  the table (`chat/tui/setup.ts`), each line in three columns of padding.
+   *  A "main program only" agent has a check box (M9-3b) on its command
+   *  line: ↑↓ move, Space checks, and Enter installs the checked ones, or
+   *  is "done" when none is. Esc closes it, and it opens again at the next
+   *  start. `checked` and `focus` outlive one body, so the new find keeps a
+   *  checked box and the cursor on the agent the person chose. */
   const setupList = (
     r: HarnessesReply | undefined,
-    before: { text: string; tone?: "dim" | "warn" }[] = [],
+    before: BeforeLine[] = [],
     checked = new Set<string>(),
     focus?: { id?: string },
   ): Component => {
-    const lines = r
-      ? setupLines(r)
-      : [{ text: "looking for agents…", tone: "dim" as const }];
-    const boxes = lines.flatMap((l) => (l.install ? [l.install] : []));
+    const boxes = (r?.harnesses ?? [])
+      .filter((h) => h.state === "main_only" && h.install)
+      .map((h) => h.id);
     for (const id of checked) if (!boxes.includes(id)) checked.delete(id);
     let at = focus?.id === undefined ? 0 : Math.max(0, boxes.indexOf(focus.id));
     if (focus) focus.id = boxes[at];
+    const pad = (s: string) => `${" ".repeat(SETUP_PAD)}${s}`;
+    const hint = () => {
+      if (checked.size) return "Enter setup · Space check · Esc later";
+      if (boxes.length) return "Space check · Enter done · Esc later";
+      return "Enter done · Esc later";
+    };
+    /** One table line as drawn. The first piece of a command line is tagged
+     *  with the agent its check box installs. */
+    const piecesOf = (
+      l: SetupLine,
+      w: number,
+    ): { text: string; install?: string }[] => {
+      if (!l.install) {
+        return wrapTextWithAnsi(toned(l), w).map((text) => ({
+          text: pad(text),
+        }));
+      }
+      // The box hangs in the padding; a wrapped command goes on under its
+      // own start.
+      const box = `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `;
+      const indent = SETUP_PAD - SETUP_HANG;
+      const [head, ...tail] = wrapTextWithAnsi(
+        toned(l),
+        Math.max(1, w - (SETUP_BOX - SETUP_HANG)),
+      );
+      return [
+        {
+          text: `${" ".repeat(indent)}${box}${head ?? ""}`,
+          install: l.install,
+        },
+        ...tail.map((piece) => ({
+          text: `${" ".repeat(indent + SETUP_BOX)}${piece}`,
+        })),
+      ];
+    };
+    /** The rows that fit `room` lines, around the selected command (#646):
+     *  pi-tui cuts a pop-up's lines at 80% of the terminal's rows, from the
+     *  bottom, so the header, the legend and the key hint must not depend on
+     *  how many agents there are. Rows beyond the window are not scrolled
+     *  to: a taller terminal is how the person reaches them (decided
+     *  2026-12-21). */
+    const scrolled = (
+      rows: { text: string; install?: string }[],
+      room: number,
+    ): string[] => {
+      // Two lines for the hidden-row markers, when there is room for them.
+      const marks = room >= 3;
+      const size = Math.max(1, marks ? room - 2 : room);
+      const selected = rows.findIndex((row) => row.install === boxes[at]);
+      let start = 0;
+      if (selected > size - 1) {
+        start = Math.min(selected - (size - 1), rows.length - size);
+      }
+      const hidden = (n: number) => dim(`… ${n} row${n === 1 ? "" : "s"}`);
+      return [
+        ...(marks && start > 0 ? [pad(hidden(start))] : []),
+        ...rows.slice(start, start + size).map((row) => row.text),
+        ...(marks && start + size < rows.length
+          ? [pad(hidden(rows.length - start - size))]
+          : []),
+      ];
+    };
+    /** The install's lines that fit `room` rows: what it says (`keep`)
+     *  first, then the newest of npm's output. */
+    const trimmed = (lines: BeforePiece[], room: number): BeforePiece[] => {
+      if (room <= 0) return [];
+      if (lines.length <= room) return lines;
+      const said = lines.filter((line) => line.keep);
+      return [
+        ...said,
+        ...lines.filter((line) => !line.keep).slice(-(room - said.length)),
+      ].slice(0, room);
+    };
     return {
-      render: (w) => [
-        ...before.flatMap((l) => wrapTextWithAnsi(toned(l), w)),
-        ...(before.length ? [""] : []),
-        ...lines.flatMap((l) => {
-          if (!boxes.length) return wrapTextWithAnsi(toned(l), w);
-          const box = l.install
-            ? `${boxes[at] === l.install ? cyan("›") : " "} [${checked.has(l.install) ? "x" : " "}] `
-            : "      ";
-          return wrapTextWithAnsi(`${box}${toned(l)}`, w);
-        }),
-        "",
-        dim(
-          checked.size
-            ? "Enter setup · Space check · Esc later"
-            : boxes.length
-              ? "Space check · Enter done · Esc later"
-              : "Enter done · Esc later",
-        ),
-      ],
+      render: (w) => {
+        const inner = Math.max(1, w - 2 * SETUP_PAD);
+        const table = r ? setupTable(r) : undefined;
+        const head = r
+          ? table?.header
+          : { text: "looking for agents…", tone: "dim" as const };
+        const top = head ? piecesOf(head, inner).map((p) => p.text) : [];
+        const tail = [
+          "",
+          ...(table
+            ? wrapTextWithAnsi(toned(table.legend), inner).map(pad)
+            : []),
+          "",
+          ...wrapTextWithAnsi(dim(hint()), inner).map(pad),
+        ];
+        const rows = (table?.rows ?? []).flatMap((l) => piecesOf(l, inner));
+        // The header and the footer always fit; the install's result comes
+        // next, and the table keeps a row with its markers (#646).
+        const spare = setupRoom() - top.length - tail.length;
+        const drawn = before.flatMap((l) =>
+          wrapTextWithAnsi(toned(l), inner).map((text) => ({
+            text: pad(text),
+            ...(l.keep && { keep: true }),
+          })),
+        );
+        const said = drawn.filter((line) => line.keep);
+        const lines = trimmed(
+          drawn,
+          Math.max(said.length, spare - Math.min(rows.length, 3) - 1),
+        );
+        const above = [
+          ...lines.map((line) => line.text),
+          ...(lines.length ? [""] : []),
+        ];
+        const room = spare - above.length;
+        return [
+          ...above,
+          ...top,
+          ...(rows.length > room
+            ? scrolled(rows, room)
+            : rows.map((row) => row.text)),
+          ...tail,
+        ];
+      },
       handleInput(key) {
         if (matchesKey(key, Key.escape)) hidePanel();
         else if (matchesKey(key, Key.up)) {
@@ -704,10 +842,11 @@ function panelParts({
     };
   };
 
-  /** The setup list (M9-3): a new find each time it opens, then one line
-   *  per agent. `inHand` shows while the daemon looks, so the start draws
-   *  the reply it already has; the new find then catches an install made
-   *  since that find was saved. */
+  /** The setup list (M9-3): a new find each time it opens, then the table.
+   *  `inHand` shows while the daemon looks, so the start draws the reply it
+   *  already has; the new find then catches an install made since that find
+   *  was saved. The find is streamed (#646): the table comes first and each
+   *  agent's login cell changes when that agent's own check ends. */
   const showSetup = async (inHand?: HarnessesReply) => {
     setupTouched = true;
     const generation = ++setupGeneration;
@@ -716,13 +855,61 @@ function panelParts({
     showPanel(SETUP, setupList(inHand, [], checked, focus), generation);
     await fresh();
     const order = ++harnessAsked;
-    const r = await findAgain(d).catch(() => undefined);
-    if (r?.ok) learn(r.body, order);
-    // Closed, or replaced, while the daemon looked.
+    // The spinner moves once a second while an agent is checked. A closed
+    // or replaced pop-up stops the ticker instead of redrawing behind it.
+    let ticker: ReturnType<typeof setInterval> | undefined;
+    const stopTicker = () => {
+      if (ticker === undefined) return;
+      clearInterval(ticker);
+      ticker = undefined;
+    };
+    ticker = setInterval(() => {
+      if (panel?.setup !== generation) return stopTicker();
+      tui.requestRender();
+    }, 1000);
+    let found: HarnessesReply | undefined;
+    /** The find as last drawn, so a stream that never ended can be settled. */
+    let drawn: HarnessesReply | undefined;
+    let cut = false;
+    let error: string | undefined;
+    try {
+      const r = await findAgainStream(d, (reply) => {
+        drawn = reply;
+        // Closed, or replaced, while the daemon looked.
+        if (panel?.setup !== generation) return;
+        showPanel(SETUP, setupList(reply, [], checked, focus), generation);
+        tui.requestRender();
+      });
+      if ("cut" in r) cut = true;
+      else if (r.ok) found = r.body;
+      else error = r.error.message;
+    } catch (err) {
+      // `fetch` throws a TypeError when no daemon answers. A broken reply is
+      // another Error, so it keeps its message.
+      if (err instanceof TypeError) error = NO_DAEMON;
+      else error = err instanceof Error ? err.message : String(err);
+    }
+    stopTicker();
+    // Only a finished find is learned: one that ended early still has
+    // agents whose saved models it never read, and learning it would drop
+    // them from the forms.
+    if (found) learn(found, order);
     if (panel?.setup !== generation) return;
-    if (r?.ok)
-      showPanel(SETUP, setupList(r.body, [], checked, focus), generation);
-    else panel.error = r ? r.error.message : NO_DAEMON;
+    if (found) {
+      showPanel(SETUP, setupList(found, [], checked, focus), generation);
+    } else if (cut || drawn !== undefined) {
+      // Keep what was drawn, but stop saying anything is being checked: the
+      // stream is over, whether it ended or broke, and nobody will report
+      // for those rows. A read that broke says so.
+      showPanel(
+        SETUP,
+        setupList(settled(drawn), [], checked, focus),
+        generation,
+      );
+      if (error !== undefined) panel.error = error;
+    } else {
+      panel.error = error ?? NO_DAEMON;
+    }
     tui.requestRender();
   };
 
@@ -795,19 +982,25 @@ function panelParts({
     }
     // The command on its own line, so it does not wrap and stays copyable.
     // A failure with no command is one a hand run cannot help (#374).
-    const before = failed.flatMap((f) =>
+    const before: BeforeLine[] = failed.flatMap((f) =>
       f.command
         ? [
             {
               text: `! ${printable(f.id)}: ${printable(f.error)}. Run it yourself:`,
               tone: "warn" as const,
+              keep: true,
             },
-            { text: `  ${printable(f.command)}`, tone: "warn" as const },
+            {
+              text: `  ${printable(f.command)}`,
+              tone: "warn" as const,
+              keep: true,
+            },
           ]
         : [
             {
               text: `! ${printable(f.id)}: ${printable(f.error)}.`,
               tone: "warn" as const,
+              keep: true,
             },
           ],
     );

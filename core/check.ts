@@ -33,6 +33,11 @@
  * **The file is a cache.** A write that fails is dropped, in one place
  * (`saveCheck`): no check, route or room fails over it, and the next check
  * writes it again.
+ *
+ * **Each result is saved when its own check ends** (#646), not when the
+ * last one does, and `runChecks` tells `onResult` then. A streamed
+ * `POST /harnesses` shows each agent as it lands, and a stream cut halfway
+ * still leaves the finished results here.
  */
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -273,6 +278,14 @@ export async function checkAgent(
 
 const checksFile = () => join(stateDir(), "checks.json");
 
+/** What a real session last reported for an agent, field by field, and when
+ *  it last wrote the entry: a reply merges a field over a check's result only
+ *  when the room reported that field after the check's own answer. */
+const sessionSaid = new Map<
+  string,
+  { at: string; fields: Partial<Record<keyof Seen, string>> }
+>();
+
 /** One map per running `runChecks`: what real sessions said while it ran,
  *  by agent. A session wins the fields it gave, the check wins the rest.
  *  "Newer" means it arrived during the check, not that it is later than the
@@ -338,51 +351,59 @@ export function dueForCheck(
     });
 }
 
-/** Checks `ids`, all at the same time, and saves each result whole. */
+/** Checks `ids`, all at the same time, and saves each result whole as its
+ * own check ends. `onResult` hears each id then, with the entry that check
+ * concluded: the file may still hold an older one when its write is
+ * dropped, and a route must answer with what was decided, not with that. */
 export async function runChecks(
   ids: string[],
   found: Setup["found"],
   timeoutMs?: number,
+  onResult?: (id: string, entry: AgentCheck | undefined) => void,
 ): Promise<void> {
   const generation = checkGeneration;
   // A real session can report while a check runs: keep what it said, field
   // by field, so a models-only load does not throw away a fresh login.
   const during = new Map<string, Seen>();
   sessionsDuringChecks.add(during);
-  let results: (readonly [string, Awaited<ReturnType<typeof checkAgent>>?])[];
+  /** The entry this check concluded, merged with what a session said while
+   *  it ran and with the models a failed check does not disprove. */
+  const settled = (
+    id: string,
+    r: NonNullable<Awaited<ReturnType<typeof checkAgent>>>,
+  ): AgentCheck => {
+    const old = readChecks()[id];
+    const version = found[id]?.acpVersion;
+    const { failed, ...result } = r;
+    return {
+      checkedAt: new Date().toISOString(),
+      ...(version && { version }),
+      ...(failed && { models: old?.models, model: old?.model }),
+      ...result,
+      ...during.get(id),
+      // The mark explains the `unknown` login. Only a session that gave a
+      // login of its own replaces both; a models-only one leaves them.
+      ...(failed && !during.get(id)?.login && { failed }),
+    };
+  };
   try {
-    results = await Promise.all(
+    await Promise.all(
       ids.map(async (id) => {
         const a = AGENTS[id];
-        return [
-          id,
-          a?.setup ? await checkAgent(a.launch, a.setup, timeoutMs) : undefined,
-        ] as const;
+        const r = a?.setup
+          ? await checkAgent(a.launch, a.setup, timeoutMs)
+          : undefined;
+        // A shutdown canceled this check: its unknown answer is not a new
+        // fact, and nothing is saved or told.
+        const entry =
+          r && generation === checkGeneration ? settled(id, r) : undefined;
+        if (entry) saveCheck(id, () => entry);
+        onResult?.(id, entry);
       }),
     );
   } finally {
     // Here, not after: a throw must not leave a map nobody reads.
     sessionsDuringChecks.delete(during);
-  }
-  // A shutdown canceled these checks: its unknown answers are not new facts.
-  if (generation !== checkGeneration) return;
-  const checkedAt = new Date().toISOString();
-  for (const [id, r] of results) {
-    if (!r) continue;
-    const version = found[id]?.acpVersion;
-    const { failed, ...result } = r;
-    const said = during.get(id);
-    saveCheck(id, (old) => ({
-      checkedAt,
-      ...(version && { version }),
-      // A failed check disproves no model list: the saved one stays.
-      ...(failed && { models: old?.models, model: old?.model }),
-      ...result,
-      ...said,
-      // The mark explains the `unknown` login. Only a session that gave a
-      // login of its own replaces both; a models-only one leaves them.
-      ...(failed && !said?.login && { failed }),
-    }));
   }
 }
 
@@ -394,6 +415,13 @@ export async function runChecks(
 export function noteSession(id: string, seen: Seen): void {
   if (!Object.hasOwn(AGENTS, id) || !AGENTS[id]?.setup) return;
   if (Object.keys(seen).length === 0) return;
+  const at = new Date().toISOString();
+  const said = sessionSaid.get(id) ?? { at, fields: {} };
+  said.at = at;
+  for (const field of Object.keys(seen) as (keyof Seen)[]) {
+    said.fields[field] = at;
+  }
+  sessionSaid.set(id, said);
   // The same rule as `runChecks`: the failed mark goes with the login it
   // explains, so only a session that gives a login clears it.
   saveCheck(id, (old) => ({
@@ -401,7 +429,7 @@ export function noteSession(id: string, seen: Seen): void {
     ...old,
     ...seen,
     ...(seen.login && { failed: undefined }),
-    checkedAt: new Date().toISOString(),
+    checkedAt: at,
   }));
   // Newer than any check running now, even when the write failed.
   for (const d of sessionsDuringChecks) d.set(id, { ...d.get(id), ...seen });
@@ -441,6 +469,48 @@ export const noticeSeen = (kind: string): Seen => ({ login: fromNotice(kind) });
  *  error. */
 export const failureSeen = (err: unknown): Seen | undefined =>
   authRequired(err) ? { login: "logged_out" } : undefined;
+
+/** The entry a reply sends for `id`: what a stream's own check concluded,
+ *  with only the fields a room's session reported after it merged over.
+ *
+ *  The file is not read as a whole. A room's report writes its fields over
+ *  whatever the file held, so a models-only report re-dates an entry whose
+ *  login may be older than the check's, and that stale login must not come
+ *  back. A file entry a later check wrote is newer all through, and is
+ *  taken as it is; one the check's own write left behind is older, and the
+ *  check's conclusion is the answer. */
+export function entryForReply(
+  mine: AgentCheck | undefined,
+  saved: AgentCheck | undefined,
+  id: string,
+): AgentCheck | undefined {
+  if (!mine || !saved) return mine ?? saved;
+  // Only a time that is a real one and later than the check's makes the file
+  // newer. A stale entry, or one whose time was written by hand, leaves the
+  // check's own conclusion as the answer.
+  const mineAt = Date.parse(mine.checkedAt);
+  if (!(Date.parse(saved.checkedAt) > mineAt)) return mine;
+  const said = sessionSaid.get(id);
+  if (!said || said.at !== saved.checkedAt) return saved;
+  // The room wrote the file last, so the entry's time is its own: a field it
+  // did not report may be older than this check's answer, and must not come
+  // back. Merge only the fields the room reported after the check, and keep
+  // the file's time as the last time anything was said.
+  const merged: AgentCheck = { ...mine, checkedAt: saved.checkedAt };
+  for (const field of Object.keys(said.fields) as (keyof Seen)[]) {
+    const at = said.fields[field];
+    if (!at || !(Date.parse(at) > mineAt)) continue;
+    if (field === "login") {
+      merged.login = saved.login;
+      merged.failed = saved.failed;
+    } else if (field === "models") {
+      merged.models = saved.models;
+    } else if (field === "model") {
+      merged.model = saved.model;
+    }
+  }
+  return merged;
+}
 
 /** The fields a check adds to `GET /harnesses`'s entry. */
 interface CheckFields {

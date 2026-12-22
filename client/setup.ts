@@ -1,16 +1,21 @@
 /**
  * The setup list (M9-3, #298): the agents the daemon found, as lines.
  *
- * **Both chat screens and `kapelle setup` print it from here**, so they
- * cannot differ. Each line has a `tone`, and each screen colours it its own
- * way: an agent that is not installed is grey, a warning is yellow.
+ * **`kapelle setup` and the piped chat print it from here.** The TUI's
+ * pop-up draws its own table instead (`chat/tui/setup.ts`, #646): it shows
+ * each agent's login state as that agent's check ends, which this list never
+ * does, since it prints once when everything is over. Each line has a
+ * `tone`, and each screen colours it its own way: an agent that is not
+ * installed is grey, a warning is yellow.
  *
  * The TUI decides when the list opens. `needsSetup` is its start-time
  * predicate; the other guards are in `chat/tui/panel.ts`.
  *
  * The daemon does the find (`core/harnesses.ts`). `findAgain` asks it for a
- * new one, and `markDone` records the person's "done". The list opens with a
- * new find, so it has no "check again".
+ * new one, `findAgainStream` asks for one whose agents arrive as their
+ * checks end (#646; a daemon before 2.6 ignores the flag and sends today's
+ * single reply, which it returns as one), and `markDone` records the person's
+ * "done". The list opens with a new find, so it has no "check again".
  *
  * `installAgents` (M9-3b) sends the checked ids, never a command: the
  * daemon builds each command from its registry and streams npm's output.
@@ -21,6 +26,7 @@
 
 import type {
   HarnessEntry,
+  HarnessesLine,
   HarnessesReply,
   InstallLine,
   InstallResult,
@@ -150,6 +156,70 @@ export async function readHarnesses(
 /** The daemon finds the agents again. */
 export function findAgain(d: DaemonAddress) {
   return call<HarnessesReply>(d, "/harnesses", { method: "POST" });
+}
+
+/** A find stream that ended before its `done` line. What it drew is what
+ *  the screen shows; it is not a finished find, and no caller may take it
+ *  for one. */
+export interface FindCut {
+  cut: true;
+  /** The find as it stood when the stream ended. */
+  drawn?: HarnessesReply;
+}
+
+/** `POST /harnesses?stream` (#646): the find, then each agent's entry as
+ *  its own check ends. `on` gets the whole find as it stands after each
+ *  line, so a client draws what it has. Only a stream that reaches its `done`
+ *  line answers the find; one that ends early answers `cut`, with what it
+ *  drew. A broken one throws. A daemon before 2.6 ignores the flag and
+ *  sends today's single JSON reply, which calls `on` once and is returned. */
+export async function findAgainStream(
+  d: DaemonAddress,
+  on: (r: HarnessesReply) => void,
+): Promise<Reply<HarnessesReply> | FindCut> {
+  // A TypeError from the request means no daemon answered, and the caller
+  // says so.
+  const res = await request(d, "/harnesses?stream", { method: "POST" });
+  if (!res.ok) return replyOf(res, await res.text());
+  // A daemon before 2.6 has the route but no stream: it answers JSON.
+  if (!(res.headers.get("content-type") ?? "").includes("ndjson")) {
+    const single = replyOf<HarnessesReply>(res, await res.text());
+    if (single.ok) on(single.body);
+    return single;
+  }
+  let current: HarnessesReply | undefined;
+  let done: HarnessesReply | undefined;
+  try {
+    let rest = "";
+    const body = res.body?.pipeThrough(new TextDecoderStream()) ?? [];
+    for await (const chunk of body) {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop() ?? "";
+      for (const text of lines) {
+        if (!text) continue;
+        const l = JSON.parse(text) as HarnessesLine;
+        if ("done" in l) {
+          current = l.setup;
+          done = l.setup;
+        } else if ("id" in l)
+          current = current && {
+            ...current,
+            harnesses: current.harnesses.map((h) =>
+              h.id === l.id ? l.harness : h,
+            ),
+          };
+        else current = l.setup;
+        if (current) on(current);
+      }
+    }
+  } catch (err) {
+    throw new Error(
+      `the daemon's find reply broke: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
+    );
+  }
+  if (done) return { ok: true, status: res.status, body: done };
+  return { cut: true, ...(current && { drawn: current }) };
 }
 
 /** The person said "done": the list stops opening at start. */

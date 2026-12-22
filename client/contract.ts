@@ -49,7 +49,7 @@ export type { AgentEvent, Diff, PermissionReason, ToolCallStatus, ToolKind };
  * (M5-2 changed one). Which rows are stable is the table in
  * `docs/CLIENT-API.md`.
  */
-export const API_VERSION = { major: 2, minor: 5 } as const;
+export const API_VERSION = { major: 2, minor: 6 } as const;
 
 /**
  * What this daemon can do (B4). Names are only ever added, never removed or
@@ -105,6 +105,10 @@ export interface HarnessEntry {
   model?: string;
   /** When a check or a real session last said this. */
   loginCheckedAt?: string;
+  /** Since 2.6, in a streamed `POST /harnesses` only: a `ready` agent this
+   *  ask has a check to run for. It is sent with none of its saved check
+   *  fields, so a client can tell "being checked" from a stale answer. */
+  checking?: boolean;
 }
 
 /** `GET /harnesses` (M9-3): the last find, and whether the person said
@@ -114,6 +118,15 @@ export interface HarnessesReply {
   done: boolean;
   harnesses: HarnessEntry[];
 }
+
+/** One line of a streamed `POST /harnesses` (2.6), sent as NDJSON as it
+ *  happens: the find, with every ready agent it is about to check marked
+ *  `checking`; one agent's entry as its own check ends; and the end, with
+ *  the whole find and no marks. */
+export type HarnessesLine =
+  | { setup: HarnessesReply }
+  | { id: string; harness: HarnessEntry }
+  | { done: true; setup: HarnessesReply };
 
 /** One line of `POST /harnesses/install` (M9-3b), sent as NDJSON as it
  *  happens: an install starts (`command`), npm writes (`output`), and last

@@ -3,13 +3,27 @@
  * (`GET` and `POST /harnesses`, M9-3, M9-4), the person's "done", and the npm
  * install (`POST /harnesses/install`, M9-3b). The find, the check and the
  * install each run one at a time; their state lives here.
+ *
+ * **`POST /harnesses?stream`** (#646) answers NDJSON, as the install does:
+ * the find with the ready agents its check will cover marked `checking`, one
+ * agent's entry as its own check ends, then the end. A stream hears only the
+ * batch it met and the batch it starts, and each line carries the result its
+ * check concluded, never a file that holds an older one. Without the flag
+ * the reply is today's single JSON, so `kapelle setup` and the piped chat
+ * are unchanged. A client that leaves does not stop the checks.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { HarnessesReply, InstallLine } from "../../client/contract.ts";
+import type {
+  HarnessesLine,
+  HarnessesReply,
+  InstallLine,
+} from "../../client/contract.ts";
 import {
+  type AgentCheck,
   checkFields,
   dueForCheck,
+  entryForReply,
   readChecks,
   runChecks,
   stopChecks,
@@ -66,29 +80,121 @@ export function harnessRoutes(stopping: () => boolean) {
     return finding;
   }
 
+  /** Who hears a check batch's results: a streamed ask that met it, with the
+   *  entry each check concluded. */
+  type Hearer = (id: string, entry: AgentCheck | undefined) => void;
+  /** One check batch: its promise, the streams that met it, and what its
+   *  checks have concluded so far. */
+  interface Batch {
+    done: Promise<void>;
+    hearers: Set<Hearer>;
+    results: Map<string, AgentCheck | undefined>;
+  }
+
   /** The check in flight (M9-4): one at a time, so two asks never start the
    *  same agents twice. */
-  let checking: Promise<void> | undefined;
+  let checking: Batch | undefined;
 
   /**
    * Checks the ready agents of find `s` that are due (`dueForCheck`): all of
    * them when `force`. The reply waits for it (decided 2026-10-28): about 5 s,
    * and the chat does not block on it. An ask that meets a check waits for it,
-   * then checks only what is still due.
+   * then checks only what is still due. `hear` gets the results of the batch
+   * this ask met and of the batch it starts itself: an ask that only waits
+   * for the slot behind another batch hears nothing of that one (#646).
    */
-  async function checkNow(s: Setup, force: boolean): Promise<void> {
+  async function checkNow(
+    s: Setup,
+    force: boolean,
+    hear?: Hearer,
+  ): Promise<void> {
     if (stopping()) return;
-    while (checking) await checking.catch(() => {});
+    const met = checking;
+    if (hear && met) {
+      met.hearers.add(hear);
+      // A check of that batch that ended before this ask joined still
+      // answers for it: nothing else would until this ask's own batch runs.
+      for (const [id, entry] of met.results) hear(id, entry);
+    }
+    while (checking) await checking.done.catch(() => {});
+    if (hear && met) met.hearers.delete(hear);
     if (stopping()) return;
     const ids = dueForCheck(s, readChecks(), force);
     if (ids.length === 0) return;
-    checking = runChecks(ids, s.found).finally(() => {
-      checking = undefined;
-    });
-    await checking;
+    const hearers = new Set<Hearer>();
+    const results = new Map<string, AgentCheck | undefined>();
+    if (hear) hearers.add(hear);
+    const hearing = (id: string, entry: AgentCheck | undefined) => {
+      results.set(id, entry);
+      for (const h of [...hearers]) h(id, entry);
+    };
+    const running = runChecks(ids, s.found, undefined, hearing);
+    const batch: Batch = {
+      hearers,
+      results,
+      done: running.finally(() => {
+        if (checking === batch) checking = undefined;
+      }),
+    };
+    checking = batch;
+    await batch.done;
   }
 
-  function harnessesReply(s: Setup): HarnessesReply {
+  /**
+   * `POST /harnesses?stream` (#646). The find goes first, so the person sees
+   * the agents while they are checked, then each agent's entry as its own
+   * check ends, then the end. An ask that meets a check already in flight
+   * hears that one's results too, then the check it starts itself. A result
+   * for a harness this find is not checking, or one that checked another
+   * version of the wrapper than this find saw, is not sent: the row waits
+   * for the check that runs against this find.
+   */
+  async function postStream(res: ServerResponse) {
+    const s = await setupNow(true);
+    const busy = new Set(dueForCheck(s, readChecks(), true));
+    res.writeHead(200, {
+      "content-type": "application/x-ndjson",
+      "cache-control": "no-cache",
+    });
+    res.flushHeaders();
+    const line = (l: HarnessesLine) => {
+      if (!res.destroyed) res.write(`${JSON.stringify(l)}\n`);
+    };
+    line({ setup: harnessesReply(s, busy) });
+    // What this stream's batches concluded, for the versions it found.
+    const heard = new Map<string, AgentCheck>();
+    const hear: Hearer = (id, entry) => {
+      // Only a harness this find is checking has an update to send: a
+      // joined batch may hold one this find does not see as ready.
+      if (!busy.has(id)) return;
+      if (!entry || entry.version !== s.found[id]?.acpVersion) return;
+      heard.set(id, entry);
+      const harness = harnessesReply(s, undefined, heard).harnesses.find(
+        (h) => h.id === id,
+      );
+      if (harness) line({ id, harness });
+    };
+    await checkNow(s, true, hear);
+    // A shutdown skips or cancels checks: ending here says the stream is
+    // over without claiming the checks are, and the client keeps the table
+    // it has as a cut.
+    if (stopping()) {
+      res.end();
+      return;
+    }
+    line({ done: true, setup: harnessesReply(s, undefined, heard) });
+    res.end();
+  }
+
+  /** `busy` are the ready agents whose saved check must not be sent: a
+   *  find line marks them `checking` instead. `fresh` is what a stream's
+   *  own batches concluded; the file still wins where it holds something
+   *  later, such as a room's report after a check ended. */
+  function harnessesReply(
+    s: Setup,
+    busy?: ReadonlySet<string>,
+    fresh?: ReadonlyMap<string, AgentCheck>,
+  ): HarnessesReply {
     const found = new Map(describe(s).map((a) => [a.id, a]));
     const checks = readChecks();
     return {
@@ -99,7 +205,10 @@ export function harnessRoutes(stopping: () => boolean) {
         measured: a.measured !== undefined,
         ...found.get(id),
         // A check describes a ready agent only.
-        ...(found.get(id)?.state === "ready" && checkFields(id, checks[id])),
+        ...(found.get(id)?.state === "ready" &&
+          (busy?.has(id)
+            ? { checking: true }
+            : checkFields(id, entryForReply(fresh?.get(id), checks[id], id)))),
       })),
     };
   }
@@ -214,7 +323,8 @@ export function harnessRoutes(stopping: () => boolean) {
     {
       method: "POST",
       pattern: /^\/harnesses$/,
-      handler: async ({ res }) => {
+      handler: async ({ res, query }) => {
+        if (query.has("stream")) return postStream(res);
         const s = await setupNow(true);
         await checkNow(s, true);
         send(res, 200, harnessesReply(s));

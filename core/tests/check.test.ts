@@ -32,6 +32,7 @@ import {
   checkAgent,
   checkFields,
   dueForCheck,
+  entryForReply,
   noteSession,
   readChecks,
   runChecks,
@@ -563,4 +564,113 @@ test("a models-only session during a failed check keeps the failed mark (M9-4)",
   assert.equal(saved?.login, "unknown");
   assert.equal(saved?.failed, "timeout");
   assert.deepEqual(saved?.models, [{ id: "loaded", name: "Loaded" }]);
+});
+
+test("each result is saved when its own check ends, and a timed-out one is still a failed check (#646)", async (t) => {
+  await stateHome(t);
+  const opencode = AGENTS.opencode.launch;
+  const kimi = AGENTS.kimi.launch;
+  AGENTS.opencode.launch = mock("--scenario", "models");
+  // kimi never answers `session/new`, so it runs to its limit.
+  AGENTS.kimi.launch = mock("--scenario", "silent-session");
+  t.after(() => {
+    AGENTS.opencode.launch = opencode;
+    AGENTS.kimi.launch = kimi;
+  });
+
+  const heard: string[] = [];
+  const checking = runChecks(
+    ["opencode", "kimi"],
+    {
+      opencode: { program: true, acp: true, acpVersion: "2.0.18" },
+      kimi: { program: true, acp: true, acpVersion: "2.3.0" },
+    },
+    2000,
+    (id) => heard.push(id),
+  );
+  // opencode's check ends first, and its result is saved while kimi's runs.
+  await until("opencode's result", () => heard.includes("opencode"));
+  assert.equal(readChecks().opencode?.login, "ok");
+  assert.deepEqual(readChecks().opencode?.models, [
+    { id: "mock/fast", name: "Fast" },
+    { id: "mock/smart", name: "Smart" },
+  ]);
+  assert.equal(readChecks().kimi, undefined);
+
+  await checking;
+  assert.deepEqual(heard, ["opencode", "kimi"]);
+  const failed = readChecks().kimi;
+  assert.equal(failed?.login, "unknown");
+  assert.equal(failed?.failed, "timeout");
+  assert.equal(checkFields("kimi", failed).checkFailed, "timeout");
+});
+
+test("a reply merges only what a room reported over a check's own result (#646)", async (t) => {
+  await stateHome(t);
+  t.mock.timers.enable({ apis: ["Date"] });
+  const at = (seconds: number) =>
+    Date.parse("2026-06-01T00:00:00.000Z") + seconds * 1000;
+  const iso = (seconds: number) => new Date(at(seconds)).toISOString();
+  const mine: AgentCheck = {
+    checkedAt: iso(10),
+    version: "2.0.18",
+    login: "ok",
+  };
+  // The file is older: the check's own conclusion.
+  const stale: AgentCheck = {
+    checkedAt: iso(0),
+    login: "logged_out",
+  };
+  assert.equal(entryForReply(mine, stale, "opencode")?.login, "ok");
+  assert.equal(entryForReply(undefined, stale, "opencode"), stale);
+  assert.equal(entryForReply(mine, undefined, "opencode"), mine);
+  // A file entry a later check wrote is newer all through.
+  const laterCheck: AgentCheck = {
+    checkedAt: iso(20),
+    login: "logged_out",
+    failed: "timeout",
+  };
+  assert.equal(entryForReply(mine, laterCheck, "opencode"), laterCheck);
+  // A room's report before the check does not hide a later check's entry.
+  t.mock.timers.setTime(at(11));
+  noteSession("kimi", { login: "logged_out" });
+  assert.equal(entryForReply(mine, laterCheck, "kimi"), laterCheck);
+
+  // A room's login report before the check, then a models-only report after
+  // it: only the models are newer, and the stale login must not come back.
+  t.mock.timers.setTime(at(9));
+  noteSession("pi", { login: "logged_out" });
+  const models = [{ id: "live", name: "Live" }];
+  t.mock.timers.setTime(at(12));
+  noteSession("pi", { models, model: "live" });
+  const merged = entryForReply(mine, readChecks().pi, "pi");
+  assert.equal(merged?.login, "ok");
+  assert.equal(merged?.failed, undefined);
+  assert.deepEqual(merged?.models, models);
+  assert.equal(merged?.model, "live");
+  assert.equal(merged?.version, "2.0.18");
+  assert.equal(merged?.checkedAt, iso(12));
+
+  // A room that reported its login and then its models, both after the
+  // check, wins both: the models report does not forget the login.
+  t.mock.timers.setTime(at(13));
+  noteSession("claude", { login: "logged_out" });
+  t.mock.timers.setTime(at(14));
+  noteSession("claude", { models, model: "live" });
+  const said = entryForReply(mine, readChecks().claude, "claude");
+  assert.equal(said?.login, "logged_out");
+  assert.deepEqual(said?.models, models);
+  assert.equal(said?.model, "live");
+  assert.equal(said?.version, "2.0.18");
+  assert.equal(said?.checkedAt, iso(14));
+
+  // The same with the models report first and the login report after it.
+  t.mock.timers.setTime(at(15));
+  noteSession("codex", { models, model: "live" });
+  t.mock.timers.setTime(at(16));
+  noteSession("codex", { login: "logged_out" });
+  const reverse = entryForReply(mine, readChecks().codex, "codex");
+  assert.equal(reverse?.login, "logged_out");
+  assert.deepEqual(reverse?.models, models);
+  assert.equal(reverse?.checkedAt, iso(16));
 });
