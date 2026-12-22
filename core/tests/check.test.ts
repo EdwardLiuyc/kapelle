@@ -607,14 +607,18 @@ test("each result is saved when its own check ends, and a timed-out one is still
 
 test("a reply merges only what a room reported over a check's own result (#646)", async (t) => {
   await stateHome(t);
+  t.mock.timers.enable({ apis: ["Date"] });
+  const at = (seconds: number) =>
+    Date.parse("2026-06-01T00:00:00.000Z") + seconds * 1000;
+  const iso = (seconds: number) => new Date(at(seconds)).toISOString();
   const mine: AgentCheck = {
-    checkedAt: "2026-01-01T00:00:00.000Z",
+    checkedAt: iso(10),
     version: "2.0.18",
     login: "ok",
   };
   // The file is older: the check's own conclusion.
   const stale: AgentCheck = {
-    checkedAt: "2025-01-01T00:00:00.000Z",
+    checkedAt: iso(0),
     login: "logged_out",
   };
   assert.equal(entryForReply(mine, stale, "opencode")?.login, "ok");
@@ -622,16 +626,22 @@ test("a reply merges only what a room reported over a check's own result (#646)"
   assert.equal(entryForReply(mine, undefined, "opencode"), mine);
   // A file entry a later check wrote is newer all through.
   const laterCheck: AgentCheck = {
-    checkedAt: "2027-01-01T00:00:00.000Z",
+    checkedAt: iso(20),
     login: "logged_out",
     failed: "timeout",
   };
   assert.equal(entryForReply(mine, laterCheck, "opencode"), laterCheck);
+  // A room's report before the check does not hide a later check's entry.
+  t.mock.timers.setTime(at(11));
+  noteSession("kimi", { login: "logged_out" });
+  assert.equal(entryForReply(mine, laterCheck, "kimi"), laterCheck);
 
-  // A room reported models only, over an entry whose login is older than
-  // the check's: only the models are newer.
+  // A room's login report before the check, then a models-only report after
+  // it: only the models are newer, and the stale login must not come back.
+  t.mock.timers.setTime(at(9));
   noteSession("pi", { login: "logged_out" });
   const models = [{ id: "live", name: "Live" }];
+  t.mock.timers.setTime(at(12));
   noteSession("pi", { models, model: "live" });
   const merged = entryForReply(mine, readChecks().pi, "pi");
   assert.equal(merged?.login, "ok");
@@ -639,10 +649,28 @@ test("a reply merges only what a room reported over a check's own result (#646)"
   assert.deepEqual(merged?.models, models);
   assert.equal(merged?.model, "live");
   assert.equal(merged?.version, "2.0.18");
+  assert.equal(merged?.checkedAt, iso(12));
 
-  // A room that reported a login after the check ended says so.
-  noteSession("claude", { login: "logged_out", models });
+  // A room that reported its login and then its models, both after the
+  // check, wins both: the models report does not forget the login.
+  t.mock.timers.setTime(at(13));
+  noteSession("claude", { login: "logged_out" });
+  t.mock.timers.setTime(at(14));
+  noteSession("claude", { models, model: "live" });
   const said = entryForReply(mine, readChecks().claude, "claude");
   assert.equal(said?.login, "logged_out");
   assert.deepEqual(said?.models, models);
+  assert.equal(said?.model, "live");
+  assert.equal(said?.version, "2.0.18");
+  assert.equal(said?.checkedAt, iso(14));
+
+  // The same with the models report first and the login report after it.
+  t.mock.timers.setTime(at(15));
+  noteSession("codex", { models, model: "live" });
+  t.mock.timers.setTime(at(16));
+  noteSession("codex", { login: "logged_out" });
+  const reverse = entryForReply(mine, readChecks().codex, "codex");
+  assert.equal(reverse?.login, "logged_out");
+  assert.deepEqual(reverse?.models, models);
+  assert.equal(reverse?.checkedAt, iso(16));
 });

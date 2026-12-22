@@ -278,9 +278,13 @@ export async function checkAgent(
 
 const checksFile = () => join(stateDir(), "checks.json");
 
-/** What a real session last reported for an agent, and when it wrote it:
- *  a reply merges exactly those fields over a check's result. */
-const sessionSaid = new Map<string, { at: string; fields: (keyof Seen)[] }>();
+/** What a real session last reported for an agent, field by field, and when
+ *  it last wrote the entry: a reply merges a field over a check's result only
+ *  when the room reported that field after the check's own answer. */
+const sessionSaid = new Map<
+  string,
+  { at: string; fields: Partial<Record<keyof Seen, string>> }
+>();
 
 /** One map per running `runChecks`: what real sessions said while it ran,
  *  by agent. A session wins the fields it gave, the check wins the rest.
@@ -412,8 +416,12 @@ export function noteSession(id: string, seen: Seen): void {
   if (!Object.hasOwn(AGENTS, id) || !AGENTS[id]?.setup) return;
   if (Object.keys(seen).length === 0) return;
   const at = new Date().toISOString();
-  const fields = Object.keys(seen) as (keyof Seen)[];
-  sessionSaid.set(id, { at, fields });
+  const said = sessionSaid.get(id) ?? { at, fields: {} };
+  said.at = at;
+  for (const field of Object.keys(seen) as (keyof Seen)[]) {
+    said.fields[field] = at;
+  }
+  sessionSaid.set(id, said);
   // The same rule as `runChecks`: the failed mark goes with the login it
   // explains, so only a session that gives a login clears it.
   saveCheck(id, (old) => ({
@@ -480,17 +488,24 @@ export function entryForReply(
   // Only a time that is a real one and later than the check's makes the file
   // newer. A stale entry, or one whose time was written by hand, leaves the
   // check's own conclusion as the answer.
-  if (!(Date.parse(saved.checkedAt) > Date.parse(mine.checkedAt))) return mine;
+  const mineAt = Date.parse(mine.checkedAt);
+  if (!(Date.parse(saved.checkedAt) > mineAt)) return mine;
   const said = sessionSaid.get(id);
   if (!said || said.at !== saved.checkedAt) return saved;
-  const merged: AgentCheck = { ...mine };
-  for (const field of said.fields) {
+  // The room wrote the file last, so the entry's time is its own: a field it
+  // did not report may be older than this check's answer, and must not come
+  // back. Merge only the fields the room reported after the check, and keep
+  // the file's time as the last time anything was said.
+  const merged: AgentCheck = { ...mine, checkedAt: saved.checkedAt };
+  for (const field of Object.keys(said.fields) as (keyof Seen)[]) {
+    const at = said.fields[field];
+    if (!at || !(Date.parse(at) > mineAt)) continue;
     if (field === "login") {
       merged.login = saved.login;
       merged.failed = saved.failed;
     } else if (field === "models") {
       merged.models = saved.models;
-    } else {
+    } else if (field === "model") {
       merged.model = saved.model;
     }
   }
