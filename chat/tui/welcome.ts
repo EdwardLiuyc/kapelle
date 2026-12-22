@@ -27,7 +27,7 @@ const STEPS = [
   `3. ${bold("kapelle demo")}: try a room, with no login and no cost.`,
   "",
   `${bold("ctrl+o")}${dim(" for the menu, ")}${bold("/help")}${dim(" for all commands.")}`,
-  dim("ctrl+c twice leaves."),
+  dim("ctrl+c twice exits."),
 ];
 
 /** `lines` moved right by the same gap, so the widest is in the middle. */

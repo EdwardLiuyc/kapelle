@@ -206,9 +206,11 @@ test("chat.ts new opens its agent as a developer (#333)", async (t) => {
   const c = spawnCli(t, ["new", "--cmd", REMEMBER, "--cwd", cwd], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end("/leave\n");
+  c.child.stdin.end("/quit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /\/help lists the commands; \/exit to exit/);
+  assert.doesNotMatch(r.stdout, /\/leave/);
   const [room] = (await listRooms<RoomListEntry>(d)).body;
   assert.deepEqual(
     room?.participants.map((p) => [p.name, p.role]),
@@ -774,7 +776,7 @@ test("chat.ts prints an answer that comes in two chunks once", async (t) => {
   );
 });
 
-test("chat.ts /leave keeps the room alive, and attach replays the conversation before the next turn", async (t) => {
+test("chat.ts /exit keeps the room alive, and attach replays the conversation before the next turn", async (t) => {
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
   const cwd = await added(d, await gitRepo(t));
@@ -786,7 +788,7 @@ test("chat.ts /leave keeps the room alive, and attach replays the conversation b
     "chat.ts",
     env,
   );
-  first.child.stdin.end("alpha\n/leave\n");
+  first.child.stdin.end("alpha\n/exit\n");
   assert.equal((await first.done).code, 0);
 
   const rooms = await listRooms<RoomReply>(d);
@@ -892,12 +894,14 @@ test("piped chat.ts opens a chat by @name, with the chat's own commands (M11-1, 
     XDG_RUNTIME_DIR: runtime,
   });
   c.child.stdin.end(
-    "hi\n@bob hi\n/mode auto\n/add mock\n/title changed\n/cap 41\n/config\n/dismiss\n/delete\n/leave\n",
+    "hi\n@bob hi\n/mode auto\n/add mock\n/title changed\n/cap 41\n/config\n/dismiss\n/delete\n/exit\n",
   );
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^ann \(mock-agent\) · /);
   assert.doesNotMatch(r.stdout, /bob only/);
+  assert.match(r.stdout, /\/help lists the commands; \/exit to exit/);
+  assert.doesNotMatch(r.stdout, /\/leave/);
   assert.match(r.stdout, /you → ann: hi\nann: previous: \(none\)/);
   assert.match(r.stdout, /ann is now in auto mode/);
   assert.match(r.stderr, /this chat is with @ann/);
@@ -1092,17 +1096,21 @@ test("kapelle chat takes a flag whose value is also a verb", async (t) => {
   assert.match(r.stdout, /node chat\.ts new --agent/);
 });
 
-test("piped chat.ts takes /leave after an @name, as the screen does", async (t) => {
+test("piped chat.ts sends /leave as a message, and takes /exit after an @name", async (t) => {
   const runtime = await tempDir(t);
   const d = await boot(t, runtime);
   const cwd = await added(d, await gitRepo(t));
   const c = spawnCli(t, ["new", "--cmd", REMEMBER, "--cwd", cwd], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end("@mock-agent /leave\nnever sent\n");
+  c.child.stdin.end("@mock-agent /leave\n@mock-agent /exit\nnever sent\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
-  assert.doesNotMatch(r.stdout, /you → /);
+  assert.match(
+    r.stdout,
+    /you → mock-agent: \/leave\nmock-agent: previous: \(none\)/,
+  );
+  assert.doesNotMatch(r.stdout, /never sent/);
 });
 
 test("chat.ts new and /new send a local folder or the daemon's home path (M11-5)", {
@@ -1128,7 +1136,7 @@ test("chat.ts new and /new send a local folder or the daemon's home path (M11-5)
       env,
       cwd,
     );
-    c.child.stdin.end("/leave\n");
+    c.child.stdin.end("/exit\n");
     return c.done;
   };
 
@@ -1174,7 +1182,7 @@ test("chat.ts new and /new send a local folder or the daemon's home path (M11-5)
     elsewhere,
   );
   c.child.stdin.end(
-    `/new --cmd "${REMEMBER}" --name remote-slash --cwd app\n/leave\n`,
+    `/new --cmd "${REMEMBER}" --name remote-slash --cwd app\n/exit\n`,
   );
   const slash = await c.done;
   assert.equal(slash.code, 0, slash.stderr);
@@ -1225,7 +1233,7 @@ test("the piped chat prints the setup list on /setup, and /setup done says done 
   await c.waitFor("After an install");
   c.child.stdin.write("/setup done\n");
   await c.waitFor("setup done");
-  c.child.stdin.end("/leave\n");
+  c.child.stdin.end("/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(
@@ -1245,7 +1253,7 @@ test("piped chat.ts says how to add a folder that /new is refused for", async (t
   const c = spawnCli(t, ["new", "--cmd", REMEMBER, "--cwd", cwd], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end(`/new --cmd "${REMEMBER}" --cwd ${other}\n/leave\n`);
+  c.child.stdin.end(`/new --cmd "${REMEMBER}" --cwd ${other}\n/exit\n`);
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stderr, /has not been added to the daemon/);
@@ -1262,7 +1270,7 @@ test("piped chat.ts refuses a bare /new, /add or /loop, /term and /logo", async 
   const c = spawnCli(t, ["new", "--cmd", REMEMBER, "--cwd", cwd], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end("/new\n/add\n/loop\n/term\n/logo ocean\n/leave\n");
+  c.child.stdin.end("/new\n/add\n/loop\n/term\n/logo ocean\n/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stderr, /! a form needs a terminal: \/new/);
@@ -1413,7 +1421,7 @@ test("piped attach exits when a held dismissed room is deleted", async (t) => {
   // The chat can exit between the check and the write: on Windows that is an
   // EPIPE on its stdin (#658).
   c.child.stdin.on("error", () => {});
-  if (c.child.exitCode === null) c.child.stdin.end("/leave\n");
+  if (c.child.exitCode === null) c.child.stdin.end("/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /the room was deleted/);
@@ -1439,10 +1447,8 @@ test("piped attach of a dismissed room waits in read-only mode", async (t) => {
   const c = spawnCli(t, ["attach", open.body.id], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  await c.waitFor(
-    "the room is dismissed; /delete to remove it, /leave to exit",
-  );
-  c.child.stdin.end("/leave\n");
+  await c.waitFor("the room is dismissed; /delete to remove it, /exit to exit");
+  c.child.stdin.end("/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /the room is dismissed; \/delete to remove it/);
@@ -1462,11 +1468,13 @@ test("piped /delete changes nothing unless the next line is /delete", async (t) 
   const c = spawnCli(t, ["attach", open.body.id], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end("/delete\n/help\n/leave\n");
+  c.child.stdin.end("/delete\n/help\n/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /type \/delete again to confirm/);
   assert.match(r.stdout, /\/setup \[done\]/);
+  assert.match(r.stdout, /\/exit +\/quit/);
+  assert.doesNotMatch(r.stdout, /\/leave/);
   const still = await api<RoomReply>(d, "GET", `/rooms/${open.body.id}`);
   assert.equal(still.status, 200);
   assert.equal(still.body.status, "active");
@@ -1543,7 +1551,7 @@ test("piped chat.ts prints the room's project config on /config (M10-5)", async 
   const c = spawnCli(t, ["new", "--cmd", REMEMBER, "--cwd", cwd], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end("/config\n/leave\n");
+  c.child.stdin.end("/config\n/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^config for .+\.kapelle[\\/]config\.json\)$/m);
@@ -1571,7 +1579,7 @@ test("piped /config prints an invalid file's refusal and hint, not rows (#504)",
   const c = spawnCli(t, ["attach", open.body.id], "chat.ts", {
     XDG_RUNTIME_DIR: runtime,
   });
-  c.child.stdin.end("/config\n/leave\n");
+  c.child.stdin.end("/config\n/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stderr, /^! .*"ttlMs".*must be a whole number/m);
@@ -1595,7 +1603,7 @@ test("piped chat.ts lists an agent's live models, and changes its model (M9-6)",
     XDG_RUNTIME_DIR: runtime,
   });
   c.child.stdin.end(
-    "@alice /model\n@alice /model mock/smart\n@alice /model\n/leave\n",
+    "@alice /model\n@alice /model mock/smart\n@alice /model\n/exit\n",
   );
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
@@ -1626,7 +1634,7 @@ test("piped chat.ts lists an agent's thinking levels, and changes its level (M9-
     XDG_RUNTIME_DIR: runtime,
   });
   c.child.stdin.end(
-    "@alice /level\n@alice /level max\n@alice /level low\n@alice /level\n/leave\n",
+    "@alice /level\n@alice /level max\n@alice /level low\n@alice /level\n/exit\n",
   );
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);

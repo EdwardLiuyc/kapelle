@@ -624,7 +624,7 @@ test("chat.ts on a real terminal answers a question in its pop-up, and a piped o
     watched,
     /\? asker asks: Delete something[^\n]*\n {2}asker: denied \(client\)\n/,
   );
-  observer.child.stdin.end("/leave\n");
+  observer.child.stdin.end("/exit\n");
   assert.equal((await observer.done).code, 0);
   screen.child.stdin.write(LEAVE);
   await screen.seen("left room");

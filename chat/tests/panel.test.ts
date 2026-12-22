@@ -1088,8 +1088,8 @@ test("each menu row shows its slash command on the right (M7-5)", () => {
   // The loop and chat rows make the room menu taller than its viewport.
   type(room, "help");
   assert.match(shownOf(room), /→ help +\/help/);
-  type(room, "\x15leave");
-  assert.match(shownOf(room), /→ leave +\/leave/);
+  type(room, "\x15exit");
+  assert.match(shownOf(room), /→ exit +\/exit/);
   type(room, "\x15config");
   assert.match(shownOf(room), /→ config … +\/config/);
   type(room, "\x15loop\r");
@@ -1145,13 +1145,13 @@ test("typed letters narrow the menu, Backspace widens it, and Enter runs the top
   const narrowed = shownOf(box);
   assert.match(narrowed, /> ff/);
   assert.match(narrowed, /fast-forward from …/);
-  assert.doesNotMatch(narrowed, /cancel turn|remove ann|leave/);
+  assert.doesNotMatch(narrowed, /cancel turn|remove ann|exit/);
   type(box, "\x7f\x7f");
   assert.equal(shownOf(box), all);
   type(box, "/ff");
   const byCommand = shownOf(box);
   assert.match(byCommand, /fast-forward from …/);
-  assert.doesNotMatch(byCommand, /cancel turn|remove ann|leave/);
+  assert.doesNotMatch(byCommand, /cancel turn|remove ann|exit/);
   type(box, "\r");
   assert.equal(box.panel?.title, "fast-forward ann from");
 });

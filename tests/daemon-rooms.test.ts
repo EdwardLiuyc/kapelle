@@ -1548,7 +1548,7 @@ async function typed(
   const c = parseCommand(line, roster);
   assert.ok(c && "verb" in c, `not a command: ${line} → ${JSON.stringify(c)}`);
   assert.ok(
-    c.verb !== "leave" &&
+    c.verb !== "exit" &&
       c.verb !== "help" &&
       c.verb !== "form" &&
       c.verb !== "models",

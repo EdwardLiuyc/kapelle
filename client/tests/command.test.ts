@@ -19,6 +19,7 @@ import { resolveAgent } from "../../protocol/registry.ts";
 import {
   CHAT_NO_CONFIG,
   deletePreviewLines,
+  HELP,
   levelLines,
   loopCommand,
   modelLines,
@@ -60,6 +61,8 @@ test("a line that is not a known command is a message", () => {
     "@bob hi",
     "/usr/bin is slow",
     "/dismiss the old plan",
+    "/leave",
+    "@bob /leave",
     "@bob /leave now",
     "/term now",
   ]) {
@@ -68,13 +71,23 @@ test("a line that is not a known command is a message", () => {
 });
 
 test("room commands ignore a leading mention", () => {
-  assert.deepEqual(parse("@bob /leave"), { verb: "leave" });
+  assert.deepEqual(parse("/exit"), { verb: "exit" });
+  assert.deepEqual(parse("/quit"), { verb: "exit" });
+  assert.deepEqual(parse("@bob /exit"), { verb: "exit" });
+  assert.deepEqual(parse("@bob /quit"), { verb: "exit" });
   assert.deepEqual(parse("/dismiss"), { verb: "dismiss" });
   assert.deepEqual(parse("@bob /help"), { verb: "help" });
   assert.deepEqual(parse("@bob /term"), { verb: "term" });
   assert.deepEqual(parse("@bob /add"), { verb: "form", form: "add" });
   assert.deepEqual(parse("/new"), { verb: "form", form: "new" });
   assert.deepEqual(parse("/loop"), { verb: "form", form: "loop" });
+});
+
+test("/help lists /exit and /quit, not /leave", () => {
+  const text = HELP.join("\n");
+  assert.match(text, /\/exit/);
+  assert.match(text, /\/quit/);
+  assert.doesNotMatch(text, /\/leave/);
 });
 
 test("/add takes a harness or --cmd, and quotes keep spaces", () => {

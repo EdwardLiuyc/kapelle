@@ -203,8 +203,8 @@ class Screen extends TuiAltScreen {
 
 /** What the screen says in a room with no participant (M4-5). */
 const NO_AGENTS = "no agents: ctrl+o → add agent";
-/** What the first ctrl+c says, and how long a second one leaves. */
-const AGAIN = "press ctrl+c again to leave";
+/** What the first ctrl+c says, and how long the second press waits. */
+const AGAIN = "press ctrl+c again to exit";
 const AGAIN_MS = 1500;
 /** How long in-turn changed-file signals settle before one diff read (M7-3). */
 const CHANGE_REFRESH_MS = 250;
@@ -1018,7 +1018,7 @@ function chatTui(
       );
     }
     // The tip on screen is the arm: keep it visible even while a command
-    // waits, or a second ctrl+c leaves with no warning.
+    // waits, or a second ctrl+c exits with no warning.
     if (flash === AGAIN) {
       parts.push(flash);
     } else if (working) {
@@ -1407,7 +1407,7 @@ function chatTui(
         else side.key(data);
         return { consume: true };
       }
-      // ctrl+c twice leaves, as in Claude Code: one stray press does not
+      // ctrl+c twice exits, as in Claude Code: one stray press does not
       // close the screen. The first one only says so, for a short time.
       // The tip on screen is the arm: whatever replaces it disarms too.
       if (matchesKey(data, Key.ctrl("c"))) {
@@ -1531,7 +1531,7 @@ function chatTui(
         setStatus();
         return giveBack();
       }
-      if (c.verb === "leave") return end(0, left());
+      if (c.verb === "exit") return end(0, left());
       if (c.verb === "help") return showHelp();
       if (c.verb === "setup") {
         editor.addToHistory(text);

@@ -31,8 +31,8 @@
  * and never reach an agent.
  *
  * A room keeps its harnesses alive between messages, until `/dismiss` or
- * `/delete`. Leaving (`/leave`, end of input, ^C) keeps every room, and `attach`
- * replays a room's whole conversation from its event log.
+ * `/delete`. Exiting (`/exit`, `/quit`, end of input, ^C) keeps every room, and
+ * `attach` replays a room's whole conversation from its event log.
  *
  * **Rooms and chats** (M11-15). A chat is one agent outside every room,
  * from `/chats`; `list`, `attach @name` and `scratch` read it there. Only
@@ -90,7 +90,8 @@ kapelle chat takes the same verbs.
 in a room, type a message and press enter. It goes to the orchestrator, or to
 the only agent when the room has none; start it with @name to send it to that
 agent instead. In a chat, every message goes to its one agent.
-  /leave     exit; the rooms and their harnesses stay alive
+  /exit      exit; the rooms and their harnesses stay alive
+  /quit      alias for /exit
   /dismiss   stop the room's harnesses; uncommitted work stays in each
              checkout, because the supervisor never commits for it (R37)
   /delete    show the branches and unmerged commits, then confirm; removes
