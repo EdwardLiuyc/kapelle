@@ -337,7 +337,10 @@ async function fakeDaemon(
     holdPost = false,
     holdFind = false,
     cutFind = false,
+    breakFind = false,
     foundChecking = [],
+    installOutput = [],
+    installFailed = [],
     holdInstall = false,
     holdConfig = false,
     got = reply(),
@@ -353,6 +356,12 @@ async function fakeDaemon(
     holdFind?: boolean;
     /** End the stream after its find line: no `done` line. */
     cutFind?: boolean;
+    /** Send a line that is not JSON after the find line, then end. */
+    breakFind?: boolean;
+    /** Lines npm "writes" during the install. */
+    installOutput?: string[];
+    /** What the install answers as failed. */
+    installFailed?: { id: string; command?: string; error: string }[];
     /** Ready agents the find line marks as being checked, with none of
      *  their saved check fields, as the daemon sends them. */
     foundChecking?: string[];
@@ -457,6 +466,10 @@ async function fakeDaemon(
           res.end();
           return;
         }
+        if (breakFind) {
+          res.end("{ not json\n");
+          return;
+        }
         if (holdFind) await findRelease.promise;
         res.end(`${JSON.stringify({ done: true, setup: found })}\n`);
         return;
@@ -478,7 +491,12 @@ async function fakeDaemon(
         res.write(
           `${JSON.stringify({ id: "claude", command: "npm i -g x@1" })}\n`,
         );
-        res.end(`${JSON.stringify({ failed: [], setup: installed })}\n`);
+        for (const output of installOutput) {
+          res.write(`${JSON.stringify({ id: "claude", output })}\n`);
+        }
+        res.end(
+          `${JSON.stringify({ failed: installFailed, setup: installed })}\n`,
+        );
         return;
       }
       res.writeHead(404, { "content-type": "application/json" });
@@ -835,6 +853,100 @@ test("a tall setup table keeps its header, legend and key hint in the pop-up, wi
     shown,
     /› \[ \] npm i -g @agentclientprotocol\/claude-agent-acp/,
   );
+});
+
+test("a find read that breaks keeps the rows, clears the checking marks and says so (#646)", async (t) => {
+  const withModels = (id: string): HarnessesReply["harnesses"][number] => ({
+    id: "pi",
+    measured: true,
+    state: "ready",
+    program: "pi",
+    acpProgram: "pi-acp",
+    models: [{ id, name: id }],
+  });
+  const claudeMain = reply().harnesses[1];
+  assert.ok(claudeMain);
+  const fake = await fakeDaemon(t, {
+    got: { ...reply(true), harnesses: [withModels("m-start"), claudeMain] },
+    found: { ...reply(true), harnesses: [withModels("m-found"), claudeMain] },
+    foundChecking: ["pi"],
+    breakFind: true,
+  });
+  const box = makeBox(fake.d, { rooms: twoRooms(), view: { roomId: "r1" } });
+  const modelPicks = (agent: string) => {
+    box.addForm();
+    box.panel?.body.handleInput?.("\r");
+    type(box, `${agent}\r`);
+    for (let i = 0; i < 4; i++) box.panel?.body.handleInput?.("\x1b[B");
+    box.panel?.body.handleInput?.("\r");
+    const rows = shownOf(box);
+    box.hidePanel();
+    return rows;
+  };
+  await box.atStart();
+  assert.match(modelPicks("pi"), /m-start/);
+
+  await box.showSetup();
+  // The read broke after the find line. pi stays, no longer marked as being
+  // checked, and the break is said.
+  const shown = stripTerminalSequences(
+    box.panel?.body.render(80).join("\n") ?? "",
+  );
+  assert.match(shown, /^ {3}pi\s+✓\s+pi-acp ✓$/m);
+  assert.doesNotMatch(shown, /^ {3}pi.*[◐◓◑◒]/m);
+  assert.match(box.panel?.error ?? "", /find reply broke/);
+  // A find that never finished is not learned.
+  const after = modelPicks("pi");
+  assert.match(after, /m-start/);
+  assert.doesNotMatch(after, /m-found/);
+});
+
+test("a failed install's output never pushes the legend and key hint off a short pop-up (#646)", async (t) => {
+  const rows = process.stdout.rows;
+  Object.defineProperty(process.stdout, "rows", {
+    value: 20,
+    configurable: true,
+  });
+  t.after(() => {
+    if (rows === undefined) {
+      delete (process.stdout as { rows?: number }).rows;
+    } else {
+      Object.defineProperty(process.stdout, "rows", {
+        value: rows,
+        configurable: true,
+      });
+    }
+  });
+  const fake = await fakeDaemon(t, {
+    installOutput: Array.from({ length: 9 }, (_, i) => `npm line ${i}`),
+    installFailed: [
+      {
+        id: "claude",
+        command: "npm i -g x@1",
+        error: "npm exited with code 243",
+      },
+    ],
+  });
+  const frames: unknown[] = [];
+  const box = makeBox(fake.d, { frames });
+  await box.showSetup();
+  box.panel?.body.handleInput?.(" ");
+  box.panel?.body.handleInput?.("\r");
+  await until("the install's result", () =>
+    /Run it yourself/.test(shownOf(box)),
+  );
+  const frame = frames.at(-1) as { render(width: number): string[] };
+  const lines = frame.render(80).map(stripTerminalSequences);
+  assert.ok(
+    lines.length <= Math.floor((20 * 80) / 100),
+    `${lines.length} lines:\n${lines.join("\n")}`,
+  );
+  const shown = lines.join("\n");
+  // The result and its command stay; the legend and the key hint stay.
+  assert.match(shown, /Run it yourself/);
+  assert.match(shown, /npm i -g x@1/);
+  assert.match(shown, /◐ checking/);
+  assert.match(shown, /Esc later/);
 });
 
 test("an install that ends after Esc says so on the status line", async (t) => {

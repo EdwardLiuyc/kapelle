@@ -672,6 +672,19 @@ function panelParts({
         ? yellow(l.text)
         : l.text;
 
+  /** A line an install left above the table: what it says (`keep`), or
+   *  npm's output. */
+  interface BeforeLine {
+    text: string;
+    tone?: "dim" | "warn";
+    keep?: boolean;
+  }
+  /** A drawn `BeforeLine`. */
+  interface BeforePiece {
+    text: string;
+    keep?: boolean;
+  }
+
   /** The setup list's body: the lines `before` (an install's result), then
    *  the table (`chat/tui/setup.ts`), each line in three columns of padding.
    *  A "main program only" agent has a check box (M9-3b) on its command
@@ -681,7 +694,7 @@ function panelParts({
    *  checked box and the cursor on the agent the person chose. */
   const setupList = (
     r: HarnessesReply | undefined,
-    before: { text: string; tone?: "dim" | "warn" }[] = [],
+    before: BeforeLine[] = [],
     checked = new Set<string>(),
     focus?: { id?: string },
   ): Component => {
@@ -734,7 +747,9 @@ function panelParts({
       rows: { text: string; install?: string }[],
       room: number,
     ): string[] => {
-      const size = Math.max(1, room - 2);
+      // Two lines for the hidden-row markers, when there is room for them.
+      const marks = room >= 3;
+      const size = Math.max(1, marks ? room - 2 : room);
       const selected = rows.findIndex((row) => row.install === boxes[at]);
       let start = 0;
       if (selected > size - 1) {
@@ -742,12 +757,23 @@ function panelParts({
       }
       const hidden = (n: number) => dim(`… ${n} row${n === 1 ? "" : "s"}`);
       return [
-        ...(start > 0 ? [pad(hidden(start))] : []),
+        ...(marks && start > 0 ? [pad(hidden(start))] : []),
         ...rows.slice(start, start + size).map((row) => row.text),
-        ...(start + size < rows.length
+        ...(marks && start + size < rows.length
           ? [pad(hidden(rows.length - start - size))]
           : []),
       ];
+    };
+    /** The install's lines that fit `room` rows: what it says (`keep`)
+     *  first, then the newest of npm's output. */
+    const trimmed = (lines: BeforePiece[], room: number): BeforePiece[] => {
+      if (room <= 0) return [];
+      if (lines.length <= room) return lines;
+      const said = lines.filter((line) => line.keep);
+      return [
+        ...said,
+        ...lines.filter((line) => !line.keep).slice(-(room - said.length)),
+      ].slice(0, room);
     };
     return {
       render: (w) => {
@@ -756,10 +782,6 @@ function panelParts({
         const head = r
           ? table?.header
           : { text: "looking for agents…", tone: "dim" as const };
-        const above = [
-          ...before.flatMap((l) => wrapTextWithAnsi(toned(l), inner).map(pad)),
-          ...(before.length ? [""] : []),
-        ];
         const top = head ? piecesOf(head, inner).map((p) => p.text) : [];
         const tail = [
           "",
@@ -770,7 +792,25 @@ function panelParts({
           ...wrapTextWithAnsi(dim(hint()), inner).map(pad),
         ];
         const rows = (table?.rows ?? []).flatMap((l) => piecesOf(l, inner));
-        const room = setupRoom() - above.length - top.length - tail.length;
+        // The header and the footer always fit; the install's result comes
+        // next, and the table keeps a row with its markers (#646).
+        const spare = setupRoom() - top.length - tail.length;
+        const drawn = before.flatMap((l) =>
+          wrapTextWithAnsi(toned(l), inner).map((text) => ({
+            text: pad(text),
+            ...(l.keep && { keep: true }),
+          })),
+        );
+        const said = drawn.filter((line) => line.keep);
+        const lines = trimmed(
+          drawn,
+          Math.max(said.length, spare - Math.min(rows.length, 3) - 1),
+        );
+        const above = [
+          ...lines.map((line) => line.text),
+          ...(lines.length ? [""] : []),
+        ];
+        const room = spare - above.length;
         return [
           ...above,
           ...top,
@@ -855,14 +895,16 @@ function panelParts({
     if (panel?.setup !== generation) return;
     if (found) {
       showPanel(SETUP, setupList(found, [], checked, focus), generation);
-    } else if (cut) {
+    } else if (cut || drawn !== undefined) {
       // Keep what was drawn, but stop saying anything is being checked: the
-      // stream is over and nobody will report for those rows.
+      // stream is over, whether it ended or broke, and nobody will report
+      // for those rows. A read that broke says so.
       showPanel(
         SETUP,
         setupList(settled(drawn), [], checked, focus),
         generation,
       );
+      if (error !== undefined) panel.error = error;
     } else {
       panel.error = error ?? NO_DAEMON;
     }
@@ -938,19 +980,25 @@ function panelParts({
     }
     // The command on its own line, so it does not wrap and stays copyable.
     // A failure with no command is one a hand run cannot help (#374).
-    const before = failed.flatMap((f) =>
+    const before: BeforeLine[] = failed.flatMap((f) =>
       f.command
         ? [
             {
               text: `! ${printable(f.id)}: ${printable(f.error)}. Run it yourself:`,
               tone: "warn" as const,
+              keep: true,
             },
-            { text: `  ${printable(f.command)}`, tone: "warn" as const },
+            {
+              text: `  ${printable(f.command)}`,
+              tone: "warn" as const,
+              keep: true,
+            },
           ]
         : [
             {
               text: `! ${printable(f.id)}: ${printable(f.error)}.`,
               tone: "warn" as const,
+              keep: true,
             },
           ],
     );
