@@ -18,8 +18,9 @@ test("a command that does not parse is refused", () => {
   });
 });
 
-test("/leave, /help and a bare /new or /add are their own outcomes", () => {
-  assert.deepEqual(parseLine("/leave", ROSTER), { verb: "leave" });
+test("/exit, /quit, /help and a bare /new or /add are their own outcomes", () => {
+  assert.deepEqual(parseLine("/exit", ROSTER), { verb: "exit" });
+  assert.deepEqual(parseLine("/quit", ROSTER), { verb: "exit" });
   assert.deepEqual(parseLine("/help", ROSTER), { verb: "help" });
   assert.deepEqual(parseLine("/new", ROSTER), { verb: "form", form: "new" });
   assert.deepEqual(parseLine("@bob /add", ROSTER), {
@@ -45,6 +46,14 @@ test("a message carries its target", () => {
   assert.deepEqual(parseLine("@bob /usr/bin is slow", ROSTER), {
     verb: "message",
     target: { id: "p-b", text: "/usr/bin is slow" },
+  });
+  assert.deepEqual(parseLine("/leave", ROSTER), {
+    verb: "message",
+    target: { id: "p-a", text: "/leave" },
+  });
+  assert.deepEqual(parseLine("@bob /leave", ROSTER), {
+    verb: "message",
+    target: { id: "p-b", text: "/leave" },
   });
 });
 

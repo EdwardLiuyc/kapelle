@@ -12,7 +12,7 @@
  * the orchestrator, so a bare `/remove` cannot drop it. In a chat, a bare
  * participant command goes to its one agent. Room
  * commands (`/new`, `/add`, `/chat`, `/loop`, `/title`, `/cap`, `/dismiss`,
- * `/delete`, `/leave`, `/help`, `/term`, `/setup`, `/config`, `/logo`)
+ * `/delete`, `/exit` (`/quit`), `/help`, `/term`, `/setup`, `/config`, `/logo`)
  * ignore a mention, so they work after a thread's pre-filled `@name`.
  *
  * **`/logo` is the screen's own** (#652): it sends no route. Alone it opens
@@ -161,7 +161,7 @@ export function commandFolder(c: RouteCommand): string | undefined {
  *  before any request. */
 export type Command =
   | RouteCommand
-  | { verb: "leave" }
+  | { verb: "exit" }
   | { verb: "help" }
   | { verb: "term" }
   | { verb: "setup"; done: boolean }
@@ -193,7 +193,7 @@ export const HELP = [
   "@name /remove",
   "@name /diff [base]",
   "@name /ff --from @name",
-  "/setup [done]   /config   /term   /dismiss   /delete   /leave   /help",
+  "/setup [done]   /config   /term   /dismiss   /delete   /exit   /quit   /help",
   `/logo [${LOGOS.join("|")}]`,
   "/new, /add, /chat and /loop alone open forms, as /config does; ctrl+o opens the menu",
 ];
@@ -242,7 +242,7 @@ type RoomVerb =
   | "cap"
   | "dismiss"
   | "delete"
-  | "leave"
+  | "exit"
   | "help"
   | "term"
   | "setup"
@@ -260,7 +260,7 @@ const ROOM_VERB_FAMILY = {
   cap: "setting",
   dismiss: "untargeted",
   delete: "untargeted",
-  leave: "untargeted",
+  exit: "untargeted",
   help: "untargeted",
   term: "untargeted",
   setup: "simple",
@@ -401,7 +401,7 @@ function parseUntargeted(
   args: string[],
 ): ParsedCommand | undefined {
   if (args.length) return undefined;
-  if (verb === "leave") return { verb };
+  if (verb === "exit") return { verb };
   if (verb === "dismiss") return { verb };
   if (verb === "delete") return { verb };
   if (verb === "help") return { verb };
@@ -664,7 +664,9 @@ export function parseCommand(
 ): ParsedCommand | undefined {
   const { text, m, rest, head, args } = split(input);
   if (!head.startsWith("/")) return undefined;
-  const verb = head.slice(1);
+  // `/quit` is an alias of `/exit`; both end the chat screen.
+  const typed = head.slice(1);
+  const verb = typed === "quit" ? "exit" : typed;
 
   const family = roomVerbFamily(verb);
   switch (family) {

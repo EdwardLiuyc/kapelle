@@ -131,7 +131,7 @@ test("chat.ts on a real terminal previews a fast-forward and moves on Enter", {
   await seen("review.txt");
   await press("\r", "moved mock-agent up to reviewer's commit");
   assert.equal(headAt(dev.worktree), revHead);
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   assert.equal(await exited, 0, out());
 });
 
@@ -443,7 +443,7 @@ test("the target's ctrl+o menu previews a fast-forward from another participant"
   await press("\r", "mock-agent ← reviewer · fast-forward");
   await press("\r", "moved mock-agent up to reviewer's commit");
   assert.equal(headAt(dev.worktree), revHead);
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   assert.equal(await exited, 0, out());
 });
 
@@ -463,7 +463,7 @@ test("kapelle chat with no rooms opens the screen, and says how to open one", {
   assert.equal(await screen.exited, 0, screen.out());
 });
 
-test("kapelle chat with no rooms refuses /add on the status line, and leave in the menu ends the chat", {
+test("kapelle chat with no rooms refuses /add on the status line, and exit in the menu ends the chat", {
   skip: noPty,
 }, async (t) => {
   const runtime = await tempDir(t);
@@ -475,10 +475,10 @@ test("kapelle chat with no rooms refuses /add on the status line, and leave in t
     "for all commands.",
   );
   await screen.press("/add\r", "no room: open one first");
-  // The menu's last row is leave; up from the first one wraps to it. The
+  // The menu's last row is exit; up from the first one wraps to it. The
   // keys reach the screen in order, so Enter picks the row up moved to.
-  await screen.press("\x0f", "leave");
-  await screen.press("\x1b[A", "leave");
+  await screen.press("\x0f", "exit");
+  await screen.press("\x1b[A", "exit");
   screen.child.stdin.write("\r");
   await screen.seen("left the chat");
   assert.equal(await screen.exited, 0, screen.out());
@@ -831,9 +831,9 @@ test("a held add shows the working note, then its refusal, success and NO_DAEMON
   );
 
   // The ctrl+c tip is visible while the note waits, then the note returns.
-  await press("\x03", "press ctrl+c again to leave");
+  await press("\x03", "press ctrl+c again to exit");
   rows = [...screenRows(out()).values()].join("\n");
-  assert.match(rows, /press ctrl\+c again to leave/);
+  assert.match(rows, /press ctrl\+c again to exit/);
   assert.doesNotMatch(rows, /adding ann: starting its harness…/);
   await until("the note after the ctrl+c tip", () =>
     [...screenRows(out()).values()].some((row) =>
@@ -2220,10 +2220,10 @@ test("chat in a removed folder: bare stops, attach opens and its /new form survi
   // A relative folder in a removed cwd is refused in the form, not a crash.
   child.stdin.write(`\rsub\r${DOWN.repeat(5)}\r`);
   await seen("the current folder was removed");
-  // Esc closes the form, so /leave still reaches the composer.
+  // Esc closes the form, so /exit still reaches the composer.
   child.stdin.write("\x1b");
   await new Promise((ok) => setTimeout(ok, 300));
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   await seen("rejoin with");
   assert.equal(await exited, 0, out());
 });
@@ -2296,7 +2296,7 @@ test("the menu's help row shows the commands", {
     { XDG_RUNTIME_DIR: runtime },
     "for all commands.",
   );
-  // With no room, the menu is: new room …, new chat …, loop …, help, leave.
+  // With no room, the menu is: new room …, new chat …, loop …, help, exit.
   await press("\x0f", "new room …");
   await press(`${DOWN.repeat(3)}\r`, "@name /mode <ask|safe|auto>");
   // Help is a second-level pop-up: Esc returns to the menu.

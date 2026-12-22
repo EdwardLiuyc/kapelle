@@ -30,7 +30,7 @@ test("a big window shows the logo, its line, the three steps and the last lines"
     /3\. kapelle demo: try a room, with no login and no cost\./,
   );
   assert.match(text, /ctrl\+o for the menu, \/help for all commands\./);
-  assert.match(lines.at(-1) ?? "", /ctrl\+c twice leaves\./);
+  assert.match(lines.at(-1) ?? "", /ctrl\+c twice exits\./);
   assert.ok(lines.length <= 30);
 });
 

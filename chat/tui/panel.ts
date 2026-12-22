@@ -1091,7 +1091,7 @@ function panelParts({
     // After help, so the rows above keep their place (M10-5). A chat
     // refuses `/config`, so its menu has no row for it.
     if (!r || !isChat(r)) items.push(row("config", "config …", "/config"));
-    items.push(row("leave", "leave", "/leave"));
+    items.push(row("exit", "exit", "/exit"));
     let title = "menu";
     if (p) title = `${p.name} · ${p.harness}${p.role ? ` · ${p.role}` : ""}`;
     else if (r) title = labelOf(r);
@@ -1120,7 +1120,7 @@ function panelParts({
   ) => {
     const r = rooms.get(view().roomId);
     if (value.startsWith("?")) return question(value.slice(1));
-    if (value === "leave") return end(0, left());
+    if (value === "exit") return end(0, left());
     if (value === "help") return showHelp(self);
     if (value === "new") return newForm(self);
     if (value === "loop") return loopForm(self);

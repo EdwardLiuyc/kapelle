@@ -105,7 +105,7 @@ test("chat.ts on a real terminal follows a second room off screen, switches to i
   await press(`\x1b[<0;4;${room}M\x1b[<0;4;${room}m`, "room room-");
   // ctrl+t hides the sidebar; the strip that stands in for it is drawn.
   await press("\x14", "»");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   await seen("left room");
   assert.equal(await exited, 0, out());
 });
@@ -607,7 +607,7 @@ test("chat.ts on a real terminal completes a leading @ to a participant's name",
   await press("\t", "→ mock-agent");
   child.stdin.write("hi\r");
   await seen("previous: (none)");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   await seen("left room");
   assert.equal(await exited, 0, out());
 });
@@ -635,7 +635,7 @@ test("chat.ts attach on a real terminal opens the room it names, not the first",
     { XDG_RUNTIME_DIR: runtime },
   );
   await screen.seen(`room ${ids[1]} ·`);
-  screen.child.stdin.write("/leave\r");
+  screen.child.stdin.write("/exit\r");
   await screen.seen(`left room ${ids[1]}`);
   assert.equal(await screen.exited, 0, screen.out());
 });
@@ -685,8 +685,8 @@ test("kapelle chat opens the first room, and below 76 columns the sidebar starts
   await screen.press("\x14", "«");
   await screen.seen("○ mock-agent");
   await screen.press("\x14", "»");
-  // The timeline's composer is empty, so /leave is a command.
-  screen.child.stdin.write("/leave\r");
+  // The timeline's composer is empty, so /exit is a command.
+  screen.child.stdin.write("/exit\r");
   await screen.seen("left room");
   assert.equal(await screen.exited, 0, screen.out());
 });
@@ -857,7 +857,7 @@ test("chat.ts on a real terminal drops a removed participant's notices from the 
   // Away and back redraws the timeline, header and notices included.
   await press("\x1b[1;3B", "@mock-agent");
   await press("\x1b[1;3A", "room room-");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   assert.equal(await exited, 0, out());
   // Each mock participant has one "no measured labels" notice; the
   // transcript left in scrollback is the timeline's.

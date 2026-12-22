@@ -317,7 +317,7 @@ test("the packed package runs from dist", {
     if (record) await stopProcess((JSON.parse(record) as { pid: number }).pid);
   });
   await demo.waitFor("Now type a message");
-  demo.child.stdin.write("/leave\n");
+  demo.child.stdin.write("/exit\n");
   const left = await demo.done;
   assert.equal(left.code, 0, left.stderr);
   assert.match(left.stdout, /demo-agent: no measured labels/);
@@ -350,7 +350,7 @@ test("the packed package runs from dist", {
     /listening on /,
   );
 
-  screen.child.stdin.write("/leave\r");
+  screen.child.stdin.write("/exit\r");
   await screen.seen("left the chat");
   assert.equal(await screen.exited, 0, screen.out());
   assert.equal(alive(daemon.pid), true, "leaving the chat keeps the daemon");

@@ -47,7 +47,7 @@ import {
 
 // --- chat rooms (chat MVP) ------------------------------------------------------
 
-test("kapelle alone starts a daemon, opens the chat, and /leave leaves it running", {
+test("kapelle alone starts a daemon, opens the chat, and /exit leaves it running", {
   skip: noPty,
 }, async (t) => {
   // M9-2: a terminal with no daemon gets one in the background, then the
@@ -64,7 +64,7 @@ test("kapelle alone starts a daemon, opens the chat, and /leave leaves it runnin
   });
   await chmod(fake, 0o755);
   // As every test daemon: a saved find, so the setup list does not open
-  // over the screen and take the `/leave` this test types (M9-3).
+  // over the screen and take the `/exit` this test types (M9-3).
   savedSetup(state);
   const screen = await ptyScreen(t, "node cli.ts", {
     XDG_RUNTIME_DIR: runtime,
@@ -91,7 +91,7 @@ test("kapelle alone starts a daemon, opens the chat, and /leave leaves it runnin
     .trim();
   assert.equal(sid, String(pid));
 
-  screen.child.stdin.write("/leave\r");
+  screen.child.stdin.write("/exit\r");
   await screen.seen("left the chat");
   assert.equal(await screen.exited, 0, screen.out());
 
@@ -148,7 +148,7 @@ test("two kapelle at once leave one daemon, and either key ends only the chat", 
     "two starters rotated the log once",
   );
 
-  a.child.stdin.write("/leave\r");
+  a.child.stdin.write("/exit\r");
   await a.seen("left the chat");
   assert.equal(await a.exited, 0, a.out());
   // Raw mode turns ^C into a key: only the screen's listener sees it.
@@ -177,7 +177,7 @@ test("chat.ts on a real terminal is the full-screen chat, and with scrollback fu
   });
   child.stdin.write("alpha\r");
   await seen("previous: (none)");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   await seen("rejoin with");
   const code = await exited;
   const out = screen();
@@ -201,7 +201,8 @@ test("chat.ts on a real terminal is the full-screen chat, and with scrollback fu
 
 for (const [how, keys] of [
   ["^C twice", LEAVE],
-  ["/leave", "/leave\r"],
+  ["/exit", "/exit\r"],
+  ["/quit", "/quit\r"],
 ] as const) {
   test(`chat.ts on a real terminal: ${how} leaves the chat with exit 0`, {
     skip: noPty,
@@ -232,7 +233,7 @@ for (const [what, text] of [
     );
     child.stdin.write("alpha\r");
     await seen("previous: (none)");
-    child.stdin.write("/leave\r");
+    child.stdin.write("/exit\r");
     await seen("rejoin with");
     assert.equal(await exited, 0, out());
     const left = scrollback(out());
@@ -248,7 +249,7 @@ test("chat.ts on a real terminal: one ^C only says to press it again, and the ti
   const { child, seen, exited, out } = await chatOnPty(t);
   const at = out().length;
   child.stdin.write("\x03");
-  await seen("press ctrl+c again to leave");
+  await seen("press ctrl+c again to exit");
   // The tip runs out after 1.5 s: a ^C after it is a first one again.
   await new Promise((ok) => setTimeout(ok, 2000));
   child.stdin.write("\x03");
@@ -265,7 +266,7 @@ test("chat.ts on a real terminal: a view change takes the ^C tip away, and the n
   const { child, press, seen, exited, out } = await chatOnPty(t);
   // The agent's row first: alt+↓ before it is drawn moves nowhere.
   await seen("○ mock-agent");
-  await press("\x03", "press ctrl+c again to leave");
+  await press("\x03", "press ctrl+c again to exit");
   // alt+↓ opens the agent's thread, and a view change clears the status
   // line's message: the tip is gone, so a ^C now is a first one again.
   await press("\x1b[1;3B", "@mock-agent");
@@ -413,7 +414,7 @@ test("chat.ts on a real terminal: /term runs a shell in the room's folder that r
   // A clean exit hides the view, as a terminal closes, and the composer
   // has the keys.
   await press("exit\r", "ctrl+x view");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   await seen("rejoin with");
   assert.equal(await exited, 0, out());
   // The shell ends with the chat.
@@ -462,7 +463,7 @@ test("chat.ts on a real terminal keeps the typing box's bottom border, then the 
   assert.equal(gap.trim(), "", `row 25: ${JSON.stringify(rowAt(25))}`);
   // The status line names the target once the roster arrives, not its id.
   await seen("→ mock-agent");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   assert.equal(await exited, 0, out());
 });
 
@@ -480,7 +481,7 @@ test("chat.ts on a real terminal draws an agent's tool calls under its name, and
     assert.ok(Date.now() < until, `the turn never finished: ${out()}`);
     await new Promise((ok) => setTimeout(ok, 50));
   }
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   assert.equal(await exited, 0, out());
   const lines = scrollback(out())
     .split("\n")
@@ -613,7 +614,7 @@ test("with no room or chat the screen is the welcome screen with no sidebar, and
     /many agents, one room/,
     /1\. \/setup: pick and install an agent\./,
     /3\. kapelle demo: try a room, with no login and no cost\./,
-    /ctrl\+c twice leaves\./,
+    /ctrl\+c twice exits\./,
   ])
     assert.ok(
       rows.some((r) => re.test(r)),
@@ -724,7 +725,7 @@ test("the side view leaves room for the sidebar once a room ends the welcome scr
   assert.equal(cols, 66, "the shell is beside the sidebar");
   // A clean exit gives the composer the keys back.
   await press("exit\r", "ctrl+x view");
-  child.stdin.write("/leave\r");
+  child.stdin.write("/exit\r");
   await seen("rejoin with");
   assert.equal(await exited, 0, plainText(out()));
 });

@@ -65,7 +65,7 @@ Some keys to try:
 - When I ask a question, pick a row and press Enter. Deny is first, so a stray Enter says no.
 - Type \`@demo /diff\` to see what I changed.
 - Press ctrl+o to open the menu, and type \`/help\` to see every command.
-- Type \`/leave\` to exit. The room stays, and \`kapelle demo\` starts a new one.
+- Type \`/exit\` to exit. The room stays, and \`kapelle demo\` starts a new one.
 
 Now type a message. I will ask to add it to notes.md.
 `;

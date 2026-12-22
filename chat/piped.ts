@@ -211,7 +211,7 @@ async function chatPiped(
     // A notice can quote the harness: its version, or its own error (#229).
     for (const { text } of p.notices) console.log(`! ${printable(text)}`);
     console.log(
-      "type a message or participant command; /help lists the commands; /leave to exit",
+      "type a message or participant command; /help lists the commands; /exit to exit",
     );
   } else if (room) {
     if (room.participants.length === 0) console.log(`room ${id} · no agents`);
@@ -220,7 +220,7 @@ async function chatPiped(
       for (const { text } of p.notices) console.log(`! ${printable(text)}`);
     }
     console.log(
-      "type a message; @name picks the agent; /help lists the commands; /leave to exit",
+      "type a message; @name picks the agent; /help lists the commands; /exit to exit",
     );
   }
 
@@ -335,7 +335,7 @@ async function chatPiped(
         pendingDelete = false;
         if (!toldDismissed) {
           console.log(
-            "the room is dismissed; /delete to remove it, /leave to exit",
+            "the room is dismissed; /delete to remove it, /exit to exit",
           );
           toldDismissed = true;
         }
@@ -380,12 +380,12 @@ async function chatPiped(
       readOnly &&
       c.verb !== "delete" &&
       c.verb !== "help" &&
-      c.verb !== "leave"
+      c.verb !== "exit"
     ) {
-      console.error("! the room is dismissed; /delete, /help or /leave");
+      console.error("! the room is dismissed; /delete, /help or /exit");
       continue;
     }
-    if (c.verb === "leave") break;
+    if (c.verb === "exit") break;
     if (c.verb === "help") {
       for (const l of HELP) console.log(l);
       continue;

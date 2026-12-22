@@ -99,7 +99,7 @@ test("kapelle demo: a reply, one question, the write and its diff; a second run 
   await c.waitFor("Wrote notes.md");
   c.child.stdin.write("@demo /diff\n");
   await c.waitFor("+- hello");
-  c.child.stdin.write("/leave\n");
+  c.child.stdin.write("/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /demo-agent: no measured labels/);
@@ -117,7 +117,7 @@ test("kapelle demo: a reply, one question, the write and its diff; a second run 
 
   const again = spawnCli(t, ["demo"], "cli.ts", env);
   await openDemo(again);
-  again.child.stdin.write("/leave\n");
+  again.child.stdin.write("/exit\n");
   const r2 = await again.done;
   assert.equal(r2.code, 0, r2.stderr);
   // The run says what it removes, before it acts.
@@ -157,7 +157,7 @@ test("kapelle demo starts from a folder with a space by quoting the agent path",
   const asked = await pendingOne(d);
   await api(d, "POST", `/permissions/${asked.id}`, { allow: false });
   await c.waitFor("Nothing changed");
-  c.child.stdin.write("/leave\n");
+  c.child.stdin.write("/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   const rooms = (await listRooms<RoomListEntry>(d)).body;
@@ -193,13 +193,13 @@ test("kapelle demo cleans a removed participant's dirty checkout before the next
   await access(join(worktree, "notes.md"));
   c.child.stdin.write("@demo /remove\n");
   await c.waitFor("removed demo");
-  c.child.stdin.write("/leave\n");
+  c.child.stdin.write("/exit\n");
   const left = await c.done;
   assert.equal(left.code, 0, left.stderr);
 
   const again = spawnCli(t, ["demo"], "cli.ts", env);
   await openDemo(again);
-  again.child.stdin.write("/leave\n");
+  again.child.stdin.write("/exit\n");
   const r2 = await again.done;
   assert.equal(r2.code, 0, r2.stderr);
   const rooms = (await listRooms<RoomListEntry>(d)).body;
@@ -254,7 +254,7 @@ test("kapelle demo writes nothing when its permission question is rejected", {
   assert.ok(worktree, JSON.stringify(room));
   await access(worktree);
   await assert.rejects(access(join(worktree, "notes.md")));
-  c.child.stdin.write("/leave\n");
+  c.child.stdin.write("/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /Wrote notes\.md/);
@@ -288,7 +288,7 @@ test("kapelle demo keeps the notes made before a revive: the write after it read
   const asked = await pendingOne(first);
   await api(first, "POST", `/permissions/${asked.id}`, { allow: true });
   await c.waitFor("Wrote notes.md");
-  c.child.stdin.write("/leave\n");
+  c.child.stdin.write("/exit\n");
   assert.equal((await c.done).code, 0);
   const [listed] = (await listRooms<RoomListEntry>(first)).body;
   assert.ok(listed, "the demo room is listed");
@@ -375,7 +375,7 @@ for (const [what, make] of unreadableNotes) {
     assert.equal(kept.isDirectory(), what === "a folder");
     assert.equal(kept.isSymbolicLink(), what === "a dangling symlink");
     assert.deepEqual((await api(d, "GET", "/permissions")).body, []);
-    c.child.stdin.write("/leave\n");
+    c.child.stdin.write("/exit\n");
     const r = await c.done;
     assert.equal(r.code, 0, r.stderr);
     assert.doesNotMatch(r.stdout, /asks: Write notes\.md/);

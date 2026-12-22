@@ -68,7 +68,7 @@ alias kapelle='node /path/to/kapelle/cli.ts'
    kapelle
    ```
 
-4. Type `/new pi` and press Enter. The first time, kapelle asks to add your repository: pick `add and open`. The room opens, and you can type a message to pi. `/new` alone opens a form. Press Ctrl+C twice to leave. The room and its agent keep running.
+4. Type `/new pi` and press Enter. The first time, kapelle asks to add your repository: pick `add and open`. The room opens, and you can type a message to pi. `/new` alone opens a form. Press Ctrl+C twice to exit. The room and its agent keep running.
 
    pi never asks for permission, so no mode can stop its changes. In a room, it works in its own git worktree, not in your checkout. Read [Safety](#what-the-modes-do-and-do-not-do) before you give it real work.
 
@@ -120,7 +120,7 @@ kapelle chat archive show <chatId>  # a removed chat's messages, read only
 
 `kapelle chat new` does not add a repository for you. Add it first: `/new` in the chat, or `kapelle daemon add .`.
 
-In a room, type a message and press Enter. It goes to the room's orchestrator, or to the only agent when the room has no orchestrator. Start it with `@name` to send it to that agent instead. In an agent's thread, the box always starts with its `@name`. `/leave` exits and keeps the agents alive. `/dismiss` stops the room's agents. `/delete` shows every branch and its unmerged commits, then asks again before removing the room. They work in any view, after an agent's `@name` too, and never reach an agent. In a room, kapelle never commits for an agent: uncommitted work stays in the agent's checkout.
+In a room, type a message and press Enter. It goes to the room's orchestrator, or to the only agent when the room has no orchestrator. Start it with `@name` to send it to that agent instead. In an agent's thread, the box always starts with its `@name`. `/exit` (alias `/quit`) exits and keeps the agents alive. `/dismiss` stops the room's agents. `/delete` shows every branch and its unmerged commits, then asks again before removing the room. They work in any view, after an agent's `@name` too, and never reach an agent. In a room, kapelle never commits for an agent: uncommitted work stays in the agent's checkout.
 
 A chat is one agent of its own, outside every room, like a person you message. `/chat <harness>`, or "new chat …" in the `ctrl+o` menu, starts one from any view. With `--cwd` it works in that folder, on its own branch in a repository; without, in an empty scratch folder of its own. Every message in a chat goes to its agent, so it needs no `@name`. `@name /remove` removes the chat.
 
@@ -317,7 +317,7 @@ The quoted folder is resolved on the daemon's machine; see the [client file rule
 kapelle chat new --agent pi --cwd '~/src/<repo>'
 ```
 
-Type a message in the room, wait for pi's reply, then type `/leave`. The room and agent remain alive. List the rooms and reattach by id:
+Type a message in the room, wait for pi's reply, then type `/exit`. The room and agent remain alive. List the rooms and reattach by id:
 
 ```bash
 kapelle chat list
