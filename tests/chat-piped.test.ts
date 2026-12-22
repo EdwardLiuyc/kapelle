@@ -1451,10 +1451,15 @@ test("piped attach of a dismissed room waits in read-only mode", async (t) => {
     XDG_RUNTIME_DIR: runtime,
   });
   await c.waitFor("the room is dismissed; /delete to remove it, /exit to exit");
-  c.child.stdin.end("/exit\n");
+  c.child.stdin.end("hello\n/exit\n");
   const r = await c.done;
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /the room is dismissed; \/delete to remove it/);
+  assert.equal(
+    r.stderr.trim(),
+    "! the room is dismissed; /delete, /help or /exit",
+    "one refusal for the message, then /exit ends the chat",
+  );
 });
 
 test("piped /delete changes nothing unless the next line is /delete", async (t) => {
