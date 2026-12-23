@@ -1130,17 +1130,18 @@ test("POST /repos registers the repository root, once, and GET /repos lists it",
   ]);
 });
 
-test("a folder path starts from the daemon user's home, and GET /folders lists one (M11-5)", {
-  skip: unixOnly("a symlink"),
-}, async (t) => {
+test("a folder path starts from the daemon user's home, and GET /folders lists one (M11-5)", async (t) => {
   const home = await realpath(await tempDir(t));
-  const repo = await realpath(await gitRepo(t));
+  await rename(await gitRepo(t), join(home, "app"));
+  const repo = await realpath(join(home, "app"));
   await mkdir(join(home, "src"));
   await mkdir(join(home, ".hidden"));
   await writeFile(join(home, "notes.md"), "");
-  await symlink(repo, join(home, "app"));
-  await symlink(join(home, "gone"), join(home, "broken"));
-  const d = await boot(t, undefined, [], undefined, { HOME: home });
+  // `os.homedir()` reads `USERPROFILE` on Windows and `HOME` elsewhere.
+  const d = await boot(t, undefined, [], undefined, {
+    HOME: home,
+    USERPROFILE: home,
+  });
 
   // `~/…` and a relative path both start from the daemon's home.
   for (const path of ["~/app", "app"]) {
@@ -1149,7 +1150,7 @@ test("a folder path starts from the daemon user's home, and GET /folders lists o
     assert.equal(added.body.root, repo);
   }
 
-  // Folders, a link to one and hidden ones; no file and no broken link.
+  // Folders and hidden ones; no file.
   for (const path of ["~", ".", home]) {
     const listed = await api(
       d,
@@ -1166,6 +1167,23 @@ test("a folder path starts from the daemon user's home, and GET /folders lists o
   assert.equal(missing.status, 400);
   assert.match(missing.body.error.message, /nope does not exist/);
   assert.equal((await api(d, "GET", "/folders")).status, 400);
+});
+
+test("a link to a folder is a folder, and a broken link is left out (M11-5)", {
+  skip: unixOnly("a symlink"),
+}, async (t) => {
+  const home = await realpath(await tempDir(t));
+  const repo = await realpath(await gitRepo(t));
+  await symlink(repo, join(home, "app"));
+  await symlink(join(home, "gone"), join(home, "broken"));
+  const d = await boot(t, undefined, [], undefined, { HOME: home });
+
+  const added = await api(d, "POST", "/repos", { path: "~/app" });
+  assert.equal(added.status, 200);
+  assert.equal(added.body.root, repo);
+  const listed = await api(d, "GET", "/folders?path=~");
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.body, { path: home, folders: ["app"] });
 });
 
 test("a typed home path with the platform separator resolves under the daemon user's home (#640)", async (t) => {

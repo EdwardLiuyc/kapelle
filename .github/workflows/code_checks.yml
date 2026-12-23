@@ -38,14 +38,19 @@ jobs:
             - run: npm run ${{ vars.RUNNER && 'test' || 'test:adaptive' }}
             - run: npm run selftest
             - run: npm run knip
+            # The package a user installs, for package-windows (M13-11).
+            - run: npm pack
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+              with:
+                  name: package
+                  path: kapelle-*.tgz
+                  if-no-files-found: error
 
     windows:
-        # M13-1 (docs/stories/M13.md, D7, D10, D15), sharded by #661. Not a
-        # required check until M13-11, which must require all four shards.
-        # Pinned to GitHub's runner, not RUNNER: a self-hosted runner runs only
-        # its own system. Format, types and knip match on every system, so only
-        # the Linux job runs them. `--force` until M13-11 adds "win32" to
-        # package.json's "os".
+        # M13-1 (docs/stories/M13.md, D7, D10, D15), sharded by #661. All four
+        # shards are required checks (M13-11). Pinned to GitHub's runner, not
+        # RUNNER: a self-hosted runner runs only its own system. Format, types
+        # and knip match on every system, so only the Linux job runs them.
         strategy:
             fail-fast: false
             matrix:
@@ -63,7 +68,7 @@ jobs:
               with:
                   node-version: 24
                   cache: npm
-            - run: npm ci --force
+            - run: npm ci
             # npm forwards everything after `--`; node --test reads
             # `--test-shard` as an option only because test:adaptive ends
             # with no file pattern. Do not add a file glob to it.
@@ -74,6 +79,37 @@ jobs:
             # Only shard 1 runs it, so the PR still shows one selftest result.
             - if: ${{ !cancelled() && matrix.shard == 1 }}
               run: npm run selftest
+
+    package-windows:
+        # M13-11: the Linux-built tarball, installed as a user installs it, and
+        # the kapelle.cmd npm makes. The project's own `npm ci` above does not
+        # test the installed package. `setup` needs a daemon, so one is started
+        # in the background and stopped at the end.
+        needs: check
+        runs-on: windows-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+              with:
+                  node-version: 24
+            - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+              with:
+                  name: package
+            - run: npm install -g (Get-Item kapelle-*.tgz).FullName
+            # npm also makes kapelle.ps1, which PowerShell would pick first.
+            - run: kapelle.cmd --help
+            - run: Start-Process kapelle.cmd -ArgumentList 'daemon', 'start' -NoNewWindow -RedirectStandardOutput daemon.out -RedirectStandardError daemon.err
+            - name: Wait for the daemon
+              run: |
+                  for ($i = 0; $i -lt 60; $i++) {
+                      kapelle.cmd ps *> $null
+                      if ($LASTEXITCODE -eq 0) { exit 0 }
+                      Start-Sleep 1
+                  }
+                  Get-Content daemon.out, daemon.err
+                  exit 1
+            - run: kapelle.cmd setup
+            - run: kapelle.cmd daemon stop
 
     package-macos:
         # package.json claims macOS, so pack and run the package there too.

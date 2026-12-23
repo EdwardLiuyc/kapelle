@@ -100,7 +100,7 @@ from the milestone number. The PR that changes a milestone's status also changes
 | [M10 — First steps](stories/M10.md) | done |
 | [M11 — The house](stories/M11.md) | active |
 | [M12 — A smaller, safer core](stories/M12.md) | done |
-| [M13 — Windows, the core features](stories/M13.md) | active |
+| [M13 — Windows, the core features](stories/M13.md) | active: M13-14 and M13-12 are left |
 
 ---
 
@@ -211,7 +211,7 @@ M13-0 ─ M13-1 ─┬─ M13-1b ─┬─ M13-2 ─ M13-6a ─┬─ M13-6b ─
                └─ M13-7a, M13-7c, M13-8, M13-9 ─────────┴─ M13-10 ─ M13-11 ─ M13-12
 M13-7b, M13-9b   (need nothing; M13-10 needs them)
 M13-13           (needs M13-1; M13-11 needs it)
-M13-14           (needs M13-3; M13-11 needs it)
+M13-14           (needs M13-3; no release until it and M13-11 are merged)
 #658             (needs #657 and M13-13; M13-11 needs it)
 ```
 
