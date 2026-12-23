@@ -26,9 +26,10 @@ There is no reviewer panel. The person reviews and approves the release PR.
    change the issue names. It runs the full gate. It commits on its branch, pushes as
    `release-<version>` and opens the PR into `master` from that branch. The PR body uses
    `Refs #<issue>`, not `Closes`. It does not run the credential scan yet.
-3. **CI and review.** Wait for the PR's `check` and `package-macos` jobs. The person may
-   ask for a fix. `rel` makes it, reruns the gate, and pushes it. The last commit before
-   the scan must be the final fix.
+3. **CI and review.** Wait for the PR's `check`, `package-windows`, `windows (1)`–
+   `windows (4)` and `package-macos` jobs. The person may ask for a fix. `rel` makes it,
+   reruns the gate, and pushes it. The last commit before the scan must be the final
+   fix.
 4. **Credential scan.** After every review fix, `rel` runs the scan from
    `docs/RELEASING.md`, writes the record, commits it, scans that one commit, and pushes
    it. This must be the last commit of the PR. If anything changes after it, run the

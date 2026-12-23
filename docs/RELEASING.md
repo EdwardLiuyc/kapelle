@@ -93,12 +93,12 @@ gh api repos/EdwardLiuyc/kapelle --jq .security_and_analysis
 this step on.
 
 Branch protection also needs a public repository on this plan. Protect `master` and
-require both jobs of `code_checks.yml`, `check` and `package-macos`. A job that is not
-required can fail without blocking a merge. `package-macos` runs only on a release pull
-request: from a branch named `release-<version>`, into `master`. On any other pull
-request it is skipped, and GitHub counts a skipped required check as passed. So a change
-that breaks the macOS package shows at the next release, and is fixed in that release's
-pull request.
+require `check`, `package-windows` and `windows (1)`–`windows (4)` (M13-11). A job that
+is not required can fail without blocking a merge. `package-macos` runs only on a
+release pull request: from a branch named `release-<version>`, into `master`. On any
+other pull request it is skipped, and GitHub counts a skipped required check as passed;
+the release checklist still waits for it, so a change that breaks the macOS package
+shows at the next release, and is fixed in that release's pull request.
 
 ## Version and tag
 
@@ -149,8 +149,8 @@ to a publish from a job of a public repository, so the first version has none.
    owner `EdwardLiuyc`, repository `kapelle`, workflow `publish.yml`.
 4. Tag that commit and push the tag, as above. The job runs the gate, finds the version
    on npm already, and skips the publish with a notice.
-5. Write the GitHub release notes for the tag. Say the package supports Linux and macOS
-   only.
+5. Write the GitHub release notes for the tag. Say the package supports Windows, Linux
+   and macOS, and link the README's Windows section for the limits.
 
 `v0.2.0` was the first version the publish job published.
 
