@@ -43,7 +43,7 @@ These do not work on Windows:
 - A desktop notification is the terminal bell only.
 - Work on kapelle's own code in a Windows checkout, and making a release, are not supported.
 
-kapelle starts an agent from an `.exe`, or from a `.cmd` launcher in the `cmd-shim` format, which npm makes. For any other launcher, give the command with `--cmd`.
+kapelle starts an agent from an `.exe`, or from a `.cmd` launcher in the `cmd-shim` format, which npm makes. kapelle refuses any other launcher, also through `--cmd`. Give the program it runs with `--cmd` instead, such as `--cmd "node C:\path\to\agent.js"`.
 
 The config and state folders are under `%USERPROFILE%`, as on Linux, and the runtime folder is `%LOCALAPPDATA%\kapelle\run`. See [the folders](docs/CONFIG.md#the-folders-and-their-checks).
 
