@@ -2097,21 +2097,24 @@ for flow 10b, started through `--cmd`. A small test repository whose
 
 **Results.** Every flow ran and its final check passed. Two first attempts failed and are
 recorded below: flow 1's first `kapelle setup` found no daemon, and flow 10b's first
-launch had a `YOUR-NAME` path in the kit. Neither was a kapelle defect.
+launch had a `YOUR-NAME` path in the kit. Neither was a kapelle defect. Exit codes
+were recorded for flows 2 and 5 only. Flows 3, 4, 7, 8 and 11 run in the chat screen,
+and their check is a line on that screen. For flows 1, 6, 9 and 10 the check is
+kapelle's printed lines; their exit codes were not recorded.
 
 | Flow | Result |
 | --- | --- |
-| 1. `kapelle setup` | first run exit 1: `no daemon is listening`; after `kapelle daemon start` it exited 0 and printed `copilot   ready (copilot 1.0.129)`, `claude 2.1.346 needs claude-agent-acp`, `opencode/pi/codex/kimi not installed`, and `copilot: login not known; to log in: copilot login`. It needs a running daemon, as on every system (`cli.ts:1345`). |
+| 1. `kapelle setup` | pass. The first try refused with `no daemon is listening (…). Start one with: kapelle daemon start`: setup needs a running daemon, as on every system (`cli.ts:1345`). After `kapelle daemon start` it printed `copilot   ready (copilot 1.0.129)`; claude as found but needing claude-agent-acp, with its pinned npm install; opencode, pi, codex and kimi as not installed; and `copilot: login not known; to log in: copilot login`. |
 | 2. one-shot prompt; Ctrl+C in `ask` mode | pass: exit 0. With Ctrl+C: `^C cancelling turn…`, `— turn ended: cancelled`, exit 130 (D17). Windows did not ask "Terminate batch job". |
 | 3. a chat; a room with one copilot | pass: both replied. `/new copilot` adds copilot as a `developer` (`client/command.ts:530`). |
-| 4. `kapelle demo`, offline | pass. |
+| 4. `kapelle demo`, offline | pass: with the network off, the demo room opened and its agent answered. |
 | 5. `run --file`, two tasks, then `merge`; a daemon started during the run | pass: both tasks `done`; `kapelle merge <runId> --squash` exit 0, with `alpha.txt` and `beta.txt` unstaged. The new daemon printed `leaving run <id> in C:\k\t621 alone: its writer pid 43020 is still alive`, and the run ended `done` (M13-6c). While the run was going, `kapelle ps` did not list it: a daemon lists a run that is still going only if it owns it (`daemon/run.ts:76-80`), on every system. |
-| 6. `run --file --detach`, `ps`, `attach` | pass. |
+| 6. `run --file --detach`, `ps`, `attach` | pass: `--detach` printed a run id, `kapelle ps` listed the run and its two tasks, and `attach` replayed the run and ended with it. |
 | 7. `kapelle loop starter` with copilot | pass: the room opened and its orchestrator started. |
 | 8. `/term` in the chat | pass: `/term is not available on Windows` (D1). |
 | 9. `kapelle daemon stop` | pass: `stopped the daemon (pid N)`, and `daemon.log` has `POST /daemon/stop: cancelling 0 run(s), then exiting` (D5). |
 | 10a. `taskkill /F` on the daemon during a turn, npm copilot (`copilot.cmd`) | copilot ended (below). The next daemon named no agent; the run was marked `killed`. |
-| 10b. the same, standalone `copilot.exe` through `--cmd` | the first attempt failed before launch with `ENOENT` because the kit path still had `YOUR-NAME`; after setting it to `C:\Users\yongchuan.liu\AppData\Local\GitHubCopilotCLI\copilot.exe`, the flow ran and matched 10a: copilot ended and the run was marked `killed`. |
+| 10b. the same, standalone `copilot.exe` through `--cmd` | the first try's run file still had the checklist's `YOUR-NAME` in the path, so the task failed with `failed to spawn "…\copilot.exe": spawn … ENOENT`. With the real path the flow ran and matched 10a: copilot ended, the next daemon named no agent, and the run was marked `killed`. |
 | 11. `linkPaths` with a folder and a file | pass: `! Windows refused a file link, so kapelle copied .env into this worktree. Turn on Developer Mode (Settings → System → For developers) to get links next time` (D12). In flow 10b, a run also copied `node_modules\marker.txt`: a listed folder is a real folder with one link per entry (`core/worktree.ts:49-53`), so each file entry is copied. |
 
 **The `taskkill /F` flows (D1, D4).** The person listed every process whose command line
@@ -2126,7 +2129,7 @@ remained and are left out here.
 
 So the npm copilot is a Node loader that starts a native `copilot.exe`. Both forms ended
 when their daemon was killed. After the restart in either flow, the daemon printed only
-`listening on http://127.0.0.1:4719 (token in C:\Users\yongchuan.liu\AppData\Local\kapelle\run\daemon.json)`;
+`listening on http://127.0.0.1:4719 (token in …\kapelle\run\daemon.json)`;
 no `harness pid … is alive` line appeared. The boot sweep had no live agent to name. The
 cause was not measured, and only copilot was run: codex-acp and claude-agent-acp are
 M13-12.
