@@ -2091,29 +2091,33 @@ kapelle's exit codes and its own lines, never copilot's text.
 **Environment.** 2026-12-23. Windows 11 25H2, build 26200.10191, x64, Node 24.24.0, a
 normal user, Developer Mode off. PowerShell. copilot 1.0.129, from
 npm (`copilot.cmd`), and the standalone `AppData\Local\GitHubCopilotCLI\copilot.exe`
-for flow 10b. A small test repository whose `.kapelle/config.json` had
-`{"linkPaths": ["node_modules", ".env"]}`, with `node_modules\marker.txt` in it.
+for flow 10b, started through `--cmd`. A small test repository whose
+`.kapelle/config.json` had `{"linkPaths": ["node_modules", ".env"]}`, with
+`node_modules\marker.txt` in it.
 
-**Results.** Every flow ran. None failed.
+**Results.** Every flow ran and its final check passed. Two first attempts failed and are
+recorded below: flow 1's first `kapelle setup` found no daemon, and flow 10b's first
+launch had a `YOUR-NAME` path in the kit. Neither was a kapelle defect.
 
 | Flow | Result |
 | --- | --- |
-| 1. `kapelle setup` | pass: `copilot   ready (copilot 1.0.129)`. It needs a running daemon, as on every system (`cli.ts:1345`). |
+| 1. `kapelle setup` | first run exit 1: `no daemon is listening`; after `kapelle daemon start` it exited 0 and printed `copilot   ready (copilot 1.0.129)`, `claude 2.1.346 needs claude-agent-acp`, `opencode/pi/codex/kimi not installed`, and `copilot: login not known; to log in: copilot login`. It needs a running daemon, as on every system (`cli.ts:1345`). |
 | 2. one-shot prompt; Ctrl+C in `ask` mode | pass: exit 0. With Ctrl+C: `^C cancelling turn…`, `— turn ended: cancelled`, exit 130 (D17). Windows did not ask "Terminate batch job". |
 | 3. a chat; a room with one copilot | pass: both replied. `/new copilot` adds copilot as a `developer` (`client/command.ts:530`). |
 | 4. `kapelle demo`, offline | pass. |
-| 5. `run --file`, two tasks, then `merge`; a daemon started during the run | pass: both tasks `done`; `kapelle merge <runId> --squash` exit 0, with `alpha.txt` and `beta.txt` unstaged. The new daemon printed `leaving run <id> in C:\k\t621 alone: its writer pid 43020 is still alive`, and the run ended `done` (M13-6c). `kapelle ps` did not list the run: a daemon lists a run that is still going only if it owns it (`daemon/run.ts:76-80`), on every system. |
+| 5. `run --file`, two tasks, then `merge`; a daemon started during the run | pass: both tasks `done`; `kapelle merge <runId> --squash` exit 0, with `alpha.txt` and `beta.txt` unstaged. The new daemon printed `leaving run <id> in C:\k\t621 alone: its writer pid 43020 is still alive`, and the run ended `done` (M13-6c). While the run was going, `kapelle ps` did not list it: a daemon lists a run that is still going only if it owns it (`daemon/run.ts:76-80`), on every system. |
 | 6. `run --file --detach`, `ps`, `attach` | pass. |
 | 7. `kapelle loop starter` with copilot | pass: the room opened and its orchestrator started. |
 | 8. `/term` in the chat | pass: `/term is not available on Windows` (D1). |
 | 9. `kapelle daemon stop` | pass: `stopped the daemon (pid N)`, and `daemon.log` has `POST /daemon/stop: cancelling 0 run(s), then exiting` (D5). |
-| 10a. `taskkill /F` on the daemon during a turn, npm copilot | copilot ended (below). The next daemon named no agent; `kapelle ps` showed the run `killed`. |
-| 10b. the same, standalone `copilot.exe` | the same result. |
-| 11. `linkPaths` with a folder and a file | pass: `Windows refused a file link, so kapelle copied .env into this worktree.`, then the Developer Mode line (D12). A run also copied `node_modules\marker.txt`: a listed folder is a real folder with one link per entry (`core/worktree.ts:49-53`), so each file entry is copied. |
+| 10a. `taskkill /F` on the daemon during a turn, npm copilot (`copilot.cmd`) | copilot ended (below). The next daemon named no agent; the run was marked `killed`. |
+| 10b. the same, standalone `copilot.exe` through `--cmd` | the first attempt failed before launch with `ENOENT` because the kit path still had `YOUR-NAME`; after setting it to `C:\Users\yongchuan.liu\AppData\Local\GitHubCopilotCLI\copilot.exe`, the flow ran and matched 10a: copilot ended and the run was marked `killed`. |
+| 11. `linkPaths` with a folder and a file | pass: `! Windows refused a file link, so kapelle copied .env into this worktree. Turn on Developer Mode (Settings → System → For developers) to get links next time` (D12). In flow 10b, a run also copied `node_modules\marker.txt`: a listed folder is a real folder with one link per entry (`core/worktree.ts:49-53`), so each file entry is copied. |
 
 **The `taskkill /F` flows (D1, D4).** The person listed every process whose command line
 had `copilot` in it, killed the daemon with `taskkill /F /PID`, and listed them again
-5 s later. Processes of VS Code, Teams and Outlook that matched are left out here.
+5 s later. Unrelated `copilot-runtime.exe` from VS Code and `msedgewebview2` processes
+remained and are left out here.
 
 | Flow | Before the kill | 5 s after |
 | --- | --- | --- |
@@ -2121,14 +2125,19 @@ had `copilot` in it, killed the daemon with `taskkill /F /PID`, and listed them 
 | 10b, standalone | `GitHubCopilotCLI\copilot.exe --acp --context long_context` (44660) | gone |
 
 So the npm copilot is a Node loader that starts a native `copilot.exe`. Both forms ended
-when their daemon was killed. The boot sweep had no live agent to name. The cause was not
-measured, and only copilot was run: codex-acp and claude-agent-acp are M13-12.
+when their daemon was killed. After the restart in either flow, the daemon printed only
+`listening on http://127.0.0.1:4719 (token in C:\Users\yongchuan.liu\AppData\Local\kapelle\run\daemon.json)`;
+no `harness pid … is alive` line appeared. The boot sweep had no live agent to name. The
+cause was not measured, and only copilot was run: codex-acp and claude-agent-acp are
+M13-12.
 
 **Seen once, not a flow failure.** During `kapelle setup`, a black console window
 opened and closed at once. It opened at no other time. A likely cause, not measured:
 setup starts each program with `--version` as a detached process
 (`core/harnesses.ts:143-148`), which has no console on Windows, so a program it starts
-gets a new console of its own. Agents do not start detached (`protocol/agent.ts`).
+gets a new console of its own. Agents do not start detached (`protocol/agent.ts`). No fix
+is in this PR: the person chose to record it here, and a follow-up issue is deferred to
+the hand-over.
 
 ## Tool-call payloads · six harnesses; copilot, kimi and opencode again — 2026-12-22 (#669)
 
