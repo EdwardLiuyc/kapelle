@@ -85,8 +85,9 @@ jobs:
         # the kapelle.cmd npm makes. The project's own `npm ci` above does not
         # test the installed package. `setup` needs a daemon, so one is started
         # in the background and stopped at the end.
-        # A failure prints the last `kapelle ps` output, whether the daemon is
-        # gone, and the daemon's own output.
+        # If the wait or `setup` fails, the step prints why (the last
+        # `kapelle ps` output, whether the daemon is gone, its own output), and
+        # it stops the daemon on every path.
         needs: check
         runs-on: windows-latest
         timeout-minutes: 10
@@ -111,15 +112,19 @@ jobs:
                       $ready = $LASTEXITCODE -eq 0
                       if (-not $ready) { Start-Sleep 1 }
                   }
-                  if (-not $ready) {
+                  if ($ready) {
+                      kapelle.cmd setup
+                      $ok = $LASTEXITCODE -eq 0
+                  } else {
                       "last kapelle ps: $($out -join "`n")"
+                      $ok = $false
+                  }
+                  if (-not $ok) {
                       "daemon exited: $($daemon.HasExited)"
                       Get-Content daemon.out, daemon.err
-                      exit 1
                   }
-                  kapelle.cmd setup
-                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                   kapelle.cmd daemon stop
+                  if (-not $ok) { exit 1 }
 
     package-macos:
         # package.json claims macOS, so pack and run the package there too.
