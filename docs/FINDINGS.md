@@ -2089,7 +2089,7 @@ command, through npm's launcher `AppData\Roaming\npm\kapelle.ps1`. The checks we
 kapelle's exit codes and its own lines, never copilot's text.
 
 **Environment.** 2026-12-23. Windows 11 25H2, build 26200.10191, x64, Node 24.24.0, a
-normal user, Developer Mode off. PowerShell in Windows Terminal. copilot 1.0.129, from
+normal user, Developer Mode off. PowerShell. copilot 1.0.129, from
 npm (`copilot.cmd`), and the standalone `AppData\Local\GitHubCopilotCLI\copilot.exe`
 for flow 10b. A small test repository whose `.kapelle/config.json` had
 `{"linkPaths": ["node_modules", ".env"]}`, with `node_modules\marker.txt` in it.
