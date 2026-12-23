@@ -45,7 +45,7 @@ These do not work on Windows:
 
 kapelle starts an agent from an `.exe`, or from a `.cmd` launcher in the `cmd-shim` format, which npm makes. kapelle refuses any other launcher, also through `--cmd`. Give the program it runs with `--cmd` instead, such as `--cmd "node C:\path\to\agent.js"`.
 
-The config and state folders are under `%USERPROFILE%`, as on Linux, and the runtime folder is `%LOCALAPPDATA%\kapelle\run`. See [the folders](docs/CONFIG.md#the-folders-and-their-checks).
+The config and state folders are under `%USERPROFILE%`, as on Linux; see [the folders](docs/CONFIG.md#the-folders-and-their-checks). The runtime folder is `%LOCALAPPDATA%\kapelle\run`; see [Find the daemon](docs/CLIENT-API.md#find-the-daemon).
 
 An agent's own tools can fail on a long path. kapelle cannot change that.
 

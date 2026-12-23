@@ -94,7 +94,9 @@ this step on.
 
 Branch protection also needs a public repository on this plan. Protect `master` and
 require `check`, `package-windows` and `windows (1)`–`windows (4)` (M13-11). A job that
-is not required can fail without blocking a merge. `package-macos` is not required. It
+is not required can fail without blocking a merge. `package-windows` needs `check`, so it
+is skipped when `check` fails. GitHub counts a skipped required check as passed, but the
+failed `check` still blocks the merge. `package-macos` is not required. It
 runs only on a release pull request: from a branch named `release-<version>`, into
 `master`, and the release checklist waits for it there. So a change that breaks the
 macOS package shows at the next release, and is fixed in that release's pull request.
