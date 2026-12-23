@@ -85,6 +85,8 @@ jobs:
         # the kapelle.cmd npm makes. The project's own `npm ci` above does not
         # test the installed package. `setup` needs a daemon, so one is started
         # in the background and stopped at the end.
+        # A failure prints the last `kapelle ps` output, whether the daemon is
+        # gone, and the daemon's own output.
         needs: check
         runs-on: windows-latest
         timeout-minutes: 10
@@ -98,18 +100,26 @@ jobs:
             - run: npm install -g (Get-Item kapelle-*.tgz).FullName
             # npm also makes kapelle.ps1, which PowerShell would pick first.
             - run: kapelle.cmd --help
-            - run: Start-Process kapelle.cmd -ArgumentList 'daemon', 'start' -NoNewWindow -RedirectStandardOutput daemon.out -RedirectStandardError daemon.err
-            - name: Wait for the daemon
+            # One step, so the daemon never has to outlive a step: split over
+            # steps, `kapelle ps` never reached it (#686).
+            - name: Start the daemon, run setup, stop the daemon
               run: |
-                  for ($i = 0; $i -lt 60; $i++) {
-                      kapelle.cmd ps *> $null
-                      if ($LASTEXITCODE -eq 0) { exit 0 }
-                      Start-Sleep 1
+                  $daemon = Start-Process kapelle.cmd -ArgumentList 'daemon', 'start' -NoNewWindow -PassThru -RedirectStandardOutput daemon.out -RedirectStandardError daemon.err
+                  $ready = $false
+                  for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+                      $out = & kapelle.cmd ps 2>&1
+                      $ready = $LASTEXITCODE -eq 0
+                      if (-not $ready) { Start-Sleep 1 }
                   }
-                  Get-Content daemon.out, daemon.err
-                  exit 1
-            - run: kapelle.cmd setup
-            - run: kapelle.cmd daemon stop
+                  if (-not $ready) {
+                      "last kapelle ps: $($out -join "`n")"
+                      "daemon exited: $($daemon.HasExited)"
+                      Get-Content daemon.out, daemon.err
+                      exit 1
+                  }
+                  kapelle.cmd setup
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  kapelle.cmd daemon stop
 
     package-macos:
         # package.json claims macOS, so pack and run the package there too.
