@@ -2,10 +2,10 @@
 
 What the harnesses actually do, measured. It began as the answers to the M0 spikes, and
 later measurements (pi-acp, M2-4's stop, multi-turn) join it here; it was
-`M0-FINDINGS.md` until 2026-09-24. §Windows (M13-0, and M13-10 by hand) adds facts about a system kapelle
-runs on, not about a harness. This note is the input to M1a-4's containment labels
-and env list, M1c-1's TTL default, and M3-5's terminal scope — where a story asks "what do
-the harnesses actually do", this file is the answer, not the plan.
+`M0-FINDINGS.md` until 2026-09-24. §Windows (M13-0, and M13-10 by hand) adds facts
+about a system kapelle runs on, not about a harness. This note is the input to M1a-4's
+containment labels and env list, M1c-1's TTL default, and M3-5's terminal scope — where
+a story asks "what do the harnesses actually do", this file is the answer, not the plan.
 
 All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop) and §Windows, which ran on Windows. Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
 
@@ -24,8 +24,8 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | Thinking level | 2026-11-15 | none: no client code ran | `spike/thought-level-probe` (`thought-level-probe.mjs`, `thought-level-pair.mjs`) |
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
 | Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
-| Windows: copilot by hand (M13-10) | 2026-12-23 | `b88f090`, the npm package | a checklist run by a person; not kept |
 | Tool-call payloads; copilot, kimi and opencode again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept, and the wire captures deleted |
+| Windows: copilot by hand (M13-10) | 2026-12-23 | `b88f090`, the npm package | a checklist run by a person; not kept |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -2104,8 +2104,8 @@ kapelle's printed lines; their exit codes were not recorded.
 
 | Flow | Result |
 | --- | --- |
-| 1. `kapelle setup` | pass. The first try refused with `no daemon is listening (…). Start one with: kapelle daemon start`: setup needs a running daemon, as on every system (`cli.ts:1345`). After `kapelle daemon start` it printed `copilot   ready (copilot 1.0.129)`; claude as found but needing claude-agent-acp, with its pinned npm install; opencode, pi, codex and kimi as not installed; and `copilot: login not known; to log in: copilot login`. |
-| 2. one-shot prompt; Ctrl+C in `ask` mode | pass: exit 0. With Ctrl+C: `^C cancelling turn…`, `— turn ended: cancelled`, exit 130 (D17). Windows did not ask "Terminate batch job". |
+| 1. `kapelle setup` | pass. The first try refused with `no daemon is listening (…). Start one with: kapelle daemon start`: setup needs a running daemon, as on every system (`cli.ts:1345-1347`; the refusal is printed at `cli.ts:1287-1291`). After `kapelle daemon start` it printed `copilot   ready (copilot 1.0.129)`; claude as found but needing claude-agent-acp, with its pinned npm install; opencode, pi, codex and kimi as not installed; and `copilot: login not known; to log in: copilot login`. |
+| 2. one-shot prompt; Ctrl+C in `ask` mode | pass: exit 0. With Ctrl+C: `^C cancelling turn…`, `— turn ended: cancelled`, exit 130 (D17). Through `kapelle.ps1`, Windows did not ask "Terminate batch job". `kapelle.cmd` under `cmd.exe`, where that prompt can appear, was not run. |
 | 3. a chat; a room with one copilot | pass: both replied. `/new copilot` adds copilot as a `developer` (`client/command.ts:530`). |
 | 4. `kapelle demo`, offline | pass: with the network off, the demo room opened and its agent answered. |
 | 5. `run --file`, two tasks, then `merge`; a daemon started during the run | pass: both tasks `done`; `kapelle merge <runId> --squash` exit 0, with `alpha.txt` and `beta.txt` unstaged. The new daemon printed `leaving run <id> in C:\k\t621 alone: its writer pid 43020 is still alive`, and the run ended `done` (M13-6c). While the run was going, `kapelle ps` did not list it: a daemon lists a run that is still going only if it owns it (`daemon/run.ts:76-80`), on every system. |
@@ -2138,7 +2138,8 @@ M13-12.
 opened and closed at once. It opened at no other time. A likely cause, not measured:
 setup starts each program with `--version` as a detached process
 (`core/harnesses.ts:143-148`), which has no console on Windows, so a program it starts
-gets a new console of its own. Agents do not start detached (`protocol/agent.ts`). No fix
+gets a new console of its own. `windowsHide: true` there hides a window for the probe
+itself, not for a program the probe starts. Agents do not start detached (`protocol/agent.ts`). No fix
 is in this PR: the person chose to record it here, and a follow-up issue is deferred to
 the hand-over.
 
