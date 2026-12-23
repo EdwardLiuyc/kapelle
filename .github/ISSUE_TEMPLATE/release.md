@@ -23,9 +23,10 @@ after filling in the version.
 
 ## Gate
 
-- [ ] The release PR has both `check` and `package-macos` green.
-- [ ] Branch protection on `master` requires `check` and `package-macos` (a repository
-  setting).
+- [ ] The release PR has `check`, `package-windows`, `windows (1)`–`windows (4)` and
+  `package-macos` green.
+- [ ] Branch protection on `master` requires `check`, `package-windows` and
+  `windows (1)`–`windows (4)` (a repository setting).
 - [ ] The credential scan ran clean, and its record is the last commit of the PR.
 - [ ] The scan of that record commit ran clean before its push.
 - [ ] The person approved and merged the PR.
@@ -37,7 +38,8 @@ after filling in the version.
 - [ ] The publish workflow passed, and `npm view kapelle@<version> version` printed
   `<version>`.
 - [ ] The clean-machine check passed on Node 24 without a checkout.
-- [ ] The GitHub release notes link the changelog and say Linux and macOS only.
+- [ ] The GitHub release notes link the changelog and say the package supports Windows,
+  Linux and macOS, with the README's Windows limits.
 - [ ] Everything above is checked; this issue can be closed.
 
 ## Evidence

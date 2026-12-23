@@ -24,7 +24,7 @@ One `fix-issue` loop, from the issue to the merged PR, in 3 minutes. The real ru
 
 ## Install
 
-You need Node 24 or newer, Git 2.36 or newer, and macOS or Linux. WSL counts as Linux. Windows is not supported.
+You need Node 24 or newer, Git 2.36 or newer, and macOS, Linux or Windows. WSL counts as Linux. Windows has limits; see [Windows](#windows).
 
 ### Install from npm
 
@@ -33,7 +33,23 @@ npm install -g kapelle
 kapelle --help
 ```
 
-The package supports macOS and Linux, so npm refuses a global install on Windows with `EBADPLATFORM`.
+### Windows
+
+kapelle installed from npm works on Windows 10 and 11, on x64. ARM64 Windows is not verified. WSL is Linux, so the Linux rules apply there.
+
+These do not work on Windows:
+
+- `/term` in the chat says it is not available.
+- A desktop notification is the terminal bell only.
+- Work on kapelle's own code in a Windows checkout, and making a release, are not supported.
+
+kapelle starts an agent from an `.exe`, or from a `.cmd` launcher in the `cmd-shim` format, which npm makes. kapelle does not start any other launcher, also through `--cmd`. Give the program it runs with `--cmd` instead, such as `--cmd "node C:\path\to\agent.js"`.
+
+The config and state folders are under `%USERPROFILE%`, as on Linux; see [the folders](docs/CONFIG.md#the-folders-and-their-checks). The runtime folder is `%LOCALAPPDATA%\kapelle\run`; see [Find the daemon](docs/CLIENT-API.md#find-the-daemon).
+
+An agent's own tools can fail on a long path. kapelle cannot change that.
+
+If the daemon dies without a clean stop, the next daemon names any old agent that is still alive. It stops none, so stop it yourself.
 
 ### Run from a source checkout
 
