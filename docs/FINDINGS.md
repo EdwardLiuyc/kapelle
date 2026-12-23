@@ -2,10 +2,10 @@
 
 What the harnesses actually do, measured. It began as the answers to the M0 spikes, and
 later measurements (pi-acp, M2-4's stop, multi-turn) join it here; it was
-`M0-FINDINGS.md` until 2026-09-24. §Windows (M13-0) adds facts about a system kapelle
-runs on, not about a harness. This note is the input to M1a-4's containment labels
-and env list, M1c-1's TTL default, and M3-5's terminal scope — where a story asks "what do
-the harnesses actually do", this file is the answer, not the plan.
+`M0-FINDINGS.md` until 2026-09-24. §Windows (M13-0, and M13-10 by hand) adds facts
+about a system kapelle runs on, not about a harness. This note is the input to M1a-4's
+containment labels and env list, M1c-1's TTL default, and M3-5's terminal scope — where
+a story asks "what do the harnesses actually do", this file is the answer, not the plan.
 
 All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run (WSL2 daemon and Linux laptop) and §Windows, which ran on Windows. Each section states its own date, client commit and spike branch — they differ, and by enough to matter:
 
@@ -25,6 +25,7 @@ All of it on Linux, Node 24, one machine, except M11-7's two-machine tunnel run 
 | M12-4: option kinds | 2026-11-25 | `50a246e` | a probe on `AcpAgent`'s policy, not kept |
 | Windows (M13-0) | 2026-12-15 (normal user, run 2; CI) | `7c47cf3` (run 2, the D16 run), `3670b17` (run 1, copilot not from npm); CI at `24969ae` | `integration/windows-probe.mjs` |
 | Tool-call payloads; copilot, kimi and opencode again (#669) | 2026-12-22 | `73fe579` | a stdio wire tap around `AcpAgent`, and the room logs; not kept, and the wire captures deleted |
+| Windows: copilot by hand (M13-10) | 2026-12-23 | `b88f090`, the npm package | a checklist run by a person; not kept |
 
 Method throughout: each harness spawned behind a transparent stdio proxy that logged every
 JSON-RPC line in both directions, so "did not happen" below means *absent from the wire*,
@@ -2075,6 +2076,72 @@ write past 260 worked. A spawn `cwd` past 260 failed with `ENOENT`, and with the
 folders have 8.3 names, which fits the 112-character working folder of run 2. To
 run it again, start `.github/workflows/windows-probe.yml` by hand; that job left
 `code_checks.yml` after this run.
+
+## Windows · copilot by hand — M13-10 (#621)
+
+**Question.** Do the core features that M13's D1 promises work on Windows with a real
+copilot? And does copilot end by itself when its daemon is killed with `taskkill /F`?
+
+**Method.** A person ran the flows of M13-10 (`docs/stories/M13.md`) by hand, from a
+checklist. kapelle was the package of `b88f090` (0.4.0), made with `npm pack` on Linux
+and installed with `npm i -g --force kapelle-0.4.0.tgz`. Every flow used the `kapelle`
+command, through npm's launcher `AppData\Roaming\npm\kapelle.ps1`. The checks were
+kapelle's exit codes and its own lines, never copilot's text.
+
+**Environment.** 2026-12-23. Windows 11 25H2, build 26200.10191, x64, Node 24.24.0, a
+normal user, Developer Mode off. PowerShell. copilot 1.0.129, from
+npm (`copilot.cmd`), and the standalone `AppData\Local\GitHubCopilotCLI\copilot.exe`
+for flow 10b, started through `--cmd`. A small test repository whose
+`.kapelle/config.json` had `{"linkPaths": ["node_modules", ".env"]}`, with
+`node_modules\marker.txt` in it.
+
+**Results.** Every flow ran and its final check passed. Two first attempts failed and are
+recorded below: flow 1's first `kapelle setup` found no daemon, and flow 10b's first
+launch had a `YOUR-NAME` path in the kit. Neither was a kapelle defect. Exit codes
+were recorded for flows 2 and 5 only. Flows 3, 4, 7, 8 and 11 run in the chat screen,
+and their check is a line on that screen. For flows 1, 6, 9 and 10 the check is
+kapelle's printed lines; their exit codes were not recorded.
+
+| Flow | Result |
+| --- | --- |
+| 1. `kapelle setup` | pass. The first try refused with `no daemon is listening (…). Start one with: kapelle daemon start`: setup needs a running daemon, as on every system (`cli.ts:1345-1347`; the refusal is printed at `cli.ts:1287-1291`). After `kapelle daemon start` it printed `copilot   ready (copilot 1.0.129)`; claude as found but needing claude-agent-acp, with its pinned npm install; opencode, pi, codex and kimi as not installed; and `copilot: login not known; to log in: copilot login`. |
+| 2. one-shot prompt; Ctrl+C in `ask` mode | pass: exit 0. With Ctrl+C: `^C cancelling turn…`, `— turn ended: cancelled`, exit 130 (D17). Through `kapelle.ps1`, Windows did not ask "Terminate batch job". `kapelle.cmd` under `cmd.exe`, where that prompt can appear, was not run. |
+| 3. a chat; a room with one copilot | pass: both replied. `/new copilot` adds copilot as a `developer` (`client/command.ts:530`). |
+| 4. `kapelle demo`, offline | pass: with the network off, the demo room opened and its agent answered. |
+| 5. `run --file`, two tasks, then `merge`; a daemon started during the run | pass: both tasks `done`; `kapelle merge <runId> --squash` exit 0, with `alpha.txt` and `beta.txt` unstaged. The new daemon printed `leaving run <id> in C:\k\t621 alone: its writer pid 43020 is still alive`, and the run ended `done` (M13-6c). While the run was going, `kapelle ps` did not list it: a daemon lists a run that is still going only if it owns it (`daemon/run.ts:76-80`), on every system. |
+| 6. `run --file --detach`, `ps`, `attach` | pass: `--detach` printed a run id, `kapelle ps` listed the run and its two tasks, and `attach` replayed the run and ended with it. |
+| 7. `kapelle loop starter` with copilot | pass: the room opened and its orchestrator started. |
+| 8. `/term` in the chat | pass: `/term is not available on Windows` (D1). |
+| 9. `kapelle daemon stop` | pass: `stopped the daemon (pid N)`, and `daemon.log` has `POST /daemon/stop: cancelling 0 run(s), then exiting` (D5). |
+| 10a. `taskkill /F` on the daemon during a turn, npm copilot (`copilot.cmd`) | copilot ended (below). The next daemon named no agent; the run was marked `killed`. |
+| 10b. the same, standalone `copilot.exe` through `--cmd` | the first try's run file still had the checklist's `YOUR-NAME` in the path, so the task failed with `failed to spawn "…\copilot.exe": spawn … ENOENT`. With the real path the flow ran and matched 10a: copilot ended, the next daemon named no agent, and the run was marked `killed`. |
+| 11. `linkPaths` with a folder and a file | pass: `! Windows refused a file link, so kapelle copied .env into this worktree. Turn on Developer Mode (Settings → System → For developers) to get links next time` (D12). In flow 10b, a run also copied `node_modules\marker.txt`: a listed folder is a real folder with one link per entry (`core/worktree.ts:49-53`), so each file entry is copied. |
+
+**The `taskkill /F` flows (D1, D4).** The person listed every process whose command line
+had `copilot` in it, killed the daemon with `taskkill /F /PID`, and listed them again
+5 s later. Unrelated `copilot-runtime.exe` from VS Code and `msedgewebview2` processes
+remained and are left out here.
+
+| Flow | Before the kill | 5 s after |
+| --- | --- | --- |
+| 10a, npm | `node.exe …\@github\copilot\npm-loader.js --acp --context long_context` (26664), and its child `…\@github\copilot-win32-x64\copilot.exe --acp --context long_context` (37036) | both gone |
+| 10b, standalone | `GitHubCopilotCLI\copilot.exe --acp --context long_context` (44660) | gone |
+
+So the npm copilot is a Node loader that starts a native `copilot.exe`. Both forms ended
+when their daemon was killed. After the restart in either flow, the daemon printed only
+`listening on http://127.0.0.1:4719 (token in …\kapelle\run\daemon.json)`;
+no `harness pid … is alive` line appeared. The boot sweep had no live agent to name. The
+cause was not measured, and only copilot was run: codex-acp and claude-agent-acp are
+M13-12.
+
+**Seen once, not a flow failure.** During `kapelle setup`, a black console window
+opened and closed at once. It opened at no other time. A likely cause, not measured:
+setup starts each program with `--version` as a detached process
+(`core/harnesses.ts:143-148`), which has no console on Windows, so a program it starts
+gets a new console of its own. `windowsHide: true` there hides a window for the probe
+itself, not for a program the probe starts. Agents do not start detached (`protocol/agent.ts`). No fix
+is in this PR: the person chose to record it here, and a follow-up issue is deferred to
+the hand-over.
 
 ## Tool-call payloads · six harnesses; copilot, kimi and opencode again — 2026-12-22 (#669)
 
