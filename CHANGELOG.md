@@ -3,6 +3,56 @@
 What changed in each version that a user can see. A release writes its section;
 `docs/RELEASING.md` says how.
 
+## 0.5.0
+
+### Added
+
+- Windows support. kapelle installed from npm works on Windows 10 and 11, on x64. The
+  README's Windows section lists the limits (#686). This covers the folders and their
+  checks (#627), starting an agent from an `.exe` or an npm `.cmd` launcher (#629),
+  stopping a process tree (#635), old daemon and run records (#636, #644), folder Tab
+  completion (#639), Windows path spellings (#645, #649, #667), long paths (#648), a
+  `linkPaths` file copied when a link is refused (#655), Ctrl+C in `ask` mode (#656)
+  and `kapelle workspace move` (#665).
+- `POST /daemon/stop` stops the daemon cleanly. `kapelle daemon stop` uses it on
+  Windows (#637).
+- Each message and question answer has the name of the person who sent it. The screens
+  show `you → ana` and `bob → ana`, and another person's message counts as unread
+  (#602).
+- `GET /version` names the daemon's system, so Tab completion follows a remote daemon's
+  path rules (#639).
+- The chat sidebar shows a logo. `/logo` picks one of five styles, saved in
+  `$XDG_CONFIG_HOME/kapelle/tui.json` (#653).
+- With no rooms and no chats, the chat shows a welcome screen with three first steps
+  (#671).
+- `/setup` shows each agent as its check ends, in a table. `POST /harnesses?stream`
+  sends the find first, then one line per agent (#674).
+- While a form row is open, the pop-up title names it, such as `new room › name`
+  (#643).
+
+### Changed
+
+- `/leave` is now `/exit`, with `/quit` as a second name. A typed `/leave` goes to the
+  agent as a message (#679).
+- When the chat exits, it prints only the exit line and any error. Set `scrollback` in
+  `tui.json` to print more (#673).
+- `cmd` keeps a quoted part as one word, with `"..."` or `'...'`. A backslash is an
+  ordinary character (#634).
+- Copilot starts with `--context long_context` (#601).
+- The agent forms have one picker for a ready agent or a typed command (#672).
+- The `/chat` form says an empty folder means a scratch folder. The `/add` form shows
+  the room's folder (#651).
+- A tool call's detail comes from its input's shape, for every agent. kimi's `safe`
+  sends `default`, because `plan` fails a turn on kimi 2.10.2 (#677).
+- On Windows, `/term` says it is not available, and the terminal bell is the only
+  notice (#638).
+- The client API is now 2.6 (#602, #637, #639, #674).
+
+### Fixed
+
+- With no room open, a refused key no longer tells a remote client to check its SSH
+  tunnel. The message names the refused key (#600).
+
 ## 0.4.0
 
 ### Added
