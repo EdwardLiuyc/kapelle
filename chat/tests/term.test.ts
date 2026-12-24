@@ -436,3 +436,62 @@ test("after a burst of resizes the pty has the last size (PR #286)", {
     assert.ok(Date.now() < until, "the pty never reported 5 35");
   }
 });
+
+// DIAG #689: temporary, removed before review.
+test("DIAG #689", { skip: noScript }, async (t) => {
+  const { execFile } = await import("node:child_process");
+  const log = (...a: unknown[]) => console.log("DIAG", ...a);
+  const bin = await fakeStty(
+    t,
+    ({ bin: dir }) => `
+printf '%s\\n' "$*" >> '${dir}/calls'
+exit 1
+`,
+  );
+  const calls = join(bin, "calls");
+  const run = () =>
+    new Promise((ok) =>
+      execFile("stty", ["-F", "/dev/null", "size"], (err, so, se) =>
+        ok({ err: err?.code, so, se }),
+      ),
+    );
+  log(
+    "node",
+    process.version,
+    "PATH0",
+    process.env.PATH?.split(delimiter)[0],
+    "bin",
+    bin,
+  );
+  log(
+    "sys",
+    spawnSync(
+      "sh",
+      [
+        "-c",
+        "command -v stty; ls -l $(command -v stty) /bin/sh; head -2 /etc/os-release; ls -l " +
+          bin,
+      ],
+      { encoding: "utf8" },
+    ).stdout,
+  );
+  log(
+    "direct before shellIn",
+    JSON.stringify(await run()),
+    await countLines(calls),
+  );
+  const { shell } = await shellIn(t);
+  log(
+    "direct after shellIn",
+    JSON.stringify(await run()),
+    await countLines(calls),
+  );
+  await shows(shell, "$");
+  shell.rows(35, 5, false);
+  await new Promise((ok) => setTimeout(ok, 1500));
+  log("after resize", await countLines(calls));
+  shell.key("tty; echo $PATH | cut -c1-60; command -v stty\r");
+  await new Promise((ok) => setTimeout(ok, 800));
+  log("screen", JSON.stringify(shell.rows(80, 5, false)));
+  log("calls", await readFile(calls, "utf8").catch(() => "none"));
+});
