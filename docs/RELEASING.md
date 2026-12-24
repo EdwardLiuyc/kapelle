@@ -59,8 +59,8 @@ The record:
 | --- | --- |
 | Date | 2026-12-24, before `v0.5.0` |
 | Tool | gitleaks 8.30.1, `gitleaks_8.30.1_linux_x64.tar.gz`, SHA-256 `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`, pinned as `sum` in the command above; the digest was first taken from the release's checksums file |
-| Range | a mirror of `origin` taken at 09:07 UTC, before this record was pushed: 25 branches, 349 `refs/pull/*` refs and the tags `v0.1.0`, `v0.2.0`, `v0.3.0` and `v0.4.0`; from the root commit `6186a5f` to every ref's tip, 1873 commits scanned (1889, less 16 merges). Then this record's own commit, scanned in the PR's checkout as `a14c3db..HEAD` before its push |
-| Covers | every ref in that mirror: `master` at `271da48`, and PR #688's head `a14c3db`; and the commit that adds this record, whose parent is `a14c3db`. A later commit is not covered |
+| Range | a mirror of `origin` taken at 12:12 UTC, before this record was pushed: 24 branches, 349 `refs/pull/*` refs and the tags `v0.1.0`, `v0.2.0`, `v0.3.0` and `v0.4.0`; from the root commit `6186a5f` to every ref's tip, 1878 commits scanned (1893, less 15 merges). Then this record's own commit, scanned in the PR's checkout as `d677d6f..HEAD` before its push |
+| Covers | every ref in that mirror, with `master` at `d677d6f` (after the `v0.5.0` publish gate failed and #690 fixed it); and the commit that adds this record, on the `release-0.5.0` branch, whose parent is `d677d6f`. A later commit is not covered |
 | Result | with `.gitleaksignore` and its 2 false positives below, no leaks (exit 0) in both scans |
 
 The false positives:
