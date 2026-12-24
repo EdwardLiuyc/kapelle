@@ -95,8 +95,9 @@ async function shellIn(
   env: Record<string, string> = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "term-"));
-  const saved = { ...process.env };
-  Object.assign(process.env, { SHELL: "/bin/sh", ...env });
+  const set = { SHELL: "/bin/sh", ...env };
+  const saved = Object.keys(set).map((k) => [k, process.env[k]] as const);
+  Object.assign(process.env, set);
   let how: string | undefined;
   const shell: Shell = startShell(
     dir,
@@ -106,7 +107,13 @@ async function shellIn(
       how = h;
     },
   );
-  process.env = saved;
+  // Put the keys back in place. A new object in `process.env` is a plain
+  // one: later changes, such as `fakeStty`'s PATH, would then miss the real
+  // environment, which Node 24.24 gives a child that has no `env` (#689).
+  for (const [k, v] of saved) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
   t.after(async () => {
     shell.kill();
     await rm(dir, { recursive: true, force: true });
